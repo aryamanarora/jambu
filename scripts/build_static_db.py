@@ -300,8 +300,9 @@ def load_references(con: sqlite3.Connection, path: Path) -> None:
 
 
 def _parse_ref(src: str) -> list[tuple[str, str]]:
-    """``ref1[p. 12];ref2`` → ``[(ref1, p. 12), (ref2, '')]``.
+    """``ref1[p. 12];ref2`` → ``[(ref1, p. 12), (ref2, '')]``, in the order of the field.
 
+    The first is the book that the row was taken from; its etymology is credited to that one.
     The bracket is CLDF's source locator. Keep it on the citation edge rather than flattening page
     numbers into Notes. Semicolons inside brackets are treated as locator text, not ref separators.
     """
@@ -319,7 +320,7 @@ def _parse_ref(src: str) -> list[tuple[str, str]]:
         else:
             current.append(char)
     chunks.append("".join(current))
-    parsed = set()
+    parsed: dict[tuple[str, str], None] = {}
     for chunk in chunks:
         chunk = chunk.strip()
         if not chunk:
@@ -330,8 +331,8 @@ def _parse_ref(src: str) -> list[tuple[str, str]]:
         else:
             reference, locator = chunk, ""
         if reference.strip():
-            parsed.add((reference.strip(), locator.strip()))
-    return sorted(parsed)
+            parsed[(reference.strip(), locator.strip())] = None
+    return list(parsed)
 
 
 def load_edge_rows(cldf: Path) -> list[dict]:
@@ -388,11 +389,11 @@ def load_lemmas(
         content_tags = [tag for tag in base_tags if not tag.startswith("dialect:")]
         dialect_identity = tuple(sorted(tag for tag in base_tags if tag.startswith("dialect:")))
         source_lect = dialect_identity or (r["Language_ID"],)
-        source_defined_record = tuple(
+        source_defined_record = tuple(sorted(
             (reference, locator)
             for reference, locator in _parse_ref(r.get("Source", ""))
             if reference in SOURCE_DEFINED_RECORD_REFERENCES
-        )
+        ))
         # Parentless etyma/entries stay distinct (blank proto heads would otherwise collapse).
         # Unlinked rows are attestations too, despite having no accepted edge, and so are forms
         # attested only through their derivation edges.
@@ -505,19 +506,36 @@ def load_lemmas(
             lemma_refs.add((r["ID"], ref, locator))
         i += 1
 
-    # pass 2: attested nodes — order anchored just after their accepted parent (a variant now
-    # sorts right after the sibling/parent it varies, a borrowed form after its source).
+    # pass 2: attested nodes — order anchored just after their accepted parent (a variant sorts
+    # right after the sibling/parent it varies, a borrowed form after its source), also where the
+    # table has the parent further down.
     param_cts: dict[str, int] = defaultdict(int)
     param_clades: dict[str, set] = defaultdict(set)
+    place: dict[str, int] = {}  # which child of its parent a word is, counted from 1
+    for r in rows:
+        if r["ID"] in rank1:
+            pid = rank1[r["ID"]][0]
+            param_cts[pid] += 1
+            place[r["ID"]] = param_cts[pid]
     node_order: dict[str, int] = dict(etymon_order)
+
+    def order_of(node: str) -> int:
+        chain: list[str] = []
+        while node in place and node not in node_order and node not in chain:
+            chain.append(node)
+            node = rank1[node][0]
+        order = node_order.get(node, 0)
+        for child in reversed(chain):
+            order += place[child]
+            node_order[child] = order
+        return order
+
     for r in rows:
         e = rank1.get(r["ID"])
         if e is None:
             continue
         pid, kind = e
-        param_cts[pid] += 1
-        order = node_order.get(pid, 0) + param_cts[pid]
-        node_order[r["ID"]] = order
+        order = order_of(r["ID"])
         lemmas.append(
             (r["ID"], r["Form"], r["Gloss"], r["Native"], r["Phonemic"],
              r["Description"] or "", None, r["Cognateset"], order,
