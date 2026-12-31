@@ -48,6 +48,8 @@ word('d1', 'PDr', '*ghar-', 'hut', { Status: 'entry', Source: 'dedr[1]' });
 
 word('h_house', 'H', 'ghar', 'house, home', { Native: 'घर', Phonemic: 'ɡʱər', Tags: 'm', Source: 'survey[p. 5];CDIAL', Description: 'also “family”' });
 link('h_house', '1', 'reflex');
+word('h_variant', 'H', 'ghara', 'house');
+link('h_variant', 'h_house', 'variant');
 word('p_house', 'P', 'gharu', 'house', { Tags: 'm' });
 link('p_house', '1', 'reflex');
 word('p_variant', 'P', 'ghara', 'house');
@@ -138,7 +140,7 @@ table('form_concepts', ['Form_ID', 'Concept_ID'], [
 ]);
 const steps = [['gr̥', 'gha', 'lenition'], ['h', 'r', 'cons'], ['á', '', 'loss']];
 table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'], [
-	...['h_house', 'p_house'].flatMap((Form_ID) =>
+	...['h_house', 'h_variant', 'p_house'].flatMap((Form_ID) =>
 		steps.map(([Etymon_Seg, Reflex_Seg, Change], Pos) => ({ Form_ID, Origin_ID: '1', Pos, Etymon_Idx: Pos, Etymon_Seg, Reflex_Seg, Change, Prev_Seg: '#', Next_Seg: '#' }))
 	)
 ]);
@@ -251,6 +253,8 @@ test('sound alignments and meanings', async () => {
 	);
 	const { etymon, reflexes } = await queries.getEntryAlignment('1');
 	assert.deepEqual(etymon.map((e) => e.seg), ['gr̥', 'h', 'á']);
+	const found = await queries.getSoundObservations('Indo-Aryan', 'h');
+	assert.deepEqual(found.map((o) => [o.form.id, o.form.parentId, o.outcome]), [['h_house', '1', 'r'], ['h_variant', '1', 'r'], ['p_house', '1', 'r']]);
 	assert.deepEqual(reflexes.find((r) => r.lemma.id === 'p_house').concepts.map((c) => c.name), ['HOUSE', 'HUT']);
 	assert.deepEqual((await queries.getConceptReflexes('1', '7')).map((l) => l.id), ['1', 'h_house', 'p_house']);
 	const { rows } = await list('entries', {}, { conceptId: '7' });

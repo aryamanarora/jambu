@@ -1612,6 +1612,7 @@ async function loadSoundObservations(proto: string, sound: string, options: Soun
 		if (filters.accent && filters.accent !== ancestor.accentClass || !numberMatches(ancestor.count, filters.syllables)) continue;
 		matched.push({ rid, columns, spans, es });
 	}
+	matched.sort((a, b) => a.rid - b.rid); // dictionary order, as in the lists
 
 	const rids = matched.map(m => m.rid);
 	const words = await columnsOf(rids, ['word', 'gloss', 'lang_rid', 'tags', 'flags', 'refs', 'locs', 'etymon_rid']);

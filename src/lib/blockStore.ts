@@ -13,6 +13,21 @@ const BLOCKS = 'blocks';
 /** Key of the boot file, which is saved next to the blocks. */
 const BOOT = -1;
 
+/**
+ * IndexedDB can leave a question unanswered for ever, above all in Safari after a page was frozen.
+ * The network is quicker than waiting longer than this; saving is allowed to take its time.
+ */
+const LIMIT_MS = { open: 2000, readonly: 5000, readwrite: 30_000 };
+
+type Settle<T> = (resolve: (value: T) => void, reject: (reason: unknown) => void) => void;
+function within<T>(limit: number, start: Settle<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout>;
+	return new Promise<T>((resolve, reject) => {
+		timer = setTimeout(() => reject(new Error('the saved data did not answer')), limit);
+		start(resolve, reject);
+	}).finally(() => clearTimeout(timer));
+}
+
 export class SavedBlocks implements BlockStore {
 	private readonly name: string;
 	private connection: Promise<IDBDatabase> | null = null;
@@ -25,9 +40,7 @@ export class SavedBlocks implements BlockStore {
 	}
 
 	private open(): Promise<IDBDatabase> {
-		return (this.connection ??= new Promise((resolve, reject) => {
-			// Opening has been seen to hang in Safari; the network is quicker than waiting for that.
-			setTimeout(() => reject(new Error('the saved data did not open')), 2000);
+		return (this.connection ??= within<IDBDatabase>(LIMIT_MS.open, (resolve, reject) => {
 			const request = indexedDB.open(this.name, 1);
 			request.onupgradeneeded = () => request.result.createObjectStore(BLOCKS);
 			request.onerror = () => reject(request.error);
@@ -46,14 +59,14 @@ export class SavedBlocks implements BlockStore {
 
 	/** One transaction. A lost connection is reopened once. */
 	private async run<T>(
-		mode: IDBTransactionMode,
+		mode: 'readonly' | 'readwrite',
 		work: (blocks: IDBObjectStore, done: (result: T) => void) => void,
 		otherwise: T
 	): Promise<T> {
 		for (let attempt = 0; attempt < 2 && this.failures < 4; attempt++) {
 			try {
 				const db = await this.open();
-				const result = await new Promise<T>((resolve, reject) => {
+				const result = await within<T>(LIMIT_MS[mode], (resolve, reject) => {
 					const transaction = db.transaction(BLOCKS, mode, { durability: 'relaxed' });
 					let answer = otherwise;
 					transaction.oncomplete = () => resolve(answer);
