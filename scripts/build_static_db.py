@@ -39,7 +39,10 @@ CLADE_COLORS = {
     "Punjabic": "7164FF", "W. Pahari": "B94E16", "C. Pahari": "9E521B", "E. Pahari": "79421B",
     "Eastern": "FFDE54", "Bihari": "FFCD00", "E. Hindi": "FF9A54", "W. Hindi": "FF6600",
     "Rajasthanic": "6BCD00", "Gujaratic": "00CF4A", "Marathi-Konkani": "D50000", "Bhil": "09AD02",
-    "Khandeshi": "2FFF2F", "Halbic": "AB8900", "Insular": "AC0000", "Old Dravidian": "679267",
+    "Khandeshi": "2FFF2F", "Halbic": "AB8900", "Insular": "AC0000",
+    "Old Iranian": "1B2A49", "Middle Iranian": "3D5A80", "SW Iranian": "0081A7",
+    "NW Iranian": "00AFB9", "E. Iranian": "6C91C2", "Pamir": "A5A8D6",
+    "Old Dravidian": "679267",
     "S. Dravidian I": "74C365", "S. Dravidian II": "98FB98", "C. Dravidian": "29AB87",
     "N. Dravidian": "4B6F44", "Brahui": "49796B", "Munda": "00ffd0", "Burushaski": "f3ff05",
     "Nihali": "ff9a00", "Other": "FAF9F6",
@@ -152,9 +155,9 @@ def build_base_schema(con: sqlite3.Connection) -> None:
     )
 
 
-def _marker_svg(clade: str, name: str) -> str:
+def _marker_svg(clade: str, name: str, historical: bool = False) -> str:
     color = CLADE_COLORS.get(clade, "999999")
-    if clade in ("MIA", "OIA") or "Old" in name or "Proto" in name:
+    if historical or clade in ("MIA", "OIA") or "Old" in name or "Proto" in name:
         return (
             '<svg viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg">'
             f'<polygon points="0,15 15,0 30,15 15,30" fill="#{color}" stroke="black" stroke-width="2"/></svg>'
@@ -173,6 +176,13 @@ def load_languages(
         language_rows = list(csv.DictReader(f))
     with dialect_path.open(encoding="utf-8") as f:
         source_dialects = list(csv.DictReader(f))
+    # Hand-kept registry of attested historical stages, reconstructions and family labels: these
+    # draw as a rhombus even where the clade and name do not show it (Avestan, Sogdian).
+    historical_path = path.parent / "historical-languages.csv"
+    historical: set[str] = set()
+    if historical_path.exists():
+        with historical_path.open(encoding="utf-8") as f:
+            historical = {r["ID"] for r in csv.DictReader(f)}
 
     rows = []
     clade_of = {}
@@ -187,7 +197,7 @@ def load_languages(
                 r.get("Longitude") or None, r.get("Latitude") or None,
                 clade, CLADE_COLORS.get(clade),
                 CLADE_ORDER.index(clade) if clade in CLADE_ORDER else 999,
-                _marker_svg(clade, name),
+                _marker_svg(clade, name, language_id in historical),
             )
         )
         clade_of[language_id] = clade
@@ -206,7 +216,7 @@ def load_languages(
                 r.get("Latitude") or None, clade, CLADE_COLORS.get(clade),
                 r.get("Location") or "", r.get("Quality") or "",
                 CLADE_ORDER.index(clade) if clade in CLADE_ORDER else 999,
-                _marker_svg(clade, names[language_id]),
+                _marker_svg(clade, names[language_id], language_id in historical),
             )
         )
     con.executemany(

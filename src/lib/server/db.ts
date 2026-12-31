@@ -227,45 +227,9 @@ export function defaultConceptId(): string | null {
 const BAR_SEGMENTS = 16;
 const REFLEX_FAMILIES = ['Indo-Iranian', 'Dravidian', 'Other'] as const;
 
-// Iranian languages currently have the generic `Other` clade in languages.csv. Keep this
-// explicit until the source data has a first-class Iranian clade, so they are not lost from the
-// Indo-Iranian reflex rollup.
-const IRANIAN_LANGUAGE_IDS = new Set([
-	'Av',
-	'Bal',
-	'Chvar',
-	'Ir',
-	'Ishk',
-	'Khot',
-	'Kurd',
-	'Mj',
-	'MPrs',
-	'OPers',
-	'Orm',
-	'Oss',
-	'Pahl',
-	'Par',
-	'Parth',
-	'Pers',
-	'Psht',
-	'Rosh',
-	'Sang',
-	'Sar',
-	'Shgh',
-	'Sogd',
-	'Wj',
-	'Wkh',
-	'X',
-	'Yazgh',
-	'Yghn',
-	'Yid',
-	'Darw'
-]);
-
-function reflexFamily(id: string, clade: string | null): (typeof REFLEX_FAMILIES)[number] {
-	if (IRANIAN_LANGUAGE_IDS.has(id)) return 'Indo-Iranian';
+function reflexFamily(clade: string | null): (typeof REFLEX_FAMILIES)[number] {
 	const family = clade ? cladeFamily(clade) : 'Other';
-	if (family === 'Indo-Aryan') return 'Indo-Iranian';
+	if (family === 'Indo-Aryan' || family === 'Iranian') return 'Indo-Iranian';
 	if (family === 'Dravidian') return 'Dravidian';
 	return 'Other';
 }
@@ -293,7 +257,7 @@ export function allConcepts(): ConceptRow[] {
 			rid: number;
 			id: string;
 			clade: string | null;
-		}[]).map((r) => [r.rid, reflexFamily(r.id, r.clade)])
+		}[]).map((r) => [r.rid, reflexFamily(r.clade)])
 	);
 	// Per-form origin, relation, and reflex language for every concept-linked lemma, fetched once.
 	const lemInfo = new Map(

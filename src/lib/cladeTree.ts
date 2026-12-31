@@ -37,6 +37,12 @@ const GROUP: Record<string, string> = {
 	'Marathi-Konkani': 'Southern',
 	Halbic: 'Southern',
 	Insular: 'Insular',
+	'Old Iranian': 'Old Iranian',
+	'Middle Iranian': 'Middle Iranian',
+	'SW Iranian': 'Western Iranian',
+	'NW Iranian': 'Western Iranian',
+	'E. Iranian': 'Eastern Iranian',
+	Pamir: 'Eastern Iranian',
 	'Old Dravidian': 'Dravidian',
 	'S. Dravidian I': 'Dravidian',
 	'S. Dravidian II': 'Dravidian',
@@ -68,6 +74,10 @@ const SUPER: Record<string, string> = {
 	Central: 'New Indo-Aryan',
 	Southern: 'New Indo-Aryan',
 	Insular: 'New Indo-Aryan',
+	'Old Iranian': 'Iranian',
+	'Middle Iranian': 'Iranian',
+	'Western Iranian': 'Iranian',
+	'Eastern Iranian': 'Iranian',
 	Dravidian: 'Dravidian',
 	Munda: 'Munda',
 	Isolates: 'Other',
@@ -83,6 +93,7 @@ export const SUPER_ORDER = [
 	'Old Indo-Aryan',
 	'Middle Indo-Aryan',
 	'New Indo-Aryan',
+	'Iranian',
 	'Dravidian',
 	'Munda',
 	'Other'
@@ -104,6 +115,7 @@ export const SUPER_GROUPS: Record<string, string[]> = {
 		'Southern',
 		'Insular'
 	],
+	Iranian: ['Old Iranian', 'Middle Iranian', 'Western Iranian', 'Eastern Iranian'],
 	Dravidian: ['Dravidian'],
 	Munda: ['Munda'],
 	Other: ['Isolates', 'Other']
@@ -114,20 +126,22 @@ const cladeRank = (c: string) => {
 	return i === -1 ? 999 : i;
 };
 
-/** Coarse etymon family a clade belongs to (Indo-Aryan / Dravidian / Munda / Other). */
-export type Family = 'Indo-Aryan' | 'Dravidian' | 'Munda' | 'Other';
+/** Coarse etymon family a clade belongs to (Indo-Aryan / Iranian / Dravidian / Munda / Other). */
+export type Family = 'Indo-Aryan' | 'Iranian' | 'Dravidian' | 'Munda' | 'Other';
 export function cladeFamily(clade: string): Family {
 	const s = superBranch(cladeGroup(clade));
+	if (s === 'Iranian') return 'Iranian';
 	if (s === 'Dravidian') return 'Dravidian';
 	if (s === 'Munda') return 'Munda';
 	if (s === 'Other') return 'Other';
 	return 'Indo-Aryan'; // Old / Middle / New Indo-Aryan supers
 }
 
-/** The family of a proto-language id (as used on the Sounds page): PDr, PMu, PNur, Indo-Aryan. */
+/** The family of a proto-language id (as used on the Sounds page): PDr, PMu, PIr, PNur, Indo-Aryan. */
 export function protoFamily(proto: string): Family {
 	if (proto === 'PDr') return 'Dravidian';
 	if (proto === 'PMu') return 'Munda';
+	if (proto === 'PIr') return 'Iranian';
 	return 'Indo-Aryan'; // Indo-Aryan and PNur (Nuristani is Indo-Aryan)
 }
 

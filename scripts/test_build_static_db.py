@@ -169,6 +169,39 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
         self.assertEqual(aliases, {"pnur-b": "pnur-a"})
         self.assertEqual(con.execute("SELECT COUNT(*) FROM lemma_text").fetchone()[0], 1)
 
+    def test_iranian_clades_and_historical_registry_style_languages(self):
+        con = sqlite3.connect(":memory:")
+        build_static_db.build_base_schema(con)
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            (directory / "languages.csv").write_text(
+                "ID,Name,Glottocode,Latitude,Longitude,Clade,Location,Quality\n"
+                "Sogd,Sogdian,,,,Middle Iranian,,\nWkh,Wakhi,,,,Pamir,,\n",
+                encoding="utf-8",
+            )
+            (directory / "dialects.csv").write_text(
+                "ID,Tag,Language_ID,Name\nman,dialect:Sogd:man:Manichaean,Sogd,Manichaean\n",
+                encoding="utf-8",
+            )
+            (directory / "historical-languages.csv").write_text(
+                "ID,Name,Basis,Note\nSogd,Sogdian,attested,\n", encoding="utf-8"
+            )
+            build_static_db.load_languages(
+                con, directory / "languages.csv", directory / "dialects.csv"
+            )
+
+        rows = {
+            r[0]: r[1:]
+            for r in con.execute('SELECT id, color, "order", map_marker FROM languages')
+        }
+        for language_id, clade in (("Sogd", "Middle Iranian"), ("Wkh", "Pamir")):
+            color, order, _ = rows[language_id]
+            self.assertEqual(color, build_static_db.CLADE_COLORS[clade])
+            self.assertLess(order, build_static_db.CLADE_ORDER.index("Other"))
+        self.assertIn("polygon", rows["Sogd"][2])
+        self.assertIn("circle", rows["Wkh"][2])
+        self.assertIn("polygon", con.execute("SELECT map_marker FROM dialects").fetchone()[0])
+
     def test_explicit_dialect_registry_loads_without_name_parsing(self):
         con = sqlite3.connect(":memory:")
         build_static_db.build_base_schema(con)

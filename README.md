@@ -8,9 +8,9 @@ a local SQLite database restored from a compact release artifact.
 ## How it works
 
 - **Data**: the source CLDF lives in [`moli-mandala/data`](https://github.com/moli-mandala/data).
-  The compiled `jambu.db` is published as a GitHub release asset on
-  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI downloads it for prerendering
-  and serves a compressed copy from the Pages deploy.
+  The compiled database is published as a compressed GitHub release asset, `jambu.db.zst`, on
+  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI unpacks it for prerendering
+  and serves the same compressed file from the Pages deploy.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker. A 43.34 MB Zstandard artifact is
   downloaded once, restored losslessly to the 98.11 MB query-optimized SQLite image, and cached
   privately in OPFS. Substring search scans its compact lemma table directly.
@@ -26,12 +26,12 @@ a local SQLite database restored from a compact release artifact.
 ```bash
 npm install
 npm run db:transform   # ../data/cldf → .dbwork/jambu.db
-npm run db:stage       # zstd → static/db/jambu.db.zst (must remain below 65 MB)
+npm run db:stage       # zstd → static/db/jambu.db.zst (must remain below 70 MB)
 npm run dev
 ```
 
 `db:stage` requires the `zstd` command (`brew install zstd` or `apt install zstd`).
-It validates the sub-65 MB artifact and exact restoration through the browser decoder
+It validates the sub-70 MB artifact and exact restoration through the browser decoder
 before replacing the staged asset. The vendored fzstd wide-offset fix is documented
 in `src/lib/vendor/README.md`.
 
@@ -117,7 +117,7 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 
 - `scripts/build_static_db.py` — dictionary-codes citations, tags, article prose,
   alignments/correspondences, compacts indexes, writes precomputed `meta` counts, and `VACUUM`s.
-- `scripts/pack_db.mjs` / `unpack_db.mjs` — enforce the sub-65 MB artifact and restore it for CI.
+- `scripts/pack_db.mjs` / `unpack_db.mjs` — enforce the sub-70 MB artifact and restore it for CI.
 - `src/lib/sqliteCore.ts` — downloads, restores, caches, and opens SQLite in a worker.
 - `src/lib/query.ts` — the query layer (port of the old Flask `search.py` + entry grouping).
 - `src/lib/server/db.ts` — build-time `better-sqlite3` access for prerendering.

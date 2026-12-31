@@ -44,7 +44,11 @@ export const GRAMMATICAL_TAGS = [
 	'indirect-past', 'potential-past', 'inchoative-participle',
 	'topic-same', 'topic-shift', 'prohibitive', 'echo', 'epenthetic',
 	'appropriate-place', 'first-person', 'second-person', 'third-person', 'quotative', 'filler',
-	'prospective', 'non-past', 'classifier', 'high-honorific'
+	'prospective', 'non-past', 'classifier', 'high-honorific',
+	'adposition', 'clitic', 'habitual', 'hortative', 'hearsay', 'inferential', 'mirative',
+	'desiderative', 'dubitative', 'obligation', 'possibility', 'purposive', 'sequential-converb', 'simultaneous-converb',
+	'counterfactual', 'adjectivizer', 'adverbializer', 'nominalizer', 'imminent', 'frustrative', 'hypothetical',
+	'permissive', 'injunctive', 'concessive', 'polite', 'preverb', 'inchoative'
 ];
 // The most common attestation sources, offered in the filter (the full set is larger; see
 // ../data/tags.py). `lex` = "known only from lexicographers".
@@ -165,6 +169,13 @@ export const TAG_NAMES: Record<string, string> = {
 	'near-future': 'near future',
 	prospective: 'prospective', 'non-past': 'non-past',
 	classifier: 'classifier', 'high-honorific': 'high honorific',
+	adposition: 'adposition', clitic: 'clitic', habitual: 'habitual', hortative: 'hortative',
+	hearsay: 'hearsay', inferential: 'inferential', mirative: 'mirative', desiderative: 'desiderative',
+	dubitative: 'dubitative', obligation: 'obligation', possibility: 'possibility', purposive: 'purposive',
+	'sequential-converb': 'sequential converb', 'simultaneous-converb': 'simultaneous converb', counterfactual: 'counterfactual', adjectivizer: 'adjectivizer',
+	adverbializer: 'adverbializer', nominalizer: 'nominalizer', imminent: 'imminent', frustrative: 'frustrative',
+	hypothetical: 'hypothetical', permissive: 'permissive', injunctive: 'injunctive', concessive: 'concessive',
+	polite: 'polite', preverb: 'preverb', inchoative: 'inchoative',
 	'proper-noun': 'proper noun', 'multiword-expression': 'multiword expression',
 	demonstrative: 'demonstrative', correlative: 'correlative', personal: 'personal', reciprocal: 'reciprocal',
 	comitative: 'comitative', superessive: 'superessive', subjunctive: 'subjunctive',
