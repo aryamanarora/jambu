@@ -51,6 +51,17 @@ jobs:
           path: .dbwork/jambu.db
           key: jambu-db-${{ hashFiles('data-version.json', 'scripts/build_db.sh', 'scripts/build_static_db.py', 'scripts/compact_db.py') }}
 
+      # The two largest tables (310 MB) are in Git LFS, whose downloads GitHub limits per month. They
+      # are kept as well, so that a change of the scripts or of a small table does not fetch them again.
+      - name: Look for the large tables of an earlier build
+        if: steps.database.outputs.cache-hit != 'true'
+        id: tables
+        uses: actions/cache/restore@v4
+        with:
+          path: .dbwork/data/.git/lfs/objects
+          key: jambu-tables-${{ hashFiles('data-version.json') }}
+          restore-keys: jambu-tables-
+
       - name: Build it from the tables of the data repository
         if: steps.database.outputs.cache-hit != 'true'
         run: npm run db:build
@@ -61,6 +72,13 @@ jobs:
         with:
           path: .dbwork/jambu.db
           key: ${{ steps.database.outputs.cache-primary-key }}
+
+      - name: Keep the large tables
+        if: steps.database.outputs.cache-hit != 'true' && steps.tables.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .dbwork/data/.git/lfs/objects
+          key: ${{ steps.tables.outputs.cache-primary-key }}
 
       - name: Lay it out for the site and cut it into the files browsers read
         run: npm run db:stage
