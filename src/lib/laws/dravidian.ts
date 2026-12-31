@@ -165,7 +165,7 @@ export const DRAVIDIAN: FamilyInfo = {
 		'Every old word counts once in each language, by the word that fits it best. Unfold a line to see the others with their reasons.',
 		'Two things in the old forms go beyond the published ones: a voiced first consonant (*g j ḍ d b*) where the words speak for one, and *ś* for the *c* that is lost in the south (*śup-* ‘salt’, Tamil *uppu*, Parji *cup*). Whether Proto-Dravidian had them is an open question.',
 		'A fairer test was made while the laws were worked out: if one language is left out, the root is worked out from the others and its word is then predicted. 57% of 20,040 predictions were right.',
-		'The words come from the Dravidian Etymological Dictionary. Left out are its entries that have no Proto-Dravidian form, and 86 whose form cannot be read as one root.'
+		'The words are those of the Dravidian Etymological Dictionary. In Tamil and Kannada, words of two larger dictionaries join them, the Tamil Lexicon and that of Učida and Rajapurohit, where these name one of its entries. Left out are the entries that have no Proto-Dravidian form, and 86 whose form cannot be read as one root.'
 	],
 	languages: ([
 		['Tamil'], ['Malayalam'], ['Kota'], ['Toda'], ['Kannada'], ['Kodagu'], ['Tulu'], ['Telugu'], ['Gondi'], ['Konda'], ['Pengo'], ['Manda'], ['Kui'], ['Kuwi'],
