@@ -49,6 +49,8 @@ import type {
 	ConceptDetail,
 	ConceptEtymon,
 	ConceptRow,
+	Coverage,
+	CoveragePlace,
 	EntryTextBlock,
 	GlobalStats,
 	Language,
@@ -695,20 +697,82 @@ export function allReferenceCladeDistributions(): Record<string, { clade: string
 // ---- global corpus stats --------------------------------------------------
 
 /**
- * The headline size of the corpus, for the homepage. Entry/form/reflex totals come from the
- * precomputed `meta` table (built by build_static_db.py) so they match the counts the list
- * pages show; the rest are cheap table counts.
+ * The headline size of the corpus, for the front page and the About page. The totals come from the
+ * `meta` table (built by build_static_db.py), so they match the counts the list pages show.
  */
 export function globalStats(): GlobalStats {
 	const total = (key: string) => one<{ value: number }>('SELECT value FROM meta WHERE key = ?', key)?.value ?? 0;
-	const count = (from: string) => one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${from}`)!.n;
+	const count = (table: string) => one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE lemma_count > 0`)!.n;
 	return {
 		entries: total('total_entries'),
 		forms: total('total_lexicon'),
-		reflexes: total('total_reflexes'),
 		languages: count('languages'),
-		dialects: count('dialects WHERE lemma_count > 0'),
-		references: count('"references"'),
-		concepts: count('concepts WHERE form_count > 0')
+		dialects: count('dialects')
 	};
+}
+
+/**
+ * Every language and dialect with a place on the map, those with most words first. A language that
+ * has dialects stands for the words that belong to none of them. Lists collected at the same place
+ * share a dot, which is named after the longest one.
+ */
+export function coverage(): Coverage {
+	type Row = { id: string; name: string; long: number | null; lat: number | null; words: number };
+	const languages = all<Row & { clade: string }>(
+		'SELECT id, name, clade, long, lat, lemma_count AS words FROM languages WHERE lemma_count > 0 ORDER BY id'
+	);
+	const dialects = all<Row & { language: string }>(
+		`SELECT language_id AS language, id, dialect AS name, long, lat, lemma_count AS words
+		 FROM dialects WHERE lemma_count > 0 AND long IS NOT NULL ORDER BY lemma_count DESC, token`
+	);
+	const families = COVERAGE_FAMILIES.map((name) => ({ name, languages: 0, words: 0 }));
+	const familyOf = languages.map(({ clade }) => COVERAGE_FAMILIES.indexOf(coverageFamily(clade)));
+	languages.forEach(({ words }, i) => {
+		families[familyOf[i]].languages++;
+		families[familyOf[i]].words += words;
+	});
+
+	const dots = new Map<string, { place: CoveragePlace; longest: number }>();
+	const put = ({ long, lat }: Row, words: number, language: number, ...dialect: string[]) => {
+		if (words <= 0 || long === null || lat === null) return;
+		const at = [long, lat].map((degrees) => Math.round(degrees * 100) / 100);
+		const key = [...at, familyOf[language]].join();
+		const dot = dots.get(key);
+		const total = words + (dot?.place[3] ?? 0);
+		if (dot && dot.longest >= words) dot.place[3] = total;
+		else dots.set(key, { place: [at[0], at[1], familyOf[language], total, language, ...dialect], longest: words });
+	};
+	const indexOf = new Map(languages.map(({ id }, i) => [id, i]));
+	const rest = languages.map(({ words }) => words);
+	for (const dialect of dialects) {
+		const language = indexOf.get(dialect.language);
+		if (language === undefined) continue;
+		put(dialect, dialect.words, language, dialect.name, dialect.id);
+		rest[language] -= dialect.words;
+	}
+	languages.forEach((language, i) => put(language, rest[i], i));
+
+	return {
+		families,
+		languages: languages.map(({ id, name }) => [id, name]),
+		places: [...dots.values()].map(({ place }) => place).sort((a, b) => b[3] - a[3])
+	};
+}
+
+const COVERAGE_FAMILIES = [
+	'Indo-Aryan',
+	'Dravidian',
+	'Iranian',
+	'Munda',
+	'Nuristani',
+	'Burushaski',
+	'Nihali',
+	'Tibeto-Burman and others'
+];
+
+function coverageFamily(clade: string): string {
+	if (COVERAGE_FAMILIES.includes(clade)) return clade;
+	if (clade === 'Migratory') return 'Indo-Aryan'; // Romani, Domari and Lomavren
+	const family = cladeFamily(clade);
+	return family === 'Other' ? COVERAGE_FAMILIES.at(-1)! : family;
 }

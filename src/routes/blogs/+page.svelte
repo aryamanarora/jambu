@@ -35,15 +35,15 @@
 <style>
 	.blogs { max-width: 850px; margin: 2rem auto 5rem; }
 	header { max-width: 650px; margin-bottom: 3rem; }
-	.eyebrow { color: var(--plum-2); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
-	h1 { font-family: var(--font-serif); font-size: clamp(2.5rem, 6vw, 4rem); margin: .4rem 0 1rem; font-weight: 400; }
-	.intro { font-family: var(--font-serif); font-size: 1.25rem; line-height: 1.65; color: var(--muted); }
+	.eyebrow { color: var(--plum-2); font-size: 0.92rem;}
+	h1 { font-family: var(--font-text); font-size: clamp(2.5rem, 6vw, 4rem); margin: .4rem 0 1rem; font-weight: 400; }
+	.intro { font-family: var(--font-text); font-size: 1.25rem; line-height: 1.65; color: var(--muted); }
 	article { border-top: 1px solid var(--border-strong); padding: 1.8rem 0 2rem; }
 
-	h2 { font-family: var(--font-serif); font-size: clamp(1.5rem, 4vw, 2rem); margin: 1rem 0 .6rem; font-weight: 400; }
+	h2 { font-family: var(--font-text); font-size: clamp(1.5rem, 4vw, 2rem); margin: 1rem 0 .6rem; font-weight: 400; }
 	h2 a { color: var(--ink); text-decoration: none; }
 	h2 a:hover { color: var(--plum-2); text-decoration: underline; text-underline-offset: .2em; }
 	article > p { line-height: 1.7; margin: 0; }
-	.post-foot { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.6rem; font-size: .875rem; }
+	.post-foot { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.6rem; font-size: 0.98rem; }
 	.post-foot > span { color: var(--muted); }
 </style>

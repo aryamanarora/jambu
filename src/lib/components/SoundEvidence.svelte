@@ -49,8 +49,8 @@
 <Pager count={forms.length} page={page + 1} pageSize={size} label="Evidence pages" onpage={(next) => page = next - 1} />
 
 <style>
-	.toolbar,.links { display:flex; flex-wrap:wrap; gap:.7rem; align-items:center; justify-content:space-between; font-size:.78rem; }
+	.toolbar,.links { display:flex; flex-wrap:wrap; gap:.7rem; align-items:center; justify-content:space-between; font-size:0.92rem; }
 	button { font:inherit; cursor:pointer; padding:.4rem .7rem; border:1px solid var(--border); border-radius:.3rem; background:var(--surface); color:var(--ink); }
-	.form { border-top:1px solid var(--border); padding:.8rem 0; } summary { display:grid; gap:.3rem; cursor:pointer; } .language { color:var(--plum-2); font-size:.72rem; } .words { font-family:var(--font-phon); font-size:1.25rem; overflow-wrap:anywhere; } .gloss,.body { font-size:.8rem; line-height:1.55; } .gloss,.muted { color:var(--muted); }
-	.body { padding-top:.8rem; } .links { justify-content:flex-start; } .alignment { overflow:auto; padding:1rem 0; } table { border-collapse:collapse; } th { text-align:left; font-weight:400; padding-right:.6rem; font-size:.7rem; } td { border:1px solid var(--border); padding:.3rem; min-width:1.6rem; text-align:center; font-family:var(--font-phon); } td.context { background:var(--surface-2); } td.selected { background:color-mix(in srgb,var(--plum-2) 13%,transparent); } .event { margin:.3rem 0; } 
+	.form { border-top:1px solid var(--border); padding:.8rem 0; } summary { display:grid; gap:.3rem; cursor:pointer; } .language { color:var(--plum-2); font-size:0.87rem; } .words { font-family:var(--font-phon); font-size:1.25rem; overflow-wrap:anywhere; } .gloss,.body { font-size:0.92rem; line-height:1.55; } .gloss,.muted { color:var(--muted); }
+	.body { padding-top:.8rem; } .links { justify-content:flex-start; } .alignment { overflow:auto; padding:1rem 0; } table { border-collapse:collapse; } th { text-align:left; font-weight:400; padding-right:.6rem; font-size:0.87rem; } td { border:1px solid var(--border); padding:.3rem; min-width:1.6rem; text-align:center; font-family:var(--font-phon); } td.context { background:var(--surface-2); } td.selected { background:color-mix(in srgb,var(--plum-2) 13%,transparent); } .event { margin:.3rem 0; } 
 </style>

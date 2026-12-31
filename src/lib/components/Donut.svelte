@@ -209,19 +209,17 @@
 		outline: none;
 	}
 	.d-total {
-		font-family: var(--font-sans);
+		font-family: var(--font-text);
 		font-size: 5px;
-		font-weight: 700;
+		font-weight: 600;
 		fill: var(--ink);
 		text-anchor: middle;
 	}
 	.d-sub {
-		font-family: var(--font-sans);
-		font-size: 2.6px;
+		font-family: var(--font-text);
+		font-size: 3.1px;
 		fill: var(--muted);
 		text-anchor: middle;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
 	}
 	.legend {
 		list-style: none;
@@ -229,7 +227,7 @@
 		padding: 0;
 		display: grid;
 		gap: 0.28rem;
-		font-size: 0.86rem;
+		font-size: 0.96rem;
 		min-width: 12rem;
 	}
 	.legend li {
@@ -273,8 +271,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 		white-space: nowrap;
 	}
 	.arc-name {
@@ -287,9 +285,7 @@
 	.arc-figures { color: var(--muted); font-variant-numeric: tabular-nums; }
 	.arc-hint {
 		color: var(--faint);
-		font-size: 0.66rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
+		font-size: 0.85rem;
 	}
 	.ct {
 		color: var(--muted);

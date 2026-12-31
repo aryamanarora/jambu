@@ -90,11 +90,11 @@
 		gap: 0.75rem;
 		padding: 0.48rem 0.65rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 6px;
+		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--plum-2);
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -105,7 +105,7 @@
 	}
 	.source-scan-state {
 		color: var(--muted);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		font-variant: small-caps;
 		letter-spacing: 0.05em;
 	}

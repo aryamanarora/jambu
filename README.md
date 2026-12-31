@@ -137,8 +137,10 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/query.ts` — the query layer (port of the old Flask `search.py` + entry grouping).
 - `src/lib/server/db.ts` — build-time `better-sqlite3` access to the site database for prerendering.
 - `src/routes/**` — the pages.
-- `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu. `scripts/cut_fonts.py`
-  makes the cut; run it again when a database release brings new letters.
+- `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only.
+  `scripts/cut_fonts.py` and `scripts/cut_text_font.py` make the cuts; run them again when a database
+  release brings new letters.
+- `src/lib/coast.json` — the coast on the front page, cut out of Natural Earth by `scripts/coast.py`.
 
 ## Notes
 

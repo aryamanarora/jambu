@@ -6,14 +6,14 @@
 	type PartialReference = Partial<Reference> & { id: string };
 	import Tooltip from './Tooltip.svelte';
 
-	// The source pill: `§ Label`, with the citation on hover. One implementation, wherever a source
-	// is named — a form's citation, a changelog entry, a donut legend.
+	// A source by its short name, with the citation on hover. One implementation, wherever a source
+	// is named — a form's citation, a donut legend.
 	//
-	// `as="text"` renders the same pill without the anchor, for the places it has to sit inside
+	// `as="text"` renders the same name without the anchor, for the places it has to sit inside
 	// another control (a legend row that is itself a filter button); nested interactive elements
 	// are invalid and unreachable by keyboard.
 	//
-	// `reference` may be partial: a caller that only knows an id and a label still gets the pill,
+	// `reference` may be partial: a caller that only knows an id and a label still gets the name,
 	// just without the parts of the card it has no data for.
 	let {
 		reference,
@@ -60,8 +60,7 @@
 
 </script>
 
-{#snippet pill()}
-	<span class="mark" aria-hidden="true">§</span>
+{#snippet name()}
 	<span class="short">{@html highlightText(label, highlight, relaxed)}</span>
 {/snippet}
 
@@ -77,7 +76,7 @@
 			onblur={hide}
 			aria-label={accessibleLabel}
 		>
-			{@render pill()}
+			{@render name()}
 		</a>
 	{:else}
 		<span
@@ -88,7 +87,7 @@
 			onmouseleave={hide}
 			aria-label={accessibleLabel}
 		>
-			{@render pill()}
+			{@render name()}
 		</span>
 	{/if}
 	{#if visible && hasCard}
@@ -114,38 +113,30 @@
 	.reference { display: inline-flex; min-width: 0; }
 	.reference-link {
 		display: inline-flex;
-		align-items: baseline;
-		gap: 0.28rem;
 		max-width: 100%;
-		padding: 0.13rem 0.42rem 0.15rem 0.25rem;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
-		line-height: 1.25;
+		color: var(--ink);
+		font-family: var(--font-text);
 		text-decoration: none;
 		white-space: nowrap;
 	}
-	.reference-link:hover, .reference-link:focus-visible { border-color: var(--border-strong); background: var(--surface-2); outline: none; }
+	.reference-link:hover, .reference-link:focus-visible { color: var(--accent); }
 	/* the text variant sits inside someone else's control, so it must not eat the pointer */
 	span.reference-link { cursor: inherit; }
-	.mark { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; border-radius: 50%; background: color-mix(in srgb, var(--plum-2) 9%, transparent); color: var(--muted); font-family: var(--font-serif); font-size: 0.65rem; font-weight: 600; }
-	.short { overflow: hidden; color: var(--ink); text-overflow: ellipsis; font-weight: 400; }
+	.short { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 	/* the card chrome is Tooltip.svelte's; this is the citation's own layout and type */
 	.tooltip {
 		display: flex;
 		flex-direction: column;
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 		line-height: 1.4;
 		white-space: normal;
 	}
 	.tooltip-head { display: flex; align-items: baseline; gap: 0.45rem; }
-	.tooltip-short { color: var(--ink); font-family: var(--font-serif); font-size: 0.96rem; font-weight: 600; }
-	.tooltip-id { color: var(--faint); font-size: 0.68rem; }
+	.tooltip-short { color: var(--ink); font-family: var(--font-text); font-size: 0.96rem; font-weight: 600; }
+	.tooltip-id { color: var(--faint); font-size: 0.85rem; }
 	.tooltip-locator { margin-top: 0.12rem; color: var(--berry); font-weight: 600; }
 	.tooltip-citation { display: block; margin-top: 0.3rem; color: var(--ink); }
 	.tooltip-citation :global(p) { margin: 0; }
-	.tooltip-meta { margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.7rem; }
+	.tooltip-meta { margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.87rem; }
 </style>

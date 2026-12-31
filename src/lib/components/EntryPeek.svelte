@@ -81,7 +81,7 @@
 <style>
 	/* the card chrome is Tooltip.svelte's; this is just the peek's own type */
 	.peek {
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 		line-height: 1.45;
 	}
 	.peek-head {
@@ -92,22 +92,20 @@
 		color: inherit;
 	}
 	.peek-lang {
-		font-size: 0.75rem;
+		font-size: 0.9rem;
 		color: var(--muted);
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
 	}
 	.peek-word {
 		font-family: var(--font-serif);
 		font-weight: 600;
 	}
 	.peek-id {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--faint);
 	}
 	.peek-gloss {
 		margin-top: 0.15rem;
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		color: var(--ink);
 	}
 	.peek-muted {

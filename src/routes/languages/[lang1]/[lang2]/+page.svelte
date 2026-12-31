@@ -10,6 +10,7 @@
 	import { striptags } from '$lib/render';
 	import type { Language, Lemma, MapMarker } from '$lib/types';
 	import Map from '$lib/components/Map.svelte';
+	import EntryNumber from '$lib/components/EntryNumber.svelte';
 	import FormWord from '$lib/components/FormWord.svelte';
 
 	let lang1 = $state<Language | null>(null);
@@ -185,7 +186,7 @@
 			</p>
 
 			<div class="headline-stats" aria-label="Comparison summary">
-				<div><strong>{alignmentRows.length.toLocaleString()}</strong><span>shared {alignment === 'etymon' ? 'etyma' : 'concepts'}</span></div>
+				<div><strong>{alignmentRows.length.toLocaleString()}</strong><span>shared {alignment === 'etymon' ? 'etyma' : 'meanings'}</span></div>
 				{#if alignment === 'etymon'}
 					<div><strong>{oneToOneCount.toLocaleString()}</strong><span>one-to-one rows</span></div>
 					<div><strong>{variantRichCount.toLocaleString()}</strong><span>variant-rich rows</span></div>
@@ -226,7 +227,7 @@
 		<div class="section-intro">
 			<div>
 				<p class="eyebrow">Evidence browser</p>
-				<h2 id="shared-heading">Shared {alignment === 'etymon' ? 'etyma' : 'concepts'}</h2>
+				<h2 id="shared-heading">Shared {alignment === 'etymon' ? 'etyma' : 'meanings'}</h2>
 			</div>
 			<p>Forms are collapsed to three per language. Expand a side only when you need its full dialect and source variation.</p>
 		</div>
@@ -237,7 +238,7 @@
 				<small>{etymonRows.length.toLocaleString()} rows · common ancestry</small>
 			</button>
 			<button class:active={alignment === 'concept'} type="button" onclick={() => setAlignment('concept')}>
-				<span>By concept</span>
+				<span>By meaning</span>
 				<small>{conceptRows.length.toLocaleString()} rows · shared meaning</small>
 			</button>
 		</div>
@@ -248,7 +249,7 @@
 				<span class="visually-hidden">Search shared etyma</span>
 				<input
 					type="search"
-					placeholder={alignment === 'etymon' ? 'Search etymon, reflex, or gloss…' : 'Search concept, form, or gloss…'}
+					placeholder={alignment === 'etymon' ? 'Search etymon, reflex, or gloss…' : 'Search meaning, form, or gloss…'}
 					value={search}
 					oninput={(event) => setSearch(event.currentTarget.value)}
 				/>
@@ -282,19 +283,19 @@
 		{#if filteredRows.length}
 			<div class:concept-mode={alignment === 'concept'} class="match-list">
 				<div class="column-head" aria-hidden="true">
-					<span>{alignment === 'etymon' ? 'Etymon' : 'Concept'}</span>
+					<span>{alignment === 'etymon' ? 'Etymon' : 'Meaning'}</span>
 					<span>{lang1.name}</span>
 					<span>{lang2.name}</span>
 				</div>
 				{#each visibleRows as row (row.id)}
 					<article class="match-row">
 						<div class="etymon-cell">
-							<span class="mobile-label">{alignment === 'etymon' ? 'Etymon' : 'Concept'}</span>
+							<span class="mobile-label">{alignment === 'etymon' ? 'Etymon' : 'Meaning'}</span>
 							{#if alignment === 'etymon'}
 								<a class="etymon-word lemma-word" href="{base}/entries/{row.id}">
 									<FormWord word={row.label} ocr={row.ocr} />
 								</a>
-								<span class="entry-id id-tag">{row.id}</span>
+								<EntryNumber id={row.id} />
 							{:else}
 								<a class="concept-name" href="{base}/concepts/{row.id}">{row.label}</a>
 								<span class="concept-category">{row.category || `Concept ${row.id}`}</span>
@@ -360,29 +361,21 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(17rem, 0.42fr);
 		gap: 1.5rem;
-		padding: 1.6rem;
 		margin-top: 1.4rem;
-		border: 1px solid var(--border);
-		border-radius: 14px;
-		background: linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--surface-2) 48%, var(--surface)));
-		box-shadow: var(--shadow-sm);
 	}
 	.hero-main { min-width: 0; }
 	.back-link {
 		display: inline-block;
 		margin-bottom: 1.2rem;
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 		font-weight: 650;
 	}
 	.eyebrow {
 		margin: 0 0 0.25rem;
 		color: var(--berry);
-		font-family: var(--font-sans);
-		font-size: 0.7rem;
-		font-weight: 750;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 	}
 	.title-line {
 		display: flex;
@@ -406,10 +399,10 @@
 		flex: 0 0 auto;
 		padding: 0.42rem 0.65rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: var(--surface);
-		font-family: var(--font-sans);
-		font-size: 0.75rem;
+		font-family: var(--font-text);
+		font-size: 0.9rem;
 		font-weight: 650;
 	}
 	.swap-link:hover { text-decoration: none; border-color: var(--plum-2); }
@@ -436,8 +429,8 @@
 	.headline-stats strong { font-size: 1.35rem; line-height: 1.1; }
 	.headline-stats span {
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.72rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 	}
 	.language-pair {
 		display: grid;
@@ -455,7 +448,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.45rem;
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		font-size: 1.05rem;
 		font-weight: 700;
 	}
@@ -470,22 +463,22 @@
 		display: block;
 		margin: 0.12rem 0 0.75rem 1.1rem;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.72rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 	}
 	.coverage-line {
 		display: flex;
 		justify-content: space-between;
 		gap: 0.6rem;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.7rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 	}
 	.coverage-line strong { color: var(--ink); font-weight: 650; white-space: nowrap; }
 	.coverage-track {
 		height: 3px;
 		margin-top: 0.38rem;
-		border-radius: 99px;
+		border-radius: var(--radius-sm);
 		background: var(--border);
 		overflow: hidden;
 	}
@@ -494,7 +487,7 @@
 		min-height: 20rem;
 		overflow: hidden;
 		border: 1px solid var(--border-strong);
-		border-radius: 10px;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 
@@ -510,7 +503,7 @@
 		max-width: 36rem;
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 		line-height: 1.45;
 		text-align: right;
 	}
@@ -531,22 +524,20 @@
 		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--muted);
-		font-family: var(--font-sans);
+		font-family: var(--font-text);
 		text-align: left;
 		cursor: pointer;
 	}
 	.alignment-tabs button:hover,
 	.alignment-tabs button.active { border-color: var(--plum-2); }
 	.alignment-tabs button.active {
-		background: color-mix(in srgb, var(--berry) 8%, var(--surface));
 		color: var(--plum-2);
-		box-shadow: inset 3px 0 0 var(--berry);
 	}
-	.alignment-tabs span { font-size: 0.8rem; font-weight: 750; white-space: nowrap; }
-	.alignment-tabs small { color: var(--muted); font-size: 0.68rem; font-weight: 450; }
+	.alignment-tabs span { font-size: 0.92rem; font-weight: 750; white-space: nowrap; }
+	.alignment-tabs small { color: var(--muted); font-size: 0.85rem; font-weight: 450; }
 	.comparison-toolbar {
 		position: sticky;
-		top: 3.65rem;
+		top: var(--bar);
 		z-index: 20;
 		display: flex;
 		align-items: center;
@@ -554,10 +545,8 @@
 		padding: 0.7rem;
 		margin-top: 1rem;
 		border: 1px solid var(--border);
-		border-radius: 10px;
-		background: color-mix(in srgb, var(--paper) 92%, transparent);
-		box-shadow: var(--shadow-sm);
-		backdrop-filter: blur(10px);
+		border-radius: var(--radius);
+		background: var(--paper);
 	}
 	.search-field { position: relative; flex: 1 1 18rem; }
 	.search-field input {
@@ -574,7 +563,6 @@
 	.sort-field select:focus {
 		outline: none;
 		border-color: var(--plum-2);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--berry) 15%, transparent);
 	}
 	.search-icon {
 		position: absolute;
@@ -589,7 +577,7 @@
 		display: inline-flex;
 		padding: 3px;
 		border: 1px solid var(--border);
-		border-radius: 7px;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 	}
 	.view-tabs button {
@@ -599,8 +587,8 @@
 		border-radius: 4px;
 		background: transparent;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.7rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 		font-weight: 650;
 		cursor: pointer;
 		white-space: nowrap;
@@ -608,7 +596,7 @@
 	.view-tabs button span { margin-left: 0.2rem; font-variant-numeric: tabular-nums; opacity: 0.75; }
 	.view-tabs button.active { background: var(--surface); color: var(--plum-2); box-shadow: var(--shadow-sm); }
 	.sort-field { display: flex; align-items: center; gap: 0.4rem; }
-	.sort-field span { color: var(--muted); font-family: var(--font-sans); font-size: 0.7rem; }
+	.sort-field span { color: var(--muted); font-family: var(--font-text); font-size: 0.87rem; }
 	.sort-field select {
 		min-height: 40px;
 		padding: 0.45rem 1.7rem 0.45rem 0.55rem;
@@ -616,20 +604,20 @@
 		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--ink);
-		font: 0.72rem var(--font-sans);
+		font: 0.87rem var(--font-text);
 	}
 	.result-line {
 		min-height: 2.2rem;
 		padding: 0.65rem 0.2rem 0.4rem;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.76rem;
+		font-family: var(--font-text);
+		font-size: 0.9rem;
 	}
 	.result-line strong { color: var(--ink); }
 	.result-line span { margin-left: 0.2rem; }
 	.match-list {
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius);
 		background: var(--surface);
 		overflow: clip;
 	}
@@ -645,17 +633,14 @@
 	}
 	.column-head {
 		position: sticky;
-		top: 8.35rem;
+		top: calc(var(--bar) + 4.6rem);
 		z-index: 10;
 		padding: 0.55rem 0.85rem;
 		border-bottom: 1px solid var(--border-strong);
 		background: var(--surface-2);
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.68rem;
-		font-weight: 750;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
+		font-family: var(--font-text);
+		font-size: 0.85rem;
 	}
 	.match-row {
 		align-items: start;
@@ -676,7 +661,7 @@
 	.concept-name {
 		display: block;
 		width: fit-content;
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		font-size: 1rem;
 		font-weight: 600;
 	}
@@ -684,8 +669,8 @@
 		display: block;
 		margin-top: 0.16rem;
 		color: var(--faint);
-		font-family: var(--font-sans);
-		font-size: 0.62rem;
+		font-family: var(--font-text);
+		font-size: 0.82rem;
 	}
 	.etymon-overlap {
 		display: flex;
@@ -694,16 +679,13 @@
 		gap: 0.22rem;
 		margin-top: 0.45rem;
 		font-family: var(--font-serif);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 	}
 	.etymon-overlap > span {
 		width: 100%;
 		color: var(--ok);
-		font-family: var(--font-sans);
-		font-size: 0.58rem;
-		font-weight: 750;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
+		font-family: var(--font-text);
+		font-size: 0.8rem;
 	}
 	.etymon-overlap a {
 		padding: 0.06rem 0.25rem;
@@ -711,23 +693,16 @@
 		background: color-mix(in srgb, var(--ok) 10%, transparent);
 		color: var(--plum-2);
 		font-family: var(--font-phon);
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		font-weight: 600;
 	}
-	.etymon-overlap small { color: var(--muted); font-family: var(--font-sans); }
+	.etymon-overlap small { color: var(--muted); font-family: var(--font-text); }
 	.no-overlap {
 		display: block;
 		margin-top: 0.42rem;
 		color: var(--faint);
-		font-family: var(--font-sans);
-		font-size: 0.6rem;
-	}
-	.entry-id {
-		display: block;
-		margin-top: 0.15rem;
-		color: var(--faint);
-		font-family: var(--font-sans);
-		font-size: 0.62rem;
+		font-family: var(--font-text);
+		font-size: 0.82rem;
 	}
 	.forms { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 	.form-chip {
@@ -737,7 +712,7 @@
 		max-width: 100%;
 		padding: 0.28rem 0.45rem;
 		border: 1px solid var(--border);
-		border-radius: 5px;
+		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--ink);
 		font-family: var(--font-serif);
@@ -752,8 +727,8 @@
 		white-space: nowrap;
 	}
 	.form-gloss {
-		font-family: var(--font-serif);
-		font-size: 0.78rem;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 		font-weight: 400;
 		overflow-wrap: anywhere;
 	}
@@ -763,8 +738,8 @@
 		border: 0;
 		background: none;
 		color: var(--plum-2);
-		font-family: var(--font-sans);
-		font-size: 0.68rem;
+		font-family: var(--font-text);
+		font-size: 0.85rem;
 		font-weight: 650;
 		cursor: pointer;
 	}
@@ -783,10 +758,10 @@
 		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--plum-2);
-		font: 650 0.76rem var(--font-sans);
+		font: 650 0.9rem var(--font-text);
 		cursor: pointer;
 	}
-	.load-more span { color: var(--muted); font: 0.68rem var(--font-sans); }
+	.load-more span { color: var(--muted); font: 0.85rem var(--font-text); }
 	.empty-state {
 		display: grid;
 		place-items: center;
@@ -794,7 +769,7 @@
 		min-height: 12rem;
 		padding: 2rem;
 		border: 1px dashed var(--border-strong);
-		border-radius: 10px;
+		border-radius: var(--radius);
 		color: var(--muted);
 		text-align: center;
 	}
@@ -806,7 +781,7 @@
 		.search-field { flex-basis: 100%; }
 		.view-tabs { flex: 1 1 auto; }
 		.sort-field { margin-left: auto; }
-		.column-head { top: 11.15rem; }
+		.column-head { top: calc(var(--bar) + 7.4rem); }
 	}
 
 	@media (max-width: 720px) {
@@ -830,11 +805,8 @@
 			display: block;
 			margin-bottom: 0.25rem;
 			color: var(--muted);
-			font-family: var(--font-sans);
-			font-size: 0.62rem;
-			font-weight: 700;
-			letter-spacing: 0.04em;
-			text-transform: uppercase;
+			font-family: var(--font-text);
+			font-size: 0.82rem;
 		}
 	}
 

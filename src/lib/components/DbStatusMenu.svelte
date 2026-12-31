@@ -2,8 +2,6 @@
 	import { dbUI, forgetDatabase, measureSaved, saveDatabase } from '$lib/db.svelte';
 	import { DB_VERSION } from '$lib/dbMeta';
 
-	let { variant = 'nav' }: { variant?: 'nav' | 'menu' } = $props();
-
 	let menu: HTMLDetailsElement;
 	let confirmDelete = $state(false);
 	let deleting = $state(false);
@@ -34,302 +32,105 @@
 	}
 </script>
 
+<!-- A row of the More menu that opens in place. -->
 <details
 	class="db-menu"
-	class:menu={variant === 'menu'}
 	bind:this={menu}
 	ontoggle={() => {
 		if (menu.open) void act(measureSaved);
 		else confirmDelete = false;
 	}}
 >
-	<summary aria-label="Dictionary data: {statusLabel}" title="Dictionary data">
-		<span class="status-dot" class:ready={!dbUI.error} class:error={dbUI.error}></span>
-		<span class="summary-label">{variant === 'menu' ? 'Dictionary data' : 'DB'} <span>{statusLabel}</span></span>
-		<span class="chev chevron" aria-hidden="true"></span>
-	</summary>
+	<summary class="menu-row">Dictionary data <small class:bad={dbUI.error}>{statusLabel}</small></summary>
 
 	<div class="panel">
-		<div class="heading">
-			<div>
-				<strong>Dictionary data</strong>
-				<span>Pages fetch what they need and keep it in this browser</span>
-			</div>
-			<span class="version">db-v{DB_VERSION}</span>
-		</div>
-
-		<div class="status-row">
-			<span class="status-dot" class:ready={!dbUI.error} class:error={dbUI.error}></span>
-			<div>
-				<b>{statusLabel}</b>
-				{#if dbUI.error}
-					<span>{dbUI.error}</span>
-				{:else}
-					<span>{mb(done)}{total ? ` of ${mb(total)}` : ''} MB saved on this device</span>
-				{/if}
-			</div>
-		</div>
+		<p>Pages fetch what they need and keep it in this browser. This is version {DB_VERSION} of the data.</p>
+		{#if dbUI.error}
+			<p class="bad">{dbUI.error}</p>
+		{:else}
+			<p class="saved">{mb(done)}{total ? ` of ${mb(total)}` : ''} MB saved on this device</p>
+		{/if}
 
 		{#if dbUI.saving}
 			<div class="progress"><span style="width: {total ? (done / total) * 100 : 0}%"></span></div>
 		{:else if !complete}
-			<button class="primary" onclick={() => act(saveDatabase)}>
+			<button class="btn primary" onclick={() => act(saveDatabase)}>
 				Save all of it{total ? ` (${mb(total - saved)} MB)` : ''}
 			</button>
 		{/if}
 
 		{#if saved && !dbUI.saving}
-			<div class="danger-zone">
-				{#if confirmDelete}
-					<p>Remove the saved dictionary data from this browser? Pages will fetch it again.</p>
-					<div class="actions">
-						<button class="cancel" onclick={() => (confirmDelete = false)} disabled={deleting}>Cancel</button>
-						<button class="danger" onclick={remove} disabled={deleting}>
-							{deleting ? 'Removing…' : 'Remove'}
-						</button>
-					</div>
-				{:else}
-					<button class="delete-link" onclick={() => (confirmDelete = true)}>Remove saved data…</button>
-				{/if}
-			</div>
+			{#if confirmDelete}
+				<p>Remove the saved dictionary data from this browser? Pages will fetch it again.</p>
+				<div class="actions">
+					<button class="btn danger" onclick={remove} disabled={deleting}>
+						{deleting ? 'Removing…' : 'Remove'}
+					</button>
+					<button class="btn" onclick={() => (confirmDelete = false)} disabled={deleting}>Cancel</button>
+				</div>
+			{:else}
+				<button class="delete-link" onclick={() => (confirmDelete = true)}>Remove saved data…</button>
+			{/if}
 		{/if}
 
-		{#if actionError}<p class="action-error">That did not work: {actionError}</p>{/if}
+		{#if actionError}<p class="bad">That did not work: {actionError}</p>{/if}
 	</div>
 </details>
 
 <style>
-	.db-menu {
-		position: relative;
-	}
-	summary {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.42rem;
-		min-height: 34px;
-		padding: 0.25rem 0.62rem;
-		border: 1px solid rgba(255, 255, 255, 0.25);
-		border-radius: 999px;
-		color: var(--nav-fg);
-		font-size: 0.78rem;
-		font-weight: 650;
-		line-height: 1;
-		cursor: pointer;
-		list-style: none;
-		white-space: nowrap;
-	}
-	summary::-webkit-details-marker {
-		display: none;
-	}
-	summary:hover,
-	.db-menu[open] summary {
-		background: rgba(255, 255, 255, 0.12);
-	}
-	summary:focus-visible {
-		outline: 2px solid var(--nav-fg);
-		outline-offset: 2px;
-	}
-	.status-dot {
-		width: 0.55rem;
-		height: 0.55rem;
-		border-radius: 50%;
-		background: var(--warn);
-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 20%, transparent);
-		flex: 0 0 auto;
-	}
-	.status-dot.ready {
-		background: var(--ok);
-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 20%, transparent);
-	}
-	.status-dot.error {
-		background: var(--bad);
-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad) 20%, transparent);
-	}
-	.chevron {
-		color: var(--nav-fg-dim);
-	}
-	.db-menu[open] .chevron {
-		transform: rotate(225deg);
-	}
 	.panel {
-		position: absolute;
-		top: calc(100% + 0.55rem);
-		right: 0;
-		width: min(22rem, calc(100vw - 1.5rem));
-		padding: 1rem;
-		background: var(--surface);
-		color: var(--ink);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow-md);
-		z-index: 1100;
-	}
-	.heading,
-	.status-row,
-	.actions {
-		display: flex;
-		align-items: center;
-	}
-	.heading {
-		justify-content: space-between;
-		gap: 1rem;
-		padding-bottom: 0.8rem;
-		border-bottom: 1px solid var(--border);
-	}
-	.heading div,
-	.status-row div {
 		display: grid;
-	}
-	.heading strong {
-		font-size: 0.92rem;
-	}
-	.heading span,
-	.status-row span {
+		justify-items: start;
+		gap: 0.5rem;
+		margin: 0.1rem 0.6rem 0.6rem;
+		padding-left: 0.7rem;
+		border-left: 1px solid var(--border-strong);
 		color: var(--muted);
-		font-size: 0.76rem;
+		font-size: 0.96rem;
 	}
-	.version {
-		padding: 0.2rem 0.48rem;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
+	p {
+		margin: 0;
 	}
-	.status-row {
-		gap: 0.7rem;
-		padding: 0.85rem 0;
+	.saved {
+		color: var(--ink);
 	}
-	.status-row b {
-		font-size: 0.88rem;
+	.bad {
+		color: var(--bad);
 	}
 	.progress {
-		height: 0.42rem;
-		background: var(--surface-2);
-		border-radius: 999px;
-		overflow: hidden;
+		width: 100%;
+		height: 3px;
+		background: var(--border);
 	}
 	.progress span {
 		display: block;
 		height: 100%;
-		background: var(--berry);
+		background: var(--accent);
 		transition: width 0.2s ease;
 	}
-	button {
-		font: inherit;
-		cursor: pointer;
+	.actions {
+		display: flex;
+		gap: 0.5rem;
 	}
-	.primary,
-	.danger,
-	.cancel {
-		border-radius: var(--radius-sm);
-		padding: 0.42rem 0.7rem;
-		font-size: 0.8rem;
-		font-weight: 650;
+	.danger {
+		border-color: var(--bad);
+		color: var(--bad);
 	}
-	.primary {
-		width: 100%;
-		border: 1px solid var(--plum);
-		background: var(--plum);
-		color: var(--surface);
+	.danger:hover {
+		border-color: var(--bad);
+		background: var(--bad);
+		color: var(--on-accent);
 	}
-	.danger-zone {
-		padding-top: 0.75rem;
-		border-top: 1px solid var(--border);
+	button:disabled {
+		opacity: 0.55;
+		cursor: wait;
 	}
 	.delete-link {
 		padding: 0;
 		border: 0;
 		background: transparent;
 		color: var(--bad);
-		font-size: 0.78rem;
-	}
-	.danger-zone p,
-	.action-error {
-		margin: 0 0 0.65rem;
-		font-size: 0.78rem;
-		line-height: 1.4;
-	}
-	.actions {
-		justify-content: flex-end;
-		gap: 0.5rem;
-	}
-	.cancel {
-		border: 1px solid var(--border-strong);
-		background: var(--surface);
-		color: var(--ink);
-	}
-	.danger {
-		border: 1px solid var(--bad);
-		background: var(--bad);
-		color: white;
-	}
-	button:disabled {
-		opacity: 0.55;
-		cursor: wait;
-	}
-	.action-error {
-		margin-top: 0.65rem;
-		color: var(--bad);
-	}
-
-	.summary-label {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-	}
-	.summary-label span {
-		font-weight: 500;
-		opacity: 0.75;
-	}
-	.db-menu.menu > summary {
-		width: 100%;
-		min-height: 40px;
-		justify-content: flex-start;
-		padding: 0.45rem 0.55rem;
-		border: 0;
-		border-radius: var(--radius-sm);
-		color: var(--ink);
-		font-size: 0.86rem;
-	}
-	.db-menu.menu > summary:hover,
-	.db-menu.menu[open] > summary { background: var(--surface-2); }
-	.db-menu.menu .chevron { margin-left: auto; color: var(--muted); }
-	.db-menu.menu .panel {
-		position: static;
-		width: 100%;
-		margin-top: 0.35rem;
-		box-shadow: none;
-	}
-
-	@media (max-width: 780px) {
-		summary {
-			width: 42px;
-			height: 42px;
-			justify-content: center;
-			padding: 0;
-		}
-		.chevron { display: none; }
-		.panel {
-			position: fixed;
-			top: 58px;
-			left: 0.75rem;
-			right: 0.75rem;
-			width: auto;
-			max-height: calc(100dvh - 4.5rem);
-			overflow-y: auto;
-		}
-		.db-menu:not(.menu) .summary-label { display: none; }
-		.db-menu.menu > summary {
-			width: 100%;
-			height: auto;
-		}
-		.db-menu.menu .summary-label { display: inline-flex; }
-		.db-menu.menu .chevron { display: inline; }
-		.db-menu.menu .panel {
-			position: static;
-			width: 100%;
-			max-height: none;
-		}
+		font: inherit;
+		cursor: pointer;
 	}
 </style>

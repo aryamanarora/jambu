@@ -246,7 +246,7 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--surface-2);
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		color: var(--muted);
 	}
 	.key {
@@ -296,7 +296,7 @@
 	table.ipa thead th {
 		padding: 0.45rem 0.3rem;
 		background: var(--surface-2);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		font-weight: 600;
 		color: var(--muted);
 		letter-spacing: 0.02em;
@@ -310,7 +310,7 @@
 		text-align: left !important;
 		padding: 0.4rem 0.6rem !important;
 		background: var(--surface-2);
-		font-size: 0.76rem;
+		font-size: 0.9rem;
 		font-weight: 600;
 		color: var(--muted);
 		white-space: nowrap;
@@ -352,7 +352,7 @@
 	}
 	.sym .house {
 		font-family: var(--font-phon);
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 		line-height: 1;
 		color: var(--muted);
 	}
@@ -391,7 +391,7 @@
 		margin-top: 0.5rem;
 	}
 	.caption {
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		color: var(--muted);
 		margin: 0.3rem 0 0;
 	}
@@ -410,7 +410,7 @@
 	}
 	table.contested thead th {
 		background: var(--surface-2);
-		font-size: 0.74rem;
+		font-size: 0.9rem;
 		color: var(--muted);
 	}
 	.phon {
@@ -420,12 +420,12 @@
 		font-size: 1.05rem;
 	}
 	.count {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
 	}
 	.examples {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--faint);
 	}
 	.sep {
@@ -440,7 +440,7 @@
 		background: var(--surface);
 		color: var(--plum-2);
 		font: inherit;
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		cursor: pointer;
 	}
 	.more:hover {
@@ -449,7 +449,7 @@
 	}
 	.provenance {
 		margin-top: 1.6rem;
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		color: var(--muted);
 	}
 </style>

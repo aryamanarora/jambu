@@ -116,11 +116,25 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
 - `FilterCell.svelte` supports an optional picker (pickerKey/pickerOptions/…) rendered first in a
   50/50 split header — used for the split Origin-lang/Origin column.
 
-## Homepage changelog (required for every push)
+## Look
+
+- White page and one accent, purple (`--accent`), for links, the current choice and the focused
+  field. It is a colour of text and lines, never a background. Other colours only carry data
+  (branches of languages, groups on a map). All of them are variables at the top of `src/app.css`,
+  with a second set for the dark page, which is only shown when somebody chooses it.
+- Words of any language are set in Charis (`word-text`, `lemma-word`, `phon`, or `--font-serif`),
+  everything else in Gentium, which is the default. Meanings stand in ‘single quotes’.
+- No text under 12px, no labels in capitals, no shadows except below an open menu, and no badges:
+  tags and sources are plain text. The number of an entry stands beside its word only if a printed
+  dictionary gave it (`EntryNumber.svelte`).
+- `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
+  of every page (what it finds comes from `src/lib/suggest.ts`).
+
+## Changelog (required for every push)
 
 - **Every push to this repository must update `src/lib/changelog.ts`** with a concise,
   user-facing account of what changed. If an entry for the same date already exists, extend that
-  entry instead of adding a second entry with the same date (the homepage keys entries by date).
+  entry instead of adding a second entry with the same date (the About page keys entries by date).
 - Keep entries newest-first, keep the ISO `date` and human-readable `label` in sync, and describe
   outcomes rather than commit mechanics or internal implementation details.
 - Whenever a push ingests lexical data, populate the entry's `ingested.languages` and
@@ -128,8 +142,8 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
   `/references/{id}`; verify them against the staged/static DB or the sibling `../data/cldf`
   tables. Do not guess IDs or claim an ingestion that is not present in the data.
 - Group dialect-heavy surveys under useful parent-language links where appropriate, while linking
-  the exact bibliographic source. Keep chip labels short enough to scan in the homepage's bounded
-  scroll panel.
+  the exact bibliographic source. Keep the labels short: the About page lists them all
+  in one paragraph.
 
 ## Shipping to prod (only when the user asks)
 

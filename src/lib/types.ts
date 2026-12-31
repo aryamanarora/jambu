@@ -292,9 +292,23 @@ export interface ConceptDetail {
 export interface GlobalStats {
 	entries: number;
 	forms: number;
-	reflexes: number;
 	languages: number;
 	dialects: number;
-	references: number;
-	concepts: number;
+}
+
+/** One dot of the map on the front page. Family and language are indices into `Coverage`. */
+export type CoveragePlace = [
+	long: number,
+	lat: number,
+	family: number,
+	words: number,
+	language: number,
+	...dialect: string[] // name and id, if it is a dialect
+];
+
+/** What the map on the front page shows (/coverage.json). */
+export interface Coverage {
+	families: { name: string; languages: number; words: number }[];
+	languages: [id: string, name: string][];
+	places: CoveragePlace[];
 }

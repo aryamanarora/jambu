@@ -36,6 +36,19 @@ export function safe(text: string | null | undefined): string {
 	return linkEntries(text ?? '');
 }
 
+/** The number that a printed dictionary gives an entry (4368, d1234). The other ids (f_…) say
+ *  nothing to a reader and are left out beside a word. */
+export const entryNumber = (id: string) => (id.startsWith('f_') ? '' : id);
+
+/** The text of such a field alone, for places that show no markup. */
+export function plainText(html: string): string {
+	return html
+		.replace(/<[^>]*>/g, '')
+		.replaceAll('&lt;', '<')
+		.replaceAll('&gt;', '>')
+		.replaceAll('&amp;', '&');
+}
+
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const escapeText = (value: string) =>
 	value
@@ -194,6 +207,13 @@ export function referenceLabel(reference: {
 	const sourceYears = [...citationLead.matchAll(/\b(?:1[5-9]|20)\d{2}(?:[–—-](?:\d{2}|\d{4}))?\b/g)];
 	const year = shortYear || sourceYears.at(-1)?.[0]?.slice(0, 4) || '';
 	return [authors, year].filter(Boolean).join(' ') || reference.short || reference.id;
+}
+
+/** The title of a source, which its citation has in italics or on the line after the authors. */
+export function referenceTitle({ source }: { source: string | null }): string {
+	const plain = (source ?? '').replace(/\\([\\`{}\[\]()#+\-.!_>])/g, '$1');
+	const title = /\*([^*]+)\*/.exec(plain)?.[1] ?? plain.split(/\n|\\n/)[1] ?? '';
+	return title.replace(/<[^>]*>/g, '').replace(/[.\s]+$/, '');
 }
 
 /** Parse a cognateset key "CODE:label" into display parts (mirrors the template logic). */

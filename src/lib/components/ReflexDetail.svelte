@@ -6,6 +6,7 @@
 	import Alignment from './Alignment.svelte';
 	import type { Lemma } from '$lib/types';
 	import type { AlignSeg } from '$lib/query';
+	import EntryNumber from './EntryNumber.svelte';
 	import FormWord from './FormWord.svelte';
 
 	let {
@@ -39,8 +40,7 @@
 		<div class="d-from">
 			← from
 			<a href="{base}/entries/{lemma.origin_lemma.id}"
-				><FormWord word={lemma.origin_lemma.word} ocr={lemma.origin_lemma.ocr} /> <span class="id-tag">[{lemma.origin_lemma.id}]</span
-				></a
+				><FormWord word={lemma.origin_lemma.word} ocr={lemma.origin_lemma.ocr} /> <EntryNumber id={lemma.origin_lemma.id} /></a
 			>{#if lemma.origin_lemma.language}
 				<span class="muted">({lemma.origin_lemma.language.name})</span>{/if}
 		</div>
@@ -53,9 +53,9 @@
 	.detail {
 		padding: 0.6rem 0.8rem;
 		background: var(--surface-2);
-		border-radius: 6px;
+		border-radius: var(--radius);
 		border-left: 3px solid var(--berry);
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 	}
 	.d-main {
 		display: flex;
@@ -76,24 +76,22 @@
 	}
 	.d-cog,
 	.d-src {
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		color: var(--muted);
 	}
 	.d-secondary {
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		font-size: 0.85rem;
 		color: var(--muted);
 		border: 1px solid var(--border);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		padding: 0 0.45em;
 	}
 	.d-from {
 		margin-top: 0.35rem;
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 	}
 	.d-notes {
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 		margin-top: 0.4rem;
 	}
 </style>

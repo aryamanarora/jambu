@@ -70,7 +70,7 @@
 		class:active={open}
 		bind:this={triggerEl}
 		aria-expanded={open}
-		aria-label="Change concept; showing {current.name}"
+		aria-label="Change meaning; showing {current.name}"
 		onclick={() => (open = !open)}
 	>
 		<span class="name">{current.name}</span>
@@ -83,7 +83,7 @@
 		<div class="panel" use:floatingPanel={triggerEl}>
 			<input
 				class="search"
-				placeholder="Search concepts…"
+				placeholder="Search meanings…"
 				bind:value={filter}
 				bind:this={searchEl}
 				autocomplete="off"
@@ -98,7 +98,7 @@
 						</button>
 					</li>
 				{:else}
-					<li class="none">{loading ? 'loading concepts…' : `no concept matches “${filter}”`}</li>
+					<li class="none">{loading ? 'loading meanings…' : `no meaning matches “${filter}”`}</li>
 				{/each}
 			</ul>
 			{#if !filter && concepts.length > filtered.length}
@@ -142,10 +142,7 @@
 	.trigger.large .swap {
 		grid-area: swap;
 		justify-self: end;
-		font-size: 0.68rem;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		font-size: 0.85rem;
 		color: var(--muted);
 	}
 	.trigger.large:hover .swap,
@@ -160,7 +157,7 @@
 		min-width: 0;
 		padding: 0.1rem 0.3rem 0.1rem 0;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: inherit;
 		font: inherit;
@@ -172,9 +169,9 @@
 		color: var(--plum-2);
 	}
 	.name {
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		font-size: 1.25rem;
-		font-weight: 700;
+		font-weight: 600;
 		line-height: 1.15;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -182,11 +179,8 @@
 	}
 	.cat {
 		flex: none;
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		color: var(--muted);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		padding: 0.08rem 0.5rem;
 		white-space: nowrap;
 	}
 	.trigger :global(.chev) {
@@ -201,21 +195,21 @@
 		z-index: 1200;
 		width: min(24rem, calc(100vw - 1.5rem));
 		padding: 0.55rem;
-		border: 1.5px solid var(--border-strong);
-		border-radius: 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
 		background: var(--surface);
-		box-shadow: 0 14px 38px rgba(0, 0, 0, 0.32);
+		box-shadow: var(--shadow-md);
 	}
 	.search {
 		width: 100%;
 		box-sizing: border-box;
 		padding: 0.45rem 0.6rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 8px;
-		background: var(--bg);
+		border-radius: var(--radius);
+		background: var(--surface);
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 	}
 	.search:focus {
 		outline: none;
@@ -238,7 +232,7 @@
 		width: 100%;
 		padding: 0.35rem 0.45rem;
 		border: 0;
-		border-radius: 7px;
+		border-radius: var(--radius);
 		background: none;
 		color: var(--ink);
 		font: inherit;
@@ -248,10 +242,6 @@
 	.opt:hover {
 		background: var(--surface-2);
 	}
-	.opt.on {
-		background: var(--plum);
-		color: #fbeefb;
-	}
 	.opt-name {
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -259,26 +249,26 @@
 		font-weight: 600;
 	}
 	.opt-cat {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--muted);
 		white-space: nowrap;
 	}
 	.opt-n {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--faint);
 		font-variant-numeric: tabular-nums;
 	}
+	.opt.on,
 	.opt.on .opt-cat,
 	.opt.on .opt-n {
-		color: #fbeefb;
-		opacity: 0.75;
+		color: var(--accent);
 	}
 	.none,
 	.more {
 		margin: 0.4rem 0 0;
 		padding: 0.5rem;
 		color: var(--muted);
-		font-size: 0.78rem;
+		font-size: 0.92rem;
 		text-align: center;
 	}
 

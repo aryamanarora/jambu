@@ -445,14 +445,14 @@
 
 {#snippet map()}
 	<!-- the concept panel owns the top-left corner, so the zoom sits opposite the attribution -->
-	<GeoMap bind:this={geo} {markers} {onView} zoom={4} height="100%" fitOnce mutedTiles flush zoomPosition="bottomleft" scrollZoom />
+	<GeoMap bind:this={geo} {markers} {onView} zoom={4} height="100%" fitOnce flush zoomPosition="bottomleft" scrollZoom />
 {/snippet}
 
 <!-- left: which concept you are looking at, and the way to change it -->
 {#snippet left()}
 		<div class="crumb-head">
-			<nav class="crumbs"><a href="{base}/concepts/browse">All concepts</a></nav>
-			<PanelToggle open={conceptOpen} side="left" label="the concept panel" onclick={() => (conceptOpen = !conceptOpen)} />
+			<nav class="crumbs"><a href="{base}/concepts/browse">All meanings</a></nav>
+			<PanelToggle open={conceptOpen} side="left" label="the panel of this meaning" onclick={() => (conceptOpen = !conceptOpen)} />
 		</div>
 		<h1><ConceptPicker current={concept} large /></h1>
 		{#if conceptOpen}
@@ -532,7 +532,7 @@
 				<span class="key">◆ historical or reconstructed · ● living</span>
 			</p>
 
-			<div class="list" role="group" aria-label="Etyma expressing this concept">
+			<div class="list" role="group" aria-label="Etyma expressing this meaning">
 				{#each filtered as l (l.etymon)}
 					{@render row(l)}
 				{:else}
@@ -702,7 +702,7 @@
 	.dist-key {
 		margin: 0.35rem 0 0;
 		color: var(--muted);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		line-height: 1.35;
 	}
 	.dist-key b {
@@ -739,13 +739,13 @@
 	.pop-n {
 		margin-left: auto;
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.pop-sub {
 		margin-top: 0.15rem;
 		color: var(--muted);
-		font-size: 0.74rem;
+		font-size: 0.9rem;
 	}
 	.pop-lang {
 		margin-right: 0.4em;
@@ -754,21 +754,19 @@
 		background: color-mix(in srgb, var(--lc) 26%, transparent);
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 55%, transparent);
 		color: var(--ink);
-		font-family: var(--font-sans);
+		font-family: var(--font-text);
 	}
 	.pop-gloss {
 		margin-top: 0.3rem;
 		color: var(--ink);
-		font-family: var(--font-serif);
-		font-size: 0.82rem;
+		font-family: var(--font-text);
+		font-size: 0.94rem;
 		line-height: 1.35;
 	}
 	.pop-hint {
 		margin-top: 0.35rem;
 		color: var(--faint);
-		font-size: 0.66rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
+		font-size: 0.85rem;
 	}
 
 	/* ---- the map point's card -------------------------------------------- */
@@ -786,8 +784,8 @@
 		height: 12px;
 	}
 	.place-name {
-		font-family: var(--font-sans);
-		font-size: 0.88rem;
+		font-family: var(--font-text);
+		font-size: 0.98rem;
 		font-weight: 650;
 	}
 	.place-name a {
@@ -823,7 +821,7 @@
 		width: 0.6rem;
 		height: 0.6rem;
 		border-radius: 50%;
-		border: 1.5px solid var(--c);
+		border: 1px solid var(--c);
 		background: transparent;
 	}
 	.place-etyma li.on .pdot {
@@ -879,14 +877,14 @@
 	.pforms .more {
 		margin-left: 0.2em;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.7rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 	}
 	.pgloss {
 		margin-left: 0.35em;
 		color: var(--muted);
-		font-family: var(--font-serif);
-		font-size: 0.76rem;
+		font-family: var(--font-text);
+		font-size: 0.9rem;
 	}
 	.pgloss::before {
 		content: '\2018';
@@ -898,7 +896,7 @@
 		max-width: 7.5rem;
 		color: var(--muted);
 		font-family: var(--font-phon);
-		font-size: 0.74rem;
+		font-size: 0.9rem;
 		text-decoration: none;
 		white-space: nowrap;
 		overflow: hidden;
@@ -913,7 +911,7 @@
 		padding-top: 0.3rem;
 		border-top: 1px solid var(--border);
 		color: var(--muted);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 	}
 
 	.hint .key {
@@ -923,12 +921,12 @@
 	.guess-toggle {
 		flex: none;
 		padding: 0.35rem 0.55rem;
-		border: 1.5px solid var(--border-strong);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--muted);
 		font: inherit;
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		font-weight: 600;
 		white-space: nowrap;
 		cursor: pointer;
@@ -938,7 +936,7 @@
 		min-width: 1.25rem;
 		margin-left: 0.2rem;
 		padding: 0.03rem 0.25rem;
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 		font-variant-numeric: tabular-nums;
 	}
@@ -970,7 +968,7 @@
 	.disclose:focus-visible {
 		outline: 2px solid var(--c);
 		outline-offset: -2px;
-		border-radius: 6px;
+		border-radius: var(--radius);
 	}
 	.dot {
 		grid-area: dot;
@@ -994,8 +992,8 @@
 		white-space: nowrap;
 	}
 	.pick.unetym .word {
-		font-family: var(--font-sans);
-		font-size: 0.82rem;
+		font-family: var(--font-text);
+		font-size: 0.94rem;
 		font-style: italic;
 		color: var(--muted);
 	}
@@ -1008,7 +1006,7 @@
 		background: color-mix(in srgb, var(--lc) 26%, transparent);
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 55%, transparent);
 		color: var(--ink);
-		font-family: var(--font-sans);
+		font-family: var(--font-text);
 		font-size: 0.88em;
 		white-space: nowrap;
 	}
@@ -1022,23 +1020,16 @@
 		line-clamp: 2;
 		overflow: hidden;
 		color: var(--muted);
-		font-family: var(--font-serif);
-		font-size: 0.76rem;
+		font-family: var(--font-text);
+		font-size: 0.9rem;
 		line-height: 1.35;
 	}
 
 	/* ---- an opened etymon ------------------------------------------------ */
 	.detail-link {
 		font-family: var(--font-phon);
-		font-size: 0.76rem;
+		font-size: 0.9rem;
 		color: var(--muted);
-	}
-	.detail-gloss {
-		margin: 0;
-		padding: 0 0.6rem 0.35rem;
-		color: var(--muted);
-		font-size: 0.82rem;
-		line-height: 1.4;
 	}
 	.reflexes {
 		list-style: none;
@@ -1058,7 +1049,7 @@
 		border-bottom: 0;
 	}
 	.rlang {
-		font-size: 0.76rem;
+		font-size: 0.9rem;
 		font-weight: 500;
 		overflow-wrap: anywhere;
 	}
@@ -1083,7 +1074,7 @@
 	}
 	.rform {
 		font-family: var(--font-phon);
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 		overflow-wrap: anywhere;
 	}
 	.guess-badge {
@@ -1091,18 +1082,18 @@
 		margin-left: 0.35rem;
 		padding: 0.04rem 0.28rem;
 		border: 1px dashed color-mix(in srgb, var(--c) 70%, var(--border));
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.58rem;
+		font-family: var(--font-text);
+		font-size: 0.8rem;
 		line-height: 1.25;
 		vertical-align: 0.12em;
 		white-space: nowrap;
 	}
 	.rgloss {
 		color: var(--muted);
-		font-family: var(--font-serif);
-		font-size: 0.76rem;
+		font-family: var(--font-text);
+		font-size: 0.9rem;
 	}
 	.rgloss::before {
 		content: '\2018';

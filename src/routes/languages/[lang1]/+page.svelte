@@ -373,7 +373,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--muted);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		line-height: 1.3;
 	}
 
@@ -390,10 +390,8 @@
 	.tag-group h3 {
 		margin: 0 0 0.25rem;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.7rem;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 	}
 	.compare-picker {
 		display: flex;
@@ -405,7 +403,7 @@
 	.compare-picker > div { flex: 1 1 16rem; }
 	.compare-picker select { flex: 1 1 14rem; min-width: 0; max-width: 100%; }
 	.compare-picker label { font-weight: 600; }
-	.compare-picker p { margin: 0.15rem 0 0; font-size: 0.82rem; }
+	.compare-picker p { margin: 0.15rem 0 0; font-size: 0.94rem; }
 
 	@media (max-width: 1000px) {
 		.metadata-grid { grid-template-columns: 1fr; }

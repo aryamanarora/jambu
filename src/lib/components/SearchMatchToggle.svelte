@@ -28,8 +28,8 @@
 		min-width: 0;
 		padding: 0.45rem 0.55rem;
 		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--bg);
+		border-radius: var(--radius);
+		background: var(--surface);
 		cursor: pointer;
 	}
 	.match-toggle input {
@@ -44,12 +44,12 @@
 	}
 	.match-toggle strong {
 		color: var(--ink);
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		font-weight: 600;
 	}
 	.match-toggle small {
 		color: var(--muted);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		font-weight: 400;
 		line-height: 1.3;
 	}

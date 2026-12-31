@@ -48,7 +48,7 @@
 	.query-error p {
 		margin: 0.12rem 0 0;
 		color: var(--muted);
-		font-size: 0.86rem;
+		font-size: 0.96rem;
 	}
 	.query-error button {
 		min-height: 38px;
@@ -58,7 +58,7 @@
 		background: var(--surface);
 		color: var(--bad);
 		font: inherit;
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -66,7 +66,7 @@
 	.query-error details {
 		grid-column: 1 / -1;
 		color: var(--muted);
-		font-size: 0.76rem;
+		font-size: 0.9rem;
 	}
 	.query-error code {
 		display: block;

@@ -1,0 +1,35 @@
+/**
+ * What counts as the same word when somebody types it without Jambu's letters: aankh, akh and ā̃kʰ
+ * are one, and so are chaand and cā̃d, shakkar and śakkar, gaanv and gā̃v.
+ *
+ * The search box looks words up in the table `spellings` by this form of what was typed.
+ * scripts/site_db.py fills that table with the same function and MUST stay in sync with this one;
+ * scripts/verify_site_db.mjs compares their results for every word.
+ */
+
+/** Letters that are not a basic letter plus accents, by how most people type them. */
+const TYPED = new Map(
+	Object.entries({
+		h: 'ʰʱɦħ', n: 'ŋɲɳɴƞⁿᵑ', m: 'ɱᵐ', c: 'ʦʧʨ', j: 'ʤʥʄɟɉȷʝ', z: 'ʣʒ', s: 'ʃʂɕ', a: 'əǝɐʌɑɜᵊᵃ',
+		e: 'æɛɘεᴂ', o: 'ɔͻɒøœɵ', i: 'ɨɪıɩʏ', u: 'ʊɯʉ', r: 'ɾɽɻɹʀ', t: 'ʈ', d: 'ɖđɗᶑ', l: 'ɭłɫɬʎʟλ',
+		v: 'ʋwʷᵛ', b: 'βɓ', g: 'ɡɣγɠɢ', y: 'ʸյ', k: 'q', kh: 'xχ', ph: 'fɸ', th: 'θϑ', dh: 'ð'
+	}).flatMap(([typed, letters]) => [...letters].map((letter) => [letter, typed] as const))
+);
+
+export function looseSpelling(word: string): string {
+	const plain = word
+		.toLowerCase()
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.replace(/[^a-z ]|[wqxf]/g, (letter) => TYPED.get(letter) ?? '')
+		// long vowels and doubled consonants count as single ones, ch and chh as c, sh as s
+		.replace(/a+/g, 'a')
+		.replace(/ee|i+/g, 'i')
+		.replace(/oo|u+/g, 'u')
+		.replace(/chh?/g, 'c')
+		.replace(/sh/g, 's')
+		.replace(/([b-df-hj-np-tv-z])\1/g, '$1');
+	// n or m before another consonant is often how a nasal vowel is written
+	const loose = plain.length > 3 ? plain.replace(/[nm](?=[b-df-hj-km-np-tv-z])/g, '') : plain;
+	return loose.trim();
+}

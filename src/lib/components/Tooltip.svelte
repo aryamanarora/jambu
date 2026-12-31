@@ -104,10 +104,10 @@
 		max-width: min(22.5rem, calc(100vw - 1rem));
 		padding: 0.55rem 0.72rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 9px;
+		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--ink);
-		box-shadow: 0 10px 30px rgba(20, 12, 18, 0.3);
+		box-shadow: var(--shadow-md);
 	}
 	/* the first frame exists only to be measured; showing it would flash the card at 0,0 */
 	.tip.measuring {
@@ -118,6 +118,5 @@
 	}
 	.tip.pinned {
 		border-color: var(--plum);
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--plum) 35%, transparent), 0 12px 34px rgba(20, 12, 18, 0.34);
 	}
 </style>

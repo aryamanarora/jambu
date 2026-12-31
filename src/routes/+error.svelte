@@ -33,6 +33,6 @@
 {/if}
 
 <style>
-	.technical { margin-top: 1rem; color: var(--muted); font-size: 0.8rem; }
+	.technical { margin-top: 1rem; color: var(--muted); font-size: 0.92rem; }
 	.technical code { display: block; margin-top: 0.4rem; white-space: pre-wrap; }
 </style>

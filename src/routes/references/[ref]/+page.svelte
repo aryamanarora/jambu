@@ -223,17 +223,17 @@
 
 <style>
 	.citation-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-	.citation-actions button { padding: 0.3rem 0.6rem; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 0.78rem; cursor: pointer; }
+	.citation-actions button { padding: 0.3rem 0.6rem; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 0.92rem; cursor: pointer; }
 	.citation-actions button:disabled { opacity: 0.6; cursor: default; }
 	.citation-actions button:focus-visible { outline: 2px solid var(--plum-2); outline-offset: 2px; }
-	.citation-actions [role='status'] { font-size: 0.75rem; color: var(--muted); }
+	.citation-actions [role='status'] { font-size: 0.9rem; color: var(--muted); }
 	.source { font-size: 1.05rem; overflow-wrap: anywhere; }
-	.meta { grid-area: meta; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.72rem; line-height: 1.3; }
+	.meta { grid-area: meta; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.87rem; line-height: 1.3; }
 	.ref-drawers { margin-top: 2rem; }
 	.reference-metadata { margin: 0.7rem 0 0; padding: 0.4rem 1.15rem; }
 	.prop { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
 	.prop:last-child { border-bottom: none; }
-	.prop dt { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+	.prop dt { color: var(--muted); font-size: 0.96rem; font-weight: 600; }
 	.prop dd { margin: 0; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 	@media (max-width: 640px) {

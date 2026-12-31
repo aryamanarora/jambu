@@ -66,6 +66,12 @@ differences between sorted values, zigzag marks a signed first value):
   corr_langs  which languages have aligned words for each ancestor language
   root_langs  per ancestor language, for each of its headwords that has no origin itself: how many
              languages have a reflex of it, then which
+  spellings  (loose spelling, headword) → what a search box shows of the headword's descendants that
+             are spelled so: the usual spelling (`word`) in the best recorded of their languages
+             (`lang_rid`), how many languages have it (`langs`), and whether all of them borrowed it
+             (`loan`). `size` is set where the headword itself is spelled so: how many languages have
+             a descendant of it. The headword's id, the headword (`old`) and the meaning are here
+             too, except for the many spellings that a single language has
 
 The last few tables above and texts have several rows per word: key = rid * 4096 + n. All of a
 word's rows in every table can so be located without reading anything first.
@@ -76,12 +82,14 @@ first few pages of those tables are enough for most words; the packer sends them
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
 import sqlite3
 import sys
 import time
+import unicodedata
 from array import array
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -108,6 +116,7 @@ ALIAS_PART = 512
 CHECK_BITS = 14
 IDS_PER_BUCKET = 200
 SEP = "\x1f"
+GLOSS_LENGTH = 48
 NOT_IN_WORDS = re.compile(r"[\x00-/:-@\[-`{-\x7f]+")
 ADDENDUM = "<!--addendum-->"
 
@@ -240,6 +249,51 @@ def hash_id(id_: str) -> int:
     return h ^ (h >> 16)
 
 
+# ── spelling ─────────────────────────────────────────────────────────────────
+
+ACCENTS = re.compile("[\u0300-\u036f]")
+# Letters that are not a basic letter plus accents, by how most people type them; the same list as
+# in src/lib/spelling.ts.
+TYPED = {
+    letter: typed
+    for typed, letters in {
+        "h": "ʰʱɦħ", "n": "ŋɲɳɴƞⁿᵑ", "m": "ɱᵐ", "c": "ʦʧʨ", "j": "ʤʥʄɟɉȷʝ", "z": "ʣʒ",
+        "s": "ʃʂɕ", "a": "əǝɐʌɑɜᵊᵃ", "e": "æɛɘεᴂ", "o": "ɔͻɒøœɵ", "i": "ɨɪıɩʏ", "u": "ʊɯʉ",
+        "r": "ɾɽɻɹʀ", "t": "ʈ", "d": "ɖđɗᶑ", "l": "ɭłɫɬʎʟλ", "v": "ʋwʷᵛ", "b": "βɓ",
+        "g": "ɡɣγɠɢ", "y": "ʸյ", "k": "q", "kh": "xχ", "ph": "fɸ", "th": "θϑ", "dh": "ð",
+    }.items()
+    for letter in letters
+}
+SAME = [
+    (re.compile(pattern), typed)
+    for pattern, typed in (
+        ("a+", "a"), ("ee|i+", "i"), ("oo|u+", "u"), ("chh?", "c"), ("sh", "s"),
+        (r"([b-df-hj-np-tv-z])\1", r"\1"),
+    )
+]
+
+
+def loose_spelling(word: str) -> str:
+    """A word as somebody may type it who has no special letters; mirrors looseSpelling in
+    src/lib/spelling.ts, which explains it."""
+    plain_ = ACCENTS.sub("", unicodedata.normalize("NFD", word.lower()))
+    plain_ = re.sub("[^a-z ]|[wqxf]", lambda m: TYPED.get(m[0], ""), plain_)
+    for pattern, typed in SAME:
+        plain_ = pattern.sub(typed, plain_)
+    if len(plain_) > 3:
+        plain_ = re.sub("[nm](?=[b-df-hj-km-np-tv-z])", "", plain_)
+    return plain_.strip()
+
+
+def short_gloss(gloss: str | None) -> str:
+    """The start of a meaning, for one line of a search box."""
+    text = html.unescape(re.sub("<[^>]*>", "", gloss or "")).strip().lstrip(";,:. ")
+    if len(text) <= GLOSS_LENGTH:
+        return text
+    cut = max(text.rfind(mark, 0, GLOSS_LENGTH) for mark in ";,")
+    return text[:cut] if cut > GLOSS_LENGTH // 3 else text[: GLOSS_LENGTH - 1].rstrip() + "…"
+
+
 # ── build ────────────────────────────────────────────────────────────────────
 
 SCHEMA = """
@@ -328,6 +382,11 @@ CREATE TABLE corr_langs (
     proto_rid INTEGER NOT NULL, lang_rid INTEGER NOT NULL, PRIMARY KEY (proto_rid, lang_rid)
 ) WITHOUT ROWID;
 CREATE TABLE root_langs (family_rid INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE spellings (
+    spelling TEXT NOT NULL, rid INTEGER NOT NULL, word TEXT NOT NULL, lang_rid INTEGER NOT NULL,
+    langs INTEGER NOT NULL, loan INTEGER NOT NULL, size INTEGER, id TEXT, old TEXT, gloss TEXT,
+    PRIMARY KEY (spelling, rid)
+) WITHOUT ROWID;
 CREATE TABLE tags (txt TEXT NOT NULL, forms INTEGER NOT NULL);
 CREATE TABLE cogsets (txt TEXT NOT NULL);
 """
@@ -870,7 +929,57 @@ def build(source: str, target: str) -> None:
         roots[lang_of[rid]] += [len(reflex_langs[rid]), *sorted(reflex_langs[rid])]
     many("INSERT INTO root_langs VALUES (?,?)", ((f, varints(values)) for f, values in sorted(roots.items())))
 
-    # 14. Everything small.
+    # 14. How headwords and their descendants are spelled, for the search box.
+    loan_tags = {no for old, no in tag_no.items() if tag_text[old - 1] == "loanword" or tag_text[old - 1].startswith("loan:")}
+    tagged_loan = {
+        rid
+        for rid, tags in out.execute("SELECT rid, tags FROM lem_core WHERE tags IS NOT NULL")
+        if not loan_tags.isdisjoint(read_varints(tags))
+    }
+
+    def headword(rid: int) -> int:
+        """The word itself if it is listed as a headword, or the nearest one that it comes from; 0 if none."""
+        while rid and not flags_of[rid] & FLAG_ENTRY:
+            rid = origin_of[rid]
+        return rid
+
+    def borrowed(rid: int) -> bool:
+        """Whether its own language borrowed the word, as itself or as the word it is a variant of."""
+        while rid not in tagged_loan and flags_of[rid] & 7 == REL_VARIANT:
+            rid = origin_of[rid]
+        return rid in tagged_loan or flags_of[rid] & 7 == REL_BORROWED
+
+    gloss_of = dict(out.execute("SELECT rid, gloss FROM lem_gloss WHERE gloss IS NOT NULL"))
+    descendant_langs: dict[int, set[int]] = defaultdict(set)
+    spelled: dict[tuple[str, int], list[int]] = defaultdict(list)  # (spelling, headword) → words
+    for rid in range(1, n + 1):
+        if redirect[rid] or not word_of[rid] or not lang_of[rid] or not (head := headword(rid)):
+            continue
+        if rid != head:
+            descendant_langs[head].add(lang_of[rid])
+        if spelling := loose_spelling(word_of[rid]):
+            spelled[spelling, head].append(rid)
+    spelling_rows = []
+    for (spelling, head), rids in spelled.items():
+        size = len(descendant_langs[head]) if head in rids else None
+        later = [rid for rid in rids if rid != head]
+        langs = {lang_of[rid] for rid in later}
+        word, lang, loan = word_of[head], lang_of[head], 0
+        if later:
+            lang = max(langs, key=lambda lang_: (len(lex_of[lang_]), -lang_))
+            word = Counter(word_of[rid] for rid in later if lang_of[rid] == lang).most_common(1)[0][0]
+            loan = int(all(map(borrowed, later)))
+        about: tuple = (None, None, None)
+        if size is not None or len(langs) > 1:
+            own = size is not None and gloss_of.get(head)
+            meanings = Counter(short_gloss(gloss_of.get(rid)) for rid in ([head] if own else rids))
+            meaning = max(meanings, key=lambda g: (g != "", meanings[g], -len(g), g))
+            about = (id_of[head], word_of[head], meaning)
+        spelling_rows.append((spelling, head, word, lang, len(langs), loan, size, *about))
+    many("INSERT INTO spellings VALUES (?,?,?,?,?,?,?,?,?,?)", sorted(spelling_rows, key=lambda row: row[:2]))
+    log(f"{len(spelling_rows):,} spellings of headwords and their descendants")
+
+    # 15. Everything small.
     entry_langs = {
         lang_of[rid]
         for rid in range(1, n + 1)

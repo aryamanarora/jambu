@@ -17,5 +17,5 @@
 <ListToolbar value={params.word} placeholder="Search ancestor entries…" searchLabel="Search ancestor entries" onSearch={v=>change('word',v)} {onSubmit} debounceMs={0} filterCount={count} filterAlign="start" {filters} />
 <div class="search-note"><span>Same search and filters as Entries.</span><a href={entriesHref}>Preview entries ↗</a>{#if value}<button type="button" onclick={()=>onChange('')}>Clear</button>{/if}</div>
 <style>
-	.search-note{display:flex;flex-wrap:wrap;gap:.3rem .7rem;font-size:.66rem;color:var(--muted);margin-bottom:.7rem}.search-note button{border:0;background:none;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer}
+	.search-note{display:flex;flex-wrap:wrap;gap:.3rem .7rem;font-size:0.85rem;color:var(--muted);margin-bottom:.7rem}.search-note button{border:0;background:none;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer}
 </style>

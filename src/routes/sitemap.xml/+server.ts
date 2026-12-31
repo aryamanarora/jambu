@@ -16,6 +16,7 @@ export function GET() {
 		'/languages',
 		'/references',
 		'/blogs',
+		'/about',
 		...publishedPosts().map((post) => `/blogs/${post.slug}`),
 		...allEntryIds().map((e) => `/entries/${e.entry}`),
 		...allLanguageIds().map((l) => `/languages/${l.lang1}`),

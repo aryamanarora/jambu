@@ -91,18 +91,17 @@
 		width: 100%;
 		min-width: 90px;
 		padding: 0.38rem 0.5rem;
-		font-family: var(--font-serif);
-		font-size: 0.9rem;
+		font-family: var(--font-text);
+		font-size: 0.98rem;
 		color: var(--ink);
 		background: var(--surface);
-		border: 1.5px solid var(--border-strong);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 	}
 	.trigger.active {
 		outline: none;
 		border-color: var(--plum-2);
-		box-shadow: 0 0 0 3px rgba(160, 46, 125, 0.15);
 	}
 	.cur {
 		overflow: hidden;
@@ -113,9 +112,9 @@
 		color: var(--muted);
 	}
 
-	.panel{position:fixed;z-index:65;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);color:var(--ink);border:1px solid var(--border-strong);border-radius:12px;box-shadow:0 14px 38px #0004;padding:10px;text-align:left;font-weight:400}
-	.actions,.footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding-top:.5rem;font-size:.72rem;color:var(--muted)}
-	.actions button,.footer button{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:5px;padding:.35rem .45rem;cursor:pointer}
+	.panel{position:fixed;z-index:65;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);color:var(--ink);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow: var(--shadow-md);padding:10px;text-align:left;font-weight:400}
+	.actions,.footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding-top:.5rem;font-size:0.87rem;color:var(--muted)}
+	.actions button,.footer button{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:var(--radius);padding:.35rem .45rem;cursor:pointer}
 	.actions button:disabled{opacity:.4;cursor:default}.footer{border-top:1px solid var(--border);margin-top:.5rem}.panel button:focus-visible{outline:2px solid var(--plum-2);outline-offset:1px}
 	@media(max-width:640px){.trigger{min-height:42px}}
 </style>

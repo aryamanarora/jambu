@@ -49,7 +49,7 @@
 		<label>Inspect language<select aria-label="Inspect language" bind:value={selectedId}><option value="">Choose a language or click a point</option>{#each points as p}<option value={p.id}>{p.label}{p.latitude === null || p.longitude === null ? ' (no coordinates)' : ''}</option>{/each}</select></label>
 	</div>
 	{#if visible}
-		{#key group}<Map {markers} height="320px" bounds={group === 'Dardic' ? [[32, 69], [37, 77]] : [[7, 58], [38, 96]]} fitOnce mutedTiles animateZoom={false} />{/key}
+		{#key group}<Map {markers} height="320px" bounds={group === 'Dardic' ? [[32, 69], [37, 77]] : [[7, 58], [38, 96]]} fitOnce animateZoom={false} />{/key}
 	{:else}
 		<div class="placeholder">The interactive map loads when it comes into view.</div>
 	{/if}
@@ -73,20 +73,20 @@
 <style>
 	.evidence-map { margin: 1.25rem 0; padding-top: 1rem; border-top: 1px solid var(--border); }
 	.map-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
-	.map-heading span { color: var(--muted); font-size: .75rem; }
+	.map-heading span { color: var(--muted); font-size: 0.9rem; }
 	.map-controls { display: flex; flex-wrap: wrap; gap: .75rem; margin: .8rem 0; }
-	label { display: grid; gap: .25rem; font-size: .75rem; min-width: 0; }
+	label { display: grid; gap: .25rem; font-size: 0.9rem; min-width: 0; }
 	label:last-child { flex: 1; }
 	select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 5px; padding: .4rem; width: 100%; min-width: 0; }
-	.map-legend { display: flex; flex-wrap: wrap; list-style: none; gap: .35rem .8rem; padding: 0; margin: .75rem 0; font-size: .7rem; }
+	.map-legend { display: flex; flex-wrap: wrap; list-style: none; gap: .35rem .8rem; padding: 0; margin: .75rem 0; font-size: 0.87rem; }
 	.map-legend li { display: flex; align-items: center; gap: .3rem; }
 	.map-legend span { width: .65rem; height: .65rem; border-radius: 2px; }
-	.map-note, .point-detail { font-size: .75rem; line-height: 1.6; color: var(--muted); }
+	.map-note, .point-detail { font-size: 0.9rem; line-height: 1.6; color: var(--muted); }
 	.point-detail { background: var(--surface-2); padding: .75rem; border-radius: 6px; }
-	.point-detail strong { color: var(--text); }
+	.point-detail strong { color: var(--ink); }
 	.point-detail p { margin: .35rem 0 !important; }
 	.point-detail ul { padding-left: 1.2rem; }
-	.status { font-size: .65rem; }
-	.placeholder { display: grid; place-content: center; height: 320px; background: var(--surface-2); color: var(--muted); font-size: .75rem; }
+	.status { font-size: 0.85rem; }
+	.placeholder { display: grid; place-content: center; height: 320px; background: var(--surface-2); color: var(--muted); font-size: 0.9rem; }
 	@media (max-width: 500px) { .map-controls { display: grid; grid-template-columns: 1fr; } }
 </style>

@@ -379,7 +379,7 @@
 
 {#snippet map()}
 	{#if data && active.items.length >= 2}
-		<GeoMap {markers} zoom={4} height="100%" mutedTiles flush scrollZoom zoomPosition="bottomleft" />
+		<GeoMap {markers} zoom={4} height="100%" flush scrollZoom zoomPosition="bottomleft" />
 	{/if}
 {/snippet}
 
@@ -501,12 +501,12 @@
 	/* ---- the model panel ---- */
 	.model-name {
 		display: block;
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		font-size: clamp(1.4rem, 2.2vw, 2rem);
 		font-weight: 700;
 		line-height: 1.1;
 	}
-	.stats dd.small { font-size: 0.8rem; font-weight: 500; }
+	.stats dd.small { font-size: 0.92rem; font-weight: 500; }
 	.knobs {
 		display: grid;
 		gap: 0.55rem;
@@ -517,7 +517,7 @@
 		align-items: center;
 		gap: 0.4rem;
 		color: var(--muted);
-		font-size: 0.76rem;
+		font-size: 0.9rem;
 	}
 	.thresh {
 		display: grid;
@@ -525,7 +525,7 @@
 		align-items: center;
 		gap: 0.2rem 0.5rem;
 		color: var(--muted);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 	}
 	.thresh input[type='range'] { grid-column: 1 / -1; width: 100%; }
 	.thr-val { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -541,7 +541,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--muted);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 	}
 	.count { font-variant-numeric: tabular-nums; }
 	/* historical units carry the rhombus they wear on the map */
@@ -555,21 +555,20 @@
 	.fam button {
 		padding: 0.35rem 0.9rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--ink);
 		cursor: pointer;
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 	}
 	.fam button.active {
-		background: var(--plum);
-		color: var(--nav-fg);
-		border-color: var(--plum);
+		border-color: var(--accent);
+		color: var(--accent);
 	}
 	.seg {
 		display: inline-flex;
 		border: 1px solid var(--border-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		overflow: hidden;
 	}
 	.seg button {
@@ -578,14 +577,13 @@
 		background: var(--surface);
 		color: var(--ink);
 		cursor: pointer;
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 	}
 	.seg button + button {
 		border-left: 1px solid var(--border-strong);
 	}
 	.seg button.active {
-		background: var(--plum);
-		color: var(--nav-fg);
+		color: var(--accent);
 	}
 	.hist input {
 		accent-color: var(--plum);
@@ -595,7 +593,7 @@
 		align-items: center;
 		gap: 0.6rem;
 		margin: 0 0 0.6rem;
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 		flex-wrap: wrap;
 	}
 	.thresh label {

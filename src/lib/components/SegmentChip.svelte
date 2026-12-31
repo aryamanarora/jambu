@@ -16,7 +16,7 @@
 		line-height: 1;
 		min-width: 0.9em;
 		padding: 4px 7px;
-		border-radius: 6px;
+		border-radius: var(--radius);
 		vertical-align: middle;
 	}
 	:global(.seg) + .seg {
@@ -37,14 +37,11 @@
 		font-size: 0.86em;
 		padding: 3px 5px;
 	}
-	:global(:root[data-theme='dark']) .seg.change,
-	:global(:root:not([data-theme='light'])) .seg.change {
+	:global(:root[data-theme='dark']) .seg.change {
 		color: #e0a35a;
 	}
 	:global(:root[data-theme='dark']) .seg.add,
-	:global(:root[data-theme='dark']) .seg.ins,
-	:global(:root:not([data-theme='light'])) .seg.add,
-	:global(:root:not([data-theme='light'])) .seg.ins {
+	:global(:root[data-theme='dark']) .seg.ins {
 		color: #7fb0e0;
 	}
 </style>
