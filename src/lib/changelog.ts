@@ -28,7 +28,8 @@ export const changelog: ChangelogEntry[] = [
 			"Expanded Dhakal’s Darai and Niranjan’s Chakma to the whole books, and extended Kholosi, Kurux of Nepal, Koya, Turi, Korwa and Kodaku, and Bailey’s Baghi, Bilaspuri, Kagani, North Jubbal, Rampur and Rohru material.",
 			"Added the Birhor and Keraʔ Mundari Living Dictionaries, Grierson’s Kui, Kolami of Basim and Naiki, Fawcett’s Saora vocabulary, and thirteen of Nair’s 2013 wordlists from Kerala.",
 			"Avestan, Middle Persian, Sogdian, Latin, Greek and other historical languages are now marked with the diamond used for historical and reconstructed languages. Added labels for grammatical tags such as preverb, inchoative, habitual and converb types.",
-			"The database download rises from about 61 to 67 MB compressed."
+			"The database download rises from about 61 to 67 MB compressed.",
+			"In word lists, words that were borrowed rather than inherited are now labelled “loanword” even where their source has no such tag. Until now only the word’s own page said so."
 		],
 		ingested: {
 			languages: [
