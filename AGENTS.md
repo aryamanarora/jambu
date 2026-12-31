@@ -55,9 +55,9 @@ the build/dev layer still registers the older `vin_any(blob, json)` for the dev 
   `scripts/semantic_parity.mjs` + `scripts/semantic_compare.mjs` prove parity across schema
   generations with enumerated waivers.
 - `npm run db:stage` packs it to `static/db/jambu.db.zst`, served at `/db/jambu.db.zst`.
-- In **CI** the DB is NOT built — it's downloaded from a release asset (`STATIC_DB_URL` in
+- In **CI** the DB is NOT built — `jambu.db.zst` is downloaded from a release asset (`STATIC_DB_URL` in
   `.github/workflows/deploy.yml`). So a data change only reaches prod after you rebuild `jambu.db`
-  and re-upload it to the release. See "Shipping" below.
+  and upload the packed file to a release; CI unpacks it with `scripts/unpack_db.mjs`. See "Shipping" below.
 
 ### Dev DB gotcha: stale connection after a rebuild
 The Vite dev server pins a `better-sqlite3` handle to the DB's inode. `db:stage` replaces the file

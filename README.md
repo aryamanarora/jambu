@@ -8,9 +8,9 @@ a local SQLite database restored from a compact release artifact.
 ## How it works
 
 - **Data**: the source CLDF lives in [`moli-mandala/data`](https://github.com/moli-mandala/data).
-  The compiled `jambu.db` is published as a GitHub release asset on
-  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI downloads it for prerendering
-  and serves a compressed copy from the Pages deploy.
+  The compiled database is published as a compressed GitHub release asset, `jambu.db.zst`, on
+  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI unpacks it for prerendering
+  and serves the same compressed file from the Pages deploy.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker. A 43.34 MB Zstandard artifact is
   downloaded once, restored losslessly to the 98.11 MB query-optimized SQLite image, and cached
   privately in OPFS. Substring search scans its compact lemma table directly.
