@@ -123,7 +123,8 @@ a successful push is not a successful deployment.
   Keep the verified raw and packed files until live checks finish.
 - [ ] Run `npm run db:stage`, as CI will. It lays the database out for the site, must report
   `0 wrong` when it compares that with `jambu.db`, and cuts it into the files browsers read.
-  Note their total size: GitHub Pages allows about 1 GB for the whole site, pages included.
+  Note the size of the finished site too. It was 1.27 GB with db-v40, more than the 1 GB that
+  GitHub officially supports for Pages; over 10 GB, or 10 minutes of deploying, it is refused.
 - [ ] Bump `DB_VERSION` in `src/lib/dbMeta.ts` to an unused version for changed DB bytes; it is
   what the “DB” menu shows, and the manifest must agree. Data saved in browsers needs no
   version: it belongs to one set of packed files, whose folder is named after their contents.

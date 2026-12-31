@@ -3,7 +3,7 @@
  *
  *     node scripts/pack_site_db.mjs SITE.db OUTPUT_DIR
  *
- * The output is a `boot` file, which every visit loads, and a few `.bin` volumes that are only
+ * The output is a `boot` file, which every visit loads, and a few numbered volumes that are only
  * read in small ranges. A block is a run of pages of one table, regrouped by column (see
  * src/lib/pageCodec.ts) and deflated. `boot` starts with a directory: where each block is, and
  * the keys from the inner pages of every table. Behind it come the blocks that nearly every page
@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { volumeFile } from '../src/lib/pack.ts';
 import { decodePages, encodePages } from '../src/lib/pageCodec.ts';
 
 /** Loaded with every visit: small, and needed by nearly every page. */
@@ -339,7 +340,7 @@ async function main() {
 	for (const name of readdirSync(target))
 		if (/^[0-9a-f]{12}$/.test(name)) rmSync(join(target, name), { recursive: true });
 	mkdirSync(join(target, id));
-	volumes.forEach((v, i) => writeFileSync(join(target, id, i ? `${i}.bin` : 'boot.bin'), Buffer.concat(v)));
+	volumes.forEach((v, i) => writeFileSync(join(target, id, volumeFile(i)), Buffer.concat(v)));
 	const total = volumes.flat().reduce((sum, b) => sum + b.length, 0);
 	writeFileSync(join(target, 'pack.json'), JSON.stringify({ format: FORMAT, id, bootBytes: boot.length, bytes: total }) + '\n');
 

@@ -8,7 +8,7 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { SavedBlocks } from './blockStore';
 import { Engine } from './engine';
-import { Pack, PACK_FORMAT, type PackInfo } from './pack';
+import { Pack, PACK_FORMAT, volumeFile, type PackInfo } from './pack';
 
 export interface Start {
 	/** where the packed databases are served from */
@@ -112,14 +112,14 @@ async function openPack(root: string, info: PackInfo, handed: Promise<ArrayBuffe
 	const kept = saved.boot();
 	const boot =
 		(await firstOf(kept, handed.then((file) => file && new Uint8Array(file)))) ??
-		(await download(`${folder}/boot.bin`)).bytes;
+		(await download(`${folder}/${volumeFile(0)}`)).bytes;
 	void kept.then((file) => file ?? saved.putBoot(boot));
 	// A server or proxy may ignore `Range` and send a whole volume; use all of it then.
 	const wholeVolumes = new Map<number, Uint8Array>();
 	const read = async (volume: number, from: number, to: number) => {
 		let bytes = wholeVolumes.get(volume);
 		if (!bytes) {
-			const answer = await download(`${folder}/${volume}.bin`, [from, to]);
+			const answer = await download(`${folder}/${volumeFile(volume)}`, [from, to]);
 			if (!answer.whole) return answer.bytes;
 			bytes = answer.bytes;
 			wholeVolumes.set(volume, bytes);

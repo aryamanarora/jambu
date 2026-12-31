@@ -24,7 +24,15 @@ export interface PackInfo {
 	bytes: number;
 }
 
-/** Reads part of a volume; volume 0 is the boot file. */
+/**
+ * The name of a volume's file; volume 0 is the boot file. They go by the name of a font because
+ * they are read in parts. GitHub Pages compresses data files for whoever accepts that, and then
+ * sends a part of the compressed file. Browsers ask for plain parts, but Firefox only does since
+ * version 148, and could not read anything before. Fonts are always sent as they are.
+ */
+export const volumeFile = (volume: number): string => `${volume || 'boot'}.woff2`;
+
+/** Reads part of a volume. */
 export type ReadRange = (volume: number, from: number, to: number) => Promise<Uint8Array>;
 
 /** Keeps blocks between visits. It may forget or fail at any time. */

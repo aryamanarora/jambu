@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { build } from 'esbuild';
 import { Engine } from '../src/lib/engine.ts';
-import { Pack } from '../src/lib/pack.ts';
+import { Pack, volumeFile } from '../src/lib/pack.ts';
 
 /**
  * The engine on the packed database in a folder that has a pack.json. `store` may keep blocks as
@@ -21,13 +21,13 @@ export async function openEngine(folder, { store = null, onRead = () => {} } = {
 	const { id } = JSON.parse(readFileSync(join(folder, 'pack.json'), 'utf8'));
 	const read = async (volume, from, to) => {
 		await onRead(volume, from, to);
-		const file = openSync(join(folder, id, `${volume}.bin`), 'r');
+		const file = openSync(join(folder, id, volumeFile(volume)), 'r');
 		const bytes = new Uint8Array(to - from);
 		readSync(file, bytes, 0, bytes.length, from);
 		closeSync(file);
 		return bytes;
 	};
-	const boot = new Uint8Array(readFileSync(join(folder, id, 'boot.bin')));
+	const boot = new Uint8Array(readFileSync(join(folder, id, volumeFile(0))));
 	return new Engine(await sqlite3InitModule(), new Pack(boot, read, store));
 }
 

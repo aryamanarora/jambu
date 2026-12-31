@@ -34,7 +34,7 @@ function start({ base, worker, wasm, info, rid }: EarlyFiles): void {
 				.catch(() => nothing)
 				.then((data) => thread.postMessage(data));
 		void hand(async () => {
-			const file = await fetch(`${root}/${info.id}/boot.bin`);
+			const file = await fetch(`${root}/${info.id}/boot.woff2`);
 			return { boot: file.ok ? await file.arrayBuffer() : null };
 		}, { boot: null });
 		void hand(async () => ({ wasm: await WebAssembly.compileStreaming(fetch(base + wasm)) }), { wasm: null });
