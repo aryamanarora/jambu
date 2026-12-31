@@ -387,6 +387,9 @@
 	.source {
 		width: 14%;
 	}
+	table:not(:has(.language)) .source {
+		width: 18%;
+	}
 	th,
 	td {
 		padding: 2px 1.2rem 2px 0;
@@ -422,6 +425,16 @@
 	td :global(.word-text) {
 		line-height: 1;
 	}
+	/* the name of a source breaks like other text, with its comma behind it */
+	td :global(:is(.reference, .reference-link)) {
+		display: inline;
+		white-space: normal;
+	}
+	/* the hint beside a word opens towards the middle of the page */
+	.w :global(.ocr-badge::after) {
+		left: 0;
+		transform: none;
+	}
 	abbr {
 		color: var(--muted);
 		text-decoration: none;
@@ -435,6 +448,13 @@
 		margin-left: 0.35rem;
 	}
 
+	@media (min-width: 901px) {
+		td:nth-child(n + 3) :global(.ocr-badge::after) {
+			right: 0;
+			left: auto;
+			transform: none;
+		}
+	}
 	@media (max-width: 900px) {
 		.known {
 			grid-template-columns: minmax(0, 1fr);
