@@ -48,7 +48,7 @@ def characters_shown(database: Path) -> set[int]:
                     shown.update(value)
     connection.close()
     for path in (ROOT / "src").rglob("*"):
-        if path.suffix in PAGES:
+        if path.suffix in PAGES and path.is_file():  # a route's folder may be called coverage.json
             shown.update(path.read_text(encoding="utf-8"))
     return {ord(part) for character in shown for part in character + unicodedata.normalize("NFD", character)}
 
