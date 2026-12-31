@@ -12,7 +12,8 @@
     "test": "node --test tests/*.test.mjs scripts/test_*.mjs",
     "db:build": "bash scripts/build_db.sh",
     "db:transform": "python3 scripts/build_static_db.py .dbwork/jambu.db --cldf ../data/cldf",
-    "db:stage": "python3 scripts/site_db.py .dbwork/jambu.db .dbwork/site.db && node scripts/verify_site_db.mjs .dbwork/jambu.db .dbwork/site.db && node scripts/pack_site_db.mjs .dbwork/site.db static/db"
+    "db:stage": "python3 scripts/site_db.py .dbwork/jambu.db .dbwork/site.db && node scripts/verify_site_db.mjs .dbwork/jambu.db .dbwork/site.db && node scripts/pack_site_db.mjs .dbwork/site.db static/db && npm run db:meanings",
+    "db:meanings": "python3 scripts/meaning_words.py .dbwork/jambu.db .dbwork/meanings.db"
   },
   "engines": {
     "node": ">=22.18"

@@ -56,10 +56,11 @@
 		document.head.append(script);
 	});
 
-	// The concept atlas is an edge-to-edge map with a panel floating over it, so it opts out of
-	// the centred, scrolling document shell and takes whatever height the chrome leaves.
-	const FULL_BLEED_ROUTES = ['/concepts', '/concepts/[id]', '/languages', '/isoglosses'];
-	const fullBleed = $derived(FULL_BLEED_ROUTES.includes(page.route.id ?? ''));
+	// Pages with a large map use the whole width of the window. The isogloss map also keeps to its
+	// height: it does not scroll, and has its panels floating above it.
+	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/languages'];
+	const wide = $derived(WIDE_ROUTES.includes(page.route.id ?? ''));
+	const fullBleed = $derived(page.route.id === '/isoglosses');
 </script>
 
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -74,7 +75,7 @@
 
 <DbBanner />
 
-<main class="content" class:full-bleed={fullBleed} id="main-content">
+<main class="content" class:wide class:full-bleed={fullBleed} id="main-content">
 	{@render children()}
 </main>
 

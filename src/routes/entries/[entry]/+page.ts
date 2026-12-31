@@ -10,8 +10,8 @@ export const prerender = 'auto';
 // server-data dependency. The browser build removes this branch and never bundles better-sqlite3.
 export async function entries() {
 	if (import.meta.env.SSR) {
-		const { allEntryPages } = await import('$lib/server/db');
-		return allEntryPages();
+		const { allEntryIds } = await import('$lib/server/db');
+		return allEntryIds();
 	}
 	return [];
 }

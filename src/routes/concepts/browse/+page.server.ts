@@ -1,9 +1,9 @@
-import { packConceptRow } from '$lib/conceptPack';
-import { allConcepts } from '$lib/server/db';
-import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
+import { base } from '$app/paths';
 
+// The list of all meanings now stands beside each of them.
 export const prerender = true;
 
-export const load: PageServerLoad = () => {
-	return { concepts: allConcepts().map(packConceptRow) };
-};
+export function load() {
+	throw redirect(308, `${base}/concepts`);
+}
