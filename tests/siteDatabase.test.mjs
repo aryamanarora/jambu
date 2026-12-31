@@ -16,7 +16,10 @@ import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { openEngine, openSite } from '../scripts/node_query.mjs';
 import { readsByColumn } from '../src/lib/pageCodec.ts';
+import { startsWord } from '../src/lib/match.ts';
+import { looseSpelling } from '../src/lib/spelling.ts';
 import { unicodeSearchFold } from '../src/lib/unicodeSearch.ts';
+import { NO_SEARCH } from '../src/lib/wordSearch.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'jambu-test-'));
 after(() => rmSync(folder, { recursive: true }));
@@ -216,6 +219,37 @@ async function wholeList(mode, params, more) {
 	}
 }
 
+/** The modules that read the database while the site is built. */
+const server = await (async () => {
+	process.env.JAMBU_DB = join(folder, 'site.db');
+	process.env.JAMBU_MEANINGS = join(folder, 'meanings.db');
+	const { outputFiles } = await build({
+		stdin: {
+			contents:
+				['db', 'headwords', 'languages', 'meanings', 'sources', 'words'].map((name) => `export * from './${name}'; `).join('') +
+				"export { unpackHeadwords } from '$lib/headwords'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning';",
+			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
+		},
+		bundle: true,
+		write: false,
+		format: 'esm',
+		platform: 'node',
+		logLevel: 'error',
+		alias: { $lib: fileURLToPath(new URL('../src/lib', import.meta.url)) },
+		plugins: [
+			{
+				name: 'without SvelteKit',
+				setup({ onResolve, onLoad }) {
+					onResolve({ filter: /^better-sqlite3$/ }, ({ path }) => ({ path: import.meta.resolve(path), external: true }));
+					onResolve({ filter: /^\$app\// }, ({ path }) => ({ path, namespace: 'here' }));
+					onLoad({ filter: /.*/, namespace: 'here' }, () => ({ contents: "export const dev = false, base = '';" }));
+				}
+			}
+		]
+	});
+	return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+})();
+
 // ── the tests ───────────────────────────────────────────────────────────────
 
 test('the site database holds everything the compact one does', () => {
@@ -317,32 +351,6 @@ test('sound alignments and meanings', async () => {
 });
 
 test('prerendered pages say the same as the queries in the browser', async () => {
-	process.env.JAMBU_DB = join(folder, 'site.db');
-	process.env.JAMBU_MEANINGS = join(folder, 'meanings.db');
-	const { outputFiles } = await build({
-		stdin: {
-			contents:
-				"export * from './db'; export * from './languages'; export * from './meanings'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning';",
-			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
-		},
-		bundle: true,
-		write: false,
-		format: 'esm',
-		platform: 'node',
-		logLevel: 'error',
-		alias: { $lib: fileURLToPath(new URL('../src/lib', import.meta.url)) },
-		plugins: [
-			{
-				name: 'without SvelteKit',
-				setup({ onResolve, onLoad }) {
-					onResolve({ filter: /^better-sqlite3$/ }, ({ path }) => ({ path: import.meta.resolve(path), external: true }));
-					onResolve({ filter: /^\$app\// }, ({ path }) => ({ path, namespace: 'here' }));
-					onLoad({ filter: /.*/, namespace: 'here' }, () => ({ contents: "export const dev = false, base = '';" }));
-				}
-			}
-		]
-	});
-	const server = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 	const headwords = await wholeList('entries', {});
 	assert.deepEqual(server.allEntryIds().map((e) => e.entry), [...headwords, 'h_house'], 'the last one gave Punjabi a loan');
 	assert.equal(server.resolveEntryId('old house'), 'h_house');
@@ -427,11 +435,46 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.deepEqual(['dedr', 'survey'].map((source) => server.textsDatedBy(source).map((text) => text.id)), [['veda', 'poem'], []]);
 });
 
+test('the finished lists of headwords, words and sources have what the tables have', () => {
+	const { words: headwords, below } = server.unpackHeadwords(JSON.parse(inflateRawSync(server.headwordFile())));
+	const page = server.headwordsPage();
+	assert.deepEqual(headwords.map(({ id }) => id).sort(), idsWhere(isHeadword));
+	assert.deepEqual(JSON.parse(inflateRawSync(server.headwordRows())).map(server.idOf), headwords.map(({ id }) => id));
+	assert.equal(page.total, headwords.length);
+	assert.deepEqual(page.languages.map(({ id, words }) => [id, words]).sort(), Object.entries(countBy(idsWhere(isHeadword), (id) => byId.get(id).Language_ID)).sort());
+	const [house, hut] = ['1', 'd1'].map((id) => headwords.find((word) => word.id === id));
+	assert.deepEqual([house.heirs.map((place) => below[place]).sort(), house.root, house.compared, house.guessed], [['H', 'P'], true, true, false]);
+	assert.deepEqual([hut.heirs.map((place) => below[place]), server.headwordsPage().languages[hut.language].id], [['Tamil'], 'PDr']);
+	const nameless = headwords.filter(({ id }) => !byId.get(id).Gloss);
+	assert.ok(nameless.length > 50);
+	for (const { gloss, guessed, count } of nameless) assert.ok(guessed && (gloss || count < 3), 'a meaning from the descendants');
+
+	// all words, and the sources
+	const { total, start, sources } = server.wordsPage();
+	assert.equal(total, current.length);
+	assert.ok(isHeadword(byId.get(server.idOf(start))));
+	assert.deepEqual(sources.map(({ id, words }) => [id, words]), [...['CDIAL', 'survey', 'dedr']].map((id) => [id, idsWhere((f) => cites(f, id)).length]).sort((a, b) => b[1] - a[1]));
+	const spoken = (source) => countBy(current.filter((f) => cites(f, source)), (f) => f.Language_ID);
+	const all = server.sourcesPage();
+	for (const { id, words, languages, entered } of all.sources) {
+		assert.deepEqual(Object.fromEntries(languages.map(([place, n]) => [all.languages[place].id, n])), { ...spoken(id) });
+		assert.equal(words, idsWhere((f) => cites(f, id)).length);
+		assert.equal(entered, words ? 2 : 3);
+		const one = server.sourcePage(id);
+		assert.deepEqual([one.total, one.of], [words, id]);
+		assert.deepEqual(Object.fromEntries(one.languages.map(({ id, words }) => [id, words])), { ...spoken(id) });
+		assert.equal(one.placeless, id === 'dedr', 'only a reconstructed language');
+	}
+	assert.equal(server.sourcePage('no such source'), null);
+});
+
 /** What the lists and searches should find, straight from the tables above. */
 const current = forms.filter((f) => !f.Redirect);
 const parent = new Map(edges.filter((e) => e.Rank === 1 && ['reflex', 'variant', 'borrowed'].includes(e.Kind)).map((e) => [e.Child_ID, e.Parent_ID]));
 const idsWhere = (test) => current.filter(test).map((f) => f.ID).sort();
 const tagsOf = (f) => (f.Tags ?? '').split(' ');
+const isHeadword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
+const countBy = (list, key) => Object.fromEntries(Object.entries(Object.groupBy(list, key)).map(([name, rows]) => [name, rows.length]));
 const cites = (f, source) => (f.Source ?? '').split(';').some((s) => s.split('[')[0] === source);
 
 /** The words that are cited from a text, or only those that no earlier one is cited for. */
@@ -469,8 +512,7 @@ test('the words of a text, and when a word was first in use', async () => {
 
 test('lists', async () => {
 	assert.deepEqual((await wholeList('reflexes', {})).sort(), idsWhere(() => true));
-	const headword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
-	assert.deepEqual((await wholeList('entries', {})).sort(), idsWhere(headword));
+	assert.deepEqual((await wholeList('entries', {})).sort(), idsWhere(isHeadword));
 	assert.deepEqual((await wholeList('lexicon', {}, { languageId: 'P' })).sort(), idsWhere((f) => f.Language_ID === 'P'));
 	assert.deepEqual((await wholeList('reflexes', {}, { referenceId: 'survey' })).sort(), idsWhere((f) => cites(f, 'survey')));
 	assert.deepEqual((await wholeList('reflexes', { origin_lang: 'Pk' })).sort(), idsWhere((f) => f.Language_ID === 'Pk'));
@@ -516,6 +558,87 @@ test('searches find what is there, with and without diacritics', async () => {
 	assert.ok((await wholeList('reflexes', { word: 'Hindi' })).length >= idsWhere((f) => f.Language_ID === 'H').length, 'a language');
 });
 
+test('words are found by the parts of their entries', async () => {
+	const find = (search, more) => queries.findWords({ ...NO_SEARCH, ...search }, { order: 'origin', offset: 0, limit: 20_000, ...more });
+	const finds = async (search, test, more) => {
+		const { count, rows } = await find(search, more);
+		assert.deepEqual(rows.map((row) => row.id).sort(), idsWhere(test), JSON.stringify(search));
+		assert.equal(count, rows.length);
+	};
+	const spelledLike = (typed) => (f) => looseSpelling(f.Form).startsWith(looseSpelling(typed));
+	const borrowed = new Set(edges.filter((e) => e.Kind === 'borrowed' && e.Rank === 1).map((e) => e.Child_ID));
+	const inherited = new Set(edges.filter((e) => e.Kind === 'reflex' && e.Rank === 1).map((e) => e.Child_ID));
+
+	for (const word of ['ghar', 'gaa', 'grha', 'makaa']) await finds({ word }, spelledLike(word));
+	// gaon, too, is a way to write gā̃o
+	await finds({ word: 'makaan' }, (f) => spelledLike('makaan')(f) || looseSpelling(f.Form) === looseSpelling('makaa'));
+	await finds({ word: 'घर' }, (f) => f.Native === 'घर');
+	await finds({ word: '-12' }, (f) => f.Form.includes('-12'));
+	for (const meaning of ['water', 'wat', 'tree-t', 'arbol', 'house (b']) await finds({ meaning }, (f) => startsWord(meaning)(f.Gloss));
+	await finds({ language: 'punjabi' }, (f) => f.Language_ID === 'P');
+	await finds({ language: 'Sanskrit' }, (f) => f.Language_ID === 'Indo-Aryan');
+	await finds({ language: 'dravidian' }, (f) => ['PDr', 'Tamil'].includes(f.Language_ID));
+	await finds({ language: 'Ludhiana' }, (f) => tagsOf(f).includes('dialect:P:ludh:Ludhiana'));
+	await finds({ from: 'gr̥há [1]' }, (f) => parent.get(f.ID) === '1');
+	await finds({ from: 'grha' }, (f) => parent.has(f.ID) && spelledLike('grha')(byId.get(parent.get(f.ID))));
+	await finds({ from: 'Proto-Dravidian' }, (f) => byId.get(parent.get(f.ID))?.Language_ID === 'PDr');
+	await finds({ kind: 'old' }, isHeadword);
+	await finds({ kind: 'unlinked' }, (f) => f.Status === 'unlinked');
+	await finds({ kind: 'borrowed' }, (f) => borrowed.has(f.ID));
+	await finds({ kind: 'inherited' }, (f) => inherited.has(f.ID));
+	await finds({ note: 'see fire' }, (f) => startsWord('see fire')(f.Description ?? ''));
+	await finds({ note: 'ludhiana' }, (f) => tagsOf(f).includes('dialect:P:ludh:Ludhiana'));
+	for (const source of ['T1966', 'turner', 'A comparative dictionary', 'Turner 1966 [CDIAL]']) await finds({ source }, (f) => cites(f, 'CDIAL'));
+	await finds({ meaning: 'water', language: 'Hindi', source: 'survey' }, (f) => f.Language_ID === 'H' && cites(f, 'survey') && startsWord('water')(f.Gloss));
+	await finds({ meaning: 'fire', word: 'ka' }, (f) => cites(f, 'survey') && startsWord('fire')(f.Gloss) && spelledLike('ka')(f), { of: 'survey' });
+	await finds({}, (f) => cites(f, 'survey'), { of: 'survey' });
+	await finds({ word: 'icelandic' }, () => false);
+	const anywhere = (await find({ any: 'house' })).rows.map((row) => row.id);
+	for (const id of idsWhere((f) => startsWord('house')(f.Gloss))) assert.ok(anywhere.includes(id));
+	assert.equal((await find({ meaning: 'house' })).meaning.id, HOUSE, 'a meaning that has a page of its own');
+	assert.equal((await find({ meaning: 'householder' })).meaning, undefined);
+});
+
+test('the found words come by their families, the closest first', async () => {
+	const find = (search, more) => queries.findWords({ ...NO_SEARCH, ...search }, { order: 'origin', offset: 0, limit: 20_000, ...more });
+	const ids = ({ rows }) => rows.map((row) => row.id);
+	// spelled like it: ghar and *ghar-. The words with the origin of ghar come with it.
+	assert.deepEqual(ids(await find({ word: 'ghar' })), ['h_house', 'p_house', 'd1', 'h_variant', 'p_variant', 'h_lord', 'h_everyhouse']);
+	const familyOf = (id) => parent.get(id) ?? (isHeadword(byId.get(id)) ? id : null);
+	const water = await find({ meaning: 'water' });
+	const families = ids(water).map(familyOf);
+	const runs = families.filter((family, i) => family !== families[i - 1]);
+	assert.equal(runs.length, new Set(runs).size, 'each family once');
+	const sizes = runs.map((family) => families.filter((other) => other === family).length);
+	assert.deepEqual(sizes.slice(0, -1), sizes.slice(0, -1).toSorted((a, b) => b - a), 'the largest first, and words without an origin last');
+	assert.equal(runs.at(-1), null);
+	ids(water).forEach((id, i) => assert.ok(families[i] !== id || families[i - 1] !== id, 'the old word before those that come from it'));
+	const pages = await Promise.all([0, 40, 80].map((offset) => find({ meaning: 'water' }, { offset, limit: 40 })));
+	assert.deepEqual(pages.flatMap(ids), ids(water).slice(0, 120));
+
+	// all words, with those before the first headword at the end
+	const { start } = server.wordsPage();
+	const everything = await find({}, { start });
+	assert.equal(everything.rows[0].id, server.idOf(start));
+	assert.deepEqual(ids(everything).sort(), idsWhere(() => true));
+	assert.deepEqual(ids(await find({}, { start, offset: everything.count - 30, limit: 40 })), ids(everything).slice(-30));
+	const spelled = (await find({ language: 'Hindi' }, { order: 'word' })).rows.map((row) => row.word);
+	assert.deepEqual(spelled, spelled.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+	const spoken = (await find({ meaning: 'fire' }, { order: 'language' })).rows.map((row) => row.language.id);
+	assert.equal(spoken.filter((id, i) => id !== spoken[i - 1]).length, new Set(spoken).size);
+
+	// what the found words have in common
+	const { languages, sources, origins } = await queries.tallyWords({ ...NO_SEARCH, meaning: 'water' });
+	const found = ids(water).map((id) => byId.get(id));
+	const counted = (list) => Object.fromEntries(list.map(({ id, words }) => [id, words]));
+	assert.deepEqual(counted(languages), countBy(found, (f) => f.Language_ID));
+	for (const { id, words } of sources) assert.equal(words, found.filter((f) => cites(f, id)).length);
+	assert.deepEqual(origins.map(({ words }) => words), sizes.slice(0, 8));
+	for (const { id, words, name } of origins) assert.deepEqual([families.filter((family) => family === id).length, byId.get(id).Form.normalize('NFC')], [words, name]);
+	const fromSurvey = await queries.tallyWords({ ...NO_SEARCH, meaning: 'water' }, 'survey');
+	assert.deepEqual(counted(fromSurvey.languages), countBy(found.filter((f) => cites(f, 'survey')), (f) => f.Language_ID));
+});
+
 test('the search box finds headwords and their descendants, however they are typed', async () => {
 	const { heads, headCount } = await queries.suggestWords('gr̥HAA');
 	assert.deepEqual(heads.map((h) => [h.id, h.old, h.languages]), [['1', 'gr̥há', 2], ['3', 'gr̥hapati', 1], ['4', 'gr̥hagr̥ha', 0]]);
@@ -547,7 +670,7 @@ test('columns read straight from their blocks are what SQL finds there', async (
 	const engine = await openEngine(join(folder, 'pack'));
 	const plain = (value) => (value instanceof Uint8Array ? Buffer.from(value).toString('hex') || null : (value ?? null));
 	for (const [from, tables, columns] of [
-		['lem', 'lem', ['word', 'phonemic', 'gloss', 'notes', 'locs', 'lang_rid', 'origin_rid', 'counts', 'flags', 'tags', 'refs', 'children']],
+		['lem', 'lem', ['word', 'phonemic', 'native', 'gloss', 'notes', 'locs', 'lang_rid', 'origin_rid', 'counts', 'flags', 'tags', 'refs', 'children']],
 		['heads', 'heads JOIN heads_more USING (rid)', ['word', 'gloss', 'lang_rid', 'flags', 'tags', 'children', 'phonemic', 'notes']]
 	]) {
 		const rows = new Map((await engine.query(`SELECT * FROM ${tables}`)).map((row) => [row.rid, row]));

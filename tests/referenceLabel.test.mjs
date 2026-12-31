@@ -23,6 +23,13 @@ test('the year is that of the work and not one in a remark below it', () => {
 	assert.equal(label('?', "Khageswar Mahapatra\\.\nGta' word list\\.\nUnpublished manuscript, no date; copied 2026-12-31\\."), 'Mahapatra');
 });
 
+test('a work without a known author goes by its abbreviation or its title', () => {
+	assert.equal(label('CPD', 'A Critical Pāli Dictionary, begun by V. Trenckner. Copenhagen, 1924 ff.'), 'CPD');
+	assert.equal(label('AO', 'Acta Orientalia. Leiden.'), 'AO');
+	assert.equal(label('?', 'n\\.a\\.\nKhiyal songs\\.\n1886\\.'), 'Khiyal songs 1886');
+	assert.equal(label('A2008', 'Gregory D\\. S\\. Anderson, editor\\.\n*The Munda Languages*\\.\nRoutledge, 2008\\.'), 'Anderson 2008');
+});
+
 test('an institution is not named after the last word of its name', () => {
 	assert.equal(label('L2026', 'Living Tongues Institute for Endangered Languages\\.\nRemo living dictionary\\.\n2026\\.'), 'Living Tongues Institute 2026');
 	assert.equal(label('O2023', 'Office of the Registrar General, India, Language Division\\.\nLinguistic survey of india\\.\n2023\\.'), 'Office of the Registrar General 2023');

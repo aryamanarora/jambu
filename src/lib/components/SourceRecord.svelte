@@ -11,11 +11,10 @@
 	import { yearsText } from '$lib/texts';
 
 	let { page }: { page: SourcePage } = $props();
-	const { source, texts, total } = $derived(page);
+	const { source, texts, total, unlinked, articles } = $derived(page);
 
 	const number = (n: number) => n.toLocaleString('en');
 	const { cited, remarks } = $derived(citationAndRemarks(source.source || `${source.id}\\. The full citation is still missing\\.`));
-	const unlinked = $derived(source.unetymologised_count ?? 0);
 	const entered = $derived(
 		!total
 			? texts.length
@@ -29,13 +28,13 @@
 		return /^(yes|no|partial|full)?$/i.test(text) ? '' : `${text}.`;
 	});
 	const links = $derived(
-		{
+		({
 			source: 'The links to older words are those of the source.',
 			'source-mapped': 'The links to older words are those of the source, matched with the entries here by the editors of Jambu.',
 			jambu: 'The links to older words were added by the editors of Jambu.',
 			mixed: 'Some links to older words are those of the source, others were added by the editors of Jambu.',
 			none: `The source names no older words.${unlinked < total ? ' The editors of Jambu added those that its words are linked to.' : ''}`
-		}[total ? (source.etymology_provenance ?? '') : '']
+		} as Record<string, string>)[total ? (source.etymology_provenance ?? '') : '']
 	);
 	/** the files of the data that its words are in, or where else they are from */
 	const files = $derived((source.provenance?.split(';') ?? []).flatMap((file) => (file.trim() ? [{ name: file.trim(), url: provenanceUrl(file.trim()) }] : [])));
@@ -73,6 +72,7 @@
 <p class="muted">
 	{entered}{#if source.ocr}{' '}Read from a scan by computer, so readings can be wrong.{/if}{#if total && unlinked === total}{' '}None of its words
 		are linked to an older word yet.{:else if unlinked}{' '}<a href="?kind=unlinked">{number(unlinked)}</a> of its words are not linked to an older word yet.{/if}
+	{#if articles}Its articles also stand with {number(articles)} {articles === 1 ? 'word' : 'words'} from other sources.{/if}
 </p>
 <p class="parts">
 	{@render button('how', total ? 'How it was entered' : 'Notes')}

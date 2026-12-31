@@ -3,6 +3,7 @@ import { FLAG_ENTRY } from '$lib/dbCodec';
 import { referenceLabel } from '$lib/render';
 import type { WordsPage } from '$lib/wordsView.svelte';
 import { allReferences, getDb } from './db';
+import { wordsOfSource } from './sources';
 
 export function wordsPage(): WordsPage {
 	const total = getDb().prepare("SELECT value FROM meta WHERE key = 'total_lexicon'").pluck().get();
@@ -16,7 +17,7 @@ export function wordsPage(): WordsPage {
 		.pluck()
 		.get() as number | null;
 	const sources = allReferences()
-		.map((reference) => ({ id: reference.id, name: referenceLabel(reference), words: reference.lemma_count ?? 0 }))
+		.map((reference) => ({ id: reference.id, name: referenceLabel(reference), words: wordsOfSource(reference.id) }))
 		.filter(({ words }) => words)
 		.sort((a, b) => b.words - a.words);
 	return { path: '/reflexes', total: Number(total), start: start ?? 1, sources: sources.slice(0, 8), sourceCount: sources.length };

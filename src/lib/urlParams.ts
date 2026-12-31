@@ -5,9 +5,11 @@ export function fieldsQuery(search: Record<string, string>): string {
 	const query = new URLSearchParams(Object.entries(search).filter(([, value]) => value.trim())).toString();
 	return query && `?${query}`;
 }
+/** What the lists of words called some of their fields before 2027: links from then still work. */
+const FORMERLY: Record<string, string> = { word: 'form', meaning: 'gloss', from: 'origin', note: 'notes' };
 /** What an address has for the fields that `empty` names. */
 export const fieldsFrom = <Search extends Record<string, string>>(address: URLSearchParams, empty: Search): Search =>
-	Object.fromEntries(Object.keys(empty).map((key) => [key, address.get(key) ?? ''])) as Search;
+	Object.fromEntries(Object.keys(empty).map((key) => [key, address.get(key) ?? address.get(FORMERLY[key]) ?? ''])) as Search;
 
 /** Read the list filter/sort/page state out of a URL's query string. */
 export function paramsFromUrl(sp: URLSearchParams): ListParams {

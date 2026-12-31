@@ -576,7 +576,8 @@ def build(source: str, target: str) -> None:
         words.append((rid, word, phonemic))
         if any(text is not None for text in (gloss, notes, locs)):
             glosses.append((rid, gloss, notes, locs))
-        if native is not None:
+        native = native or None
+        if native:
             natives.append((rid, native))
         if kids or flags & (FLAG_ENTRY | FLAG_SECTION | FLAG_LOAN_SOURCE):
             head_rows.append(

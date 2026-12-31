@@ -31,9 +31,10 @@ SQLite itself and fetches only the parts of the database that a page needs.
     `/entries/[id]` (43k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (883),
     `/concepts/[id]` (3,373) and `/texts/[id]` (812) — each carries its headword, gloss, `<title>`,
     and meta so crawlers see content without JS. The page of a language reads all its words from one
-    packed file of its own, `/languages/[id]/words.bin`, and searches them without the database.
-  - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
-    filtered/sorted list views (served the `404.html` SPA fallback).
+    packed file of its own, `/languages/[id]/words.bin`, and searches them without the database. So
+    does the list of the headwords (`/entries/words.bin`, 0.7 MB).
+  - **Client-rendered** from SQLite: the million `/reflexes/[id]` and language comparisons (served the
+    `404.html` SPA fallback), and the words in the lists of all words (`/reflexes`) and of a source.
 
 ## Develop
 
@@ -198,6 +199,10 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/server/languages.ts` — collects what the page of a language shows: what its words come from,
   the languages that share most old words with it, and the packed file of its words. `src/lib/language.ts`
   unpacks and sorts them in the browser, and finds what became of each old sound.
+- `src/lib/server/headwords.ts` and `sources.ts` — do the same for the list of all headwords and for the
+  pages of the sources. `src/lib/headwords.ts` and `src/lib/sources.ts` search and sort them in the browser.
+- `src/lib/wordSearch.ts` — what can be asked of a word in the list of all words. `findWords` in `query.ts`
+  answers it, and `tallyWords` counts the languages, sources and old words of what was found.
 
 ## Notes
 

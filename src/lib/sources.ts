@@ -1,8 +1,7 @@
 /** sources.ts — what the page of all sources shows of each, and what can be asked of them. */
 import { namedLanguages } from './branches.ts';
 import { startsWord } from './match.ts';
-import type { TextYears } from './texts.ts';
-import type { Reference } from './types.ts';
+import type { Reference, TextYears } from './types.ts';
 import type { WordsPage } from './wordsView.svelte.ts';
 
 export interface SourceRow {
@@ -34,6 +33,10 @@ export interface SourcesPage {
 export interface SourcePage extends WordsPage {
 	source: Reference;
 	name: string;
+	/** how many of its words are not linked to an older word yet */
+	unlinked: number;
+	/** how many words that do not cite it have an article from it all the same */
+	articles: number;
 	/** the texts that have their dates from it */
 	texts: (TextYears & { id: string; title: string; author: string })[];
 }

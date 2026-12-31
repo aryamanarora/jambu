@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Beside a list of words: how many of them each language has, and below the map the old words,
 	// languages and sources with the most of them. A click on any of these searches for it.
+	import { languageAlone } from '$lib/branches';
 	import type { Counted, WordSearch } from '$lib/wordSearch';
 	import type { WordsView } from '$lib/wordsView.svelte';
 	import CountMap from './CountMap.svelte';
@@ -42,7 +43,7 @@
 			label="Map of the languages that the listed words are from."
 			says={(n) => (n ? `${number(n)} ${n === 1 ? 'word' : 'words'}` : 'None of these words')}
 			again="Tap again to list its words"
-			onpick={([, name]) => choose('language', name)}
+			onpick={([id, name]) => choose('language', languageAlone({ id, name }))}
 		/>
 	{/if}
 	<div class="map-key" class:alone>
@@ -50,7 +51,7 @@
 			{@render column('Comes from', 'from', view.tally.origins, view.tally.origins.length, ({ id, name }) => `${name} [${id}]`)}
 		{/if}
 		{#if !view.only && (view.byLanguage.length > 1 || view.search.language)}
-			{@render column('Language', 'language', view.byLanguage, view.byLanguage.length, ({ name }) => name)}
+			{@render column('Language', 'language', view.byLanguage, view.byLanguage.length, languageAlone)}
 		{/if}
 		{#if view.sourceCount > 1}
 			{@render column('Source', 'source', view.bySource, view.sourceCount, ({ id, name }) => `${name} [${id}]`)}

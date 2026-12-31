@@ -11,6 +11,7 @@
 	import WordColumns from '$lib/components/WordColumns.svelte';
 	import { EARLIEST, OLD_INDO_ARYAN, type Headword, type HeadwordOrder } from '$lib/headwords';
 	import { HeadwordView, KINDS } from '$lib/headwordView.svelte';
+	import { fieldsQuery } from '$lib/urlParams';
 
 	let { data } = $props();
 
@@ -18,6 +19,12 @@
 	$effect(() => void view.load());
 	const { find, snapshot: kept } = addressedSearch(() => view);
 	export const snapshot = kept;
+
+	/** the page of all words, with what of the search also fits there */
+	const allWords = $derived.by(() => {
+		const { word, meaning, descendant, in: place, language } = view.search;
+		return `${base}/reflexes${fieldsQuery({ word: descendant || word, meaning, language: place || (view.languages.get(language)?.[1] ?? '') })}`;
+	});
 
 	const number = (n: number) => n.toLocaleString('en');
 	const any = { value: '', text: 'Any' };
@@ -85,7 +92,10 @@
 	{/snippet}
 	{#snippet head()}
 		<h1>Words</h1>
-		<p class="muted">{view.searching && view.all ? `${number(view.found.length)} of ` : ''}{number(data.total)} headwords</p>
+		<p class="muted">
+			{view.searching && (view.found.length || !view.waiting) ? `${number(view.found.length)} of ` : ''}{number(data.total)} headwords
+			<a href={allWords}>{view.searching ? 'Search all words' : 'All words'}</a>
+		</p>
 	{/snippet}
 	{#snippet about()}
 		<p class="muted">
@@ -118,6 +128,9 @@
 <style>
 	p {
 		margin: 0;
+	}
+	p a {
+		margin-left: 0.6rem;
 	}
 	.waiting {
 		min-height: 60dvh;

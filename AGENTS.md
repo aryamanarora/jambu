@@ -132,6 +132,20 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   `?dialect=…`, `?sound=k&at=1&now=`), so a number that lists words is a link and not a button.
 - The table of old sounds counts old words, not records, and leaves out new endings: no -nā of a Hindi
   verb, no -ā or -ī after a lost -a (`outcomesOf` in `src/lib/language.ts`).
+- **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
+  those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
+  view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
+  beside it and the counts below the map alike, and `addressedSearch` keeps that in the address and brings
+  a reader back to the place they left.
+- What is found by a word comes in families: the old word with the most fitting words first, then the
+  words that fit best and have no known origin (`byFamily` in `query.ts`, with the column `families` of the
+  site database). A typed word fits as in the search box (`src/lib/spelling.ts`); in a script other than
+  Latin it has to be spelled exactly.
+- A typed name of a language means that language, or else all of a branch or family (`namedLanguages` in
+  `src/lib/branches.ts`). A few languages, such as ‘Dardic’, only hold words of which no more is known; their
+  names mean the branch, and a link to one of them alone uses `languageAlone`.
+- A source shows the words that its list has (`ref_stats`). `lemma_count` in the table of references is
+  higher: it also counts retired entries, and words of other sources that only have an article from it.
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,
   variants, and loans. Rank≥2 alternate etymologies are excluded from the chain and surfaced
   as the "also proposed" line (`getAlternates`).
@@ -163,8 +177,6 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   at **0 errors** (there are 4 pre-existing warnings).
 - Text fields (`word`, `gloss`, `notes`, etymology) may contain **hand-authored HTML** and are
   rendered as such — this is intentional (trusted, curated content), matches the original site.
-- `FilterCell.svelte` supports an optional picker (pickerKey/pickerOptions/…) rendered first in a
-  50/50 split header — used for the split Origin-lang/Origin column.
 
 ## Look
 
@@ -181,10 +193,16 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   of every page (what it finds comes from `src/lib/suggest.ts`).
 - A search inside a page stands apart from its contents, in a strip with one field for each part of
   an entry (`FieldSearch.svelte`).
+- A page with a list has a map beside it that stays in sight, and on a phone the choice between the two
+  (`ListAndMap.svelte`). Lists are either short lines in columns (`WordColumns.svelte`: headwords, the
+  words of a language) or a table in which the parts of the entries stand below each other
+  (`WordTable.svelte`). What a list is sorted by is chosen in `SortedBy.svelte`.
 - `AreaMap.svelte` draws the maps of the meanings and of the languages: a pale area for each language
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
-  around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`.
+  around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`. `CountMap.svelte` puts
+  a number for each language on it, with darker land for higher ones. The map of a source moves in on its
+  main languages (`focus`), and their neighbours are light dots with small names (`aside`).
 - Time lines (`/texts` and its pages) are thin grey lines on an axis with round years, purple only for
   the text that is chosen. On a phone they scroll sideways below names that stay in place. Words and old
   languages stand on one of their own (`Timeline.svelte`), where each keeps its name in sight along its line.

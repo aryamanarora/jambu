@@ -84,7 +84,7 @@ const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [v
 		const get = (name) => n[column[name]];
 		same(rid, get('rid'), at('row'));
 		same(oldIds.idOf(rowid), idOf[rid], at('id'));
-		for (const [name, value] of Object.entries({ word, gloss, native, phonemic, notes, lang_rid: lang, clades_mask: mask, counts, flags }))
+		for (const [name, value] of Object.entries({ word, gloss, native: native || null, phonemic, notes, lang_rid: lang, clades_mask: mask, counts, flags }))
 			same(value, get(name), at(name));
 		for (const [name, target] of Object.entries({ origin_rid: origin, etymon_rid: etymon, link_rid: link }))
 			same(target === null ? null : ridOf[target], get(name), at(name));

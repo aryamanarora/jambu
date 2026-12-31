@@ -811,17 +811,19 @@ async function meaningNamed(typed: string): Promise<ConceptPick | undefined> {
 	return (await concepts.all()).find(({ name }) => name.toLowerCase() === wanted);
 }
 
+/** One entry, source or language can be named by its id, as in ‘ghōṭa [4516]’. */
+const idNamed = (typed: string): string | undefined => /\[([^\]]+)\]$/.exec(typed)?.[1];
+
 /** Words in the languages that a typed name means, or else in the dialects of this name. */
 async function spokenIn(typed: string): Promise<Filter> {
-	const languages = namedLanguages(typed, await loadLanguages());
+	const id = idNamed(typed);
+	const all = await loadLanguages();
+	const languages = id ? all.filter((language) => language.id === id) : namedLanguages(typed, all);
 	if (languages.length) return { listed: 'lang_lex', owners: languages.map(({ rid }) => rid) };
 	const fits = startsWord(typed);
 	const dialects = new Set((await getAllDialects()).filter(({ name }) => fits(name)).map(({ token }) => token));
 	return tagsWhere((tag) => dialects.has(tag));
 }
-
-/** An entry or a source can be named by its id, as in ‘ghōṭa [4516]’. */
-const idNamed = (typed: string): string | undefined => /\[([^\]]+)\]$/.exec(typed)?.[1];
 
 /** Words whose origin is spelled like this, or is a word of a language of this name. */
 async function comesFrom(typed: string): Promise<Filter> {

@@ -80,15 +80,23 @@ export const branchName = (clade: string): string => `${BRANCHES[branchOf(clade)
 
 /** What else a language is called. */
 const ALSO: Record<string, string> = { 'Indo-Aryan': 'Sanskrit' };
+/** Two languages are known by the name of their family. Others that have such a name hold a few words of
+ *  which no more is known: 15 stand under ‘Dardic’. There the name means the whole family or branch. */
+const KNOWN_AS_ONE = ['Indo-Aryan', 'Burushaski'];
+const GROUPS = new Set([...FAMILIES, ...BRANCHES].flatMap(({ name }) => (KNOWN_AS_ONE.includes(name) ? [] : [name.toLowerCase()])));
+
 /** Which languages of a list a typed name means: those of exactly this name, or else all whose name,
  *  branch or family begins with it. */
 export function namedLanguages<Language extends { name: string; clade: string }>(typed: string, languages: Language[]): Language[] {
 	const wanted = typed.trim().toLowerCase();
-	const exact = languages.filter(({ name }) => [name, ALSO[name]].some((one) => one?.toLowerCase() === wanted));
+	const exact = GROUPS.has(wanted) ? [] : languages.filter(({ name }) => [name, ALSO[name]].some((one) => one?.toLowerCase() === wanted));
 	if (exact.length) return exact;
 	const fits = startsWord(typed);
 	return languages.filter(({ name, clade }) => fits(`${name} ${ALSO[name] ?? ''} ${branchName(clade)}`));
 }
+/** What to search all words for to get those of this language alone. */
+export const languageAlone = ({ id, name }: { id: string; name: string }): string =>
+	GROUPS.has(name.toLowerCase()) ? `${name} [${id}]` : name;
 
 /** Clades with a short name in the data. */
 const LONG: Record<string, string> = {

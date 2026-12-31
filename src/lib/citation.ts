@@ -14,6 +14,8 @@ const WORD = "(?:(?:\\p{Lu}\\.)+|\\p{Lu}[\\p{L}\\p{M}'’-]{1,2}\\.|\\p{Lu}[\\p{
 const PERSON = `(?:${WORD} ){1,4}\\p{Lu}[\\p{L}\\p{M}'’-]+`;
 /** It begins with people; what else they are called stands in brackets before them. */
 const BY_PEOPLE = new RegExp(`^(?:\\(or [^)]*\\) )?(${PERSON}(?: and ${PERSON})*), (.+)$`, 'su');
+/** ‘Bloch, J. 1934. L'Indo-Aryen.’ */
+const SURNAME_FIRST = /^(\p{Lu}[\p{L}\p{M}'’-]+), ((?:\p{Lu}\.[ -]?)+)(?:\(?(?:1[5-9]|20)\d\d\)?\. )?(.+)$/su;
 const YEAR = /\b(?:1[5-9]|20)\d\d\b|\bn\.d\./;
 
 /** A citation as plain text. */
@@ -40,6 +42,8 @@ export function citationParts(source: string | null): Citation {
 	const clean = (text = '') => text.replace(/\*([^*]+)\*/g, '$1').trim();
 	const end = (text = '') => clean(text).replace(/[.\s]+$/, '');
 	if (lines.length === 1) {
+		const [, surname, initials, work] = SURNAME_FIRST.exec(lines[0]) ?? [];
+		if (surname) return { authors: `${initials.trim()} ${surname}`, title: end(work), published: '' };
 		const [, authors = '', title = lines[0]] = BY_PEOPLE.exec(lines[0]) ?? [];
 		return { authors, title: end(title), published: '' };
 	}
