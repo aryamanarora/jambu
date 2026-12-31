@@ -7,11 +7,11 @@ sheet that this script writes, ``src/fonts/serif.css``, tells the browser which 
 characters. The cut needs a name of its own: the licence (SIL Open Font License) reserves the
 names "Charis" and "SIL" for the unchanged fonts.
 
-Run it again after a database release that brings new letters. Nothing breaks until then, because
+Run it again when a new version of the data brings new letters. Nothing breaks until then, because
 the complete files step in::
 
     pip install fonttools brotli
-    npm run db:unpack                    # the published database, as .dbwork/jambu.db
+    npm run db:build                     # the data that is live now, as .dbwork/jambu.db
     python3 scripts/cut_fonts.py
 """
 
