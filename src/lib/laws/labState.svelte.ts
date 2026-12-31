@@ -70,7 +70,7 @@ export function reveal(law: string) {
 }
 
 const pause = () => new Promise<void>((go) => setTimeout(go));
-const EMPTY: LawFile = { stages: [], langs: {}, laws: [], odd: [], spell: {}, top: [] };
+const EMPTY: LawFile = { stages: [], langs: {}, laws: [], odd: [], spell: {}, books: {}, top: [] };
 export const NOFILTER: Filter = { status: '', law: '', how: 'changes', kind: '', change: '', q: '', field: 'any', fresh: false };
 
 const PLAIN: Record<string, string> = { ɛ: 'e', ə: 'e', æ: 'e', ɔ: 'o', ɤ: 'o', ɪ: 'i', ɨ: 'i', ʊ: 'u', ɟ: 'j', ɲ: 'n', ɖ: 'd', ʈ: 't', ɽ: 'r', ˀ: '', ʔ: '' };

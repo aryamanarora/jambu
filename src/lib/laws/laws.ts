@@ -56,6 +56,8 @@ export type Law = {
 export type LawError = { line: number; at: number; len: number; msg: string };
 export type Stage = { id: string; name: string; date: string };
 export type ClassDef = { name: string; about: string; def: string };
+/** A book that the laws cite: the address of its scan has {} where the page goes, and `pages` says on which one a paragraph begins. */
+export type Book = { title: string; scan: string; pages: Record<string, string> };
 
 export class Family {
 	inv: Inventory;
@@ -641,7 +643,8 @@ export type LawFile = {
 	laws: Law[];
 	odd: Law[]; // known irregular changes, never applied by themselves
 	spell: Record<string, string>; // language → how its output is written
-	top: string[]; // the lines before the laws: languages, classes, sounds
+	books: Record<string, Book>; // by the name that the references use
+	top: string[]; // the lines before the laws: languages, books, classes, sounds
 };
 
 export function parseLaw(text: string, head: Partial<Law>, fam: Family): Law {
@@ -659,7 +662,7 @@ export function parseLaw(text: string, head: Partial<Law>, fam: Family): Law {
 }
 
 export function parseFile(text: string, fam: Family): LawFile {
-	const file: LawFile = { stages: [], langs: {}, laws: [], odd: [], spell: {}, top: [] };
+	const file: LawFile = { stages: [], langs: {}, laws: [], odd: [], spell: {}, books: {}, top: [] };
 	let irregular = false;
 	let head: Partial<Law> | null = null;
 	let body: string[] = [];
@@ -674,7 +677,7 @@ export function parseFile(text: string, fam: Family): LawFile {
 	for (const raw of text.split('\n')) {
 		const s = raw.trimEnd();
 		if (/^#[^#]/.test(s) || s === '#') continue;
-		if (/^(%lang|%sound|%spell|class)\s/.test(s)) file.top.push(s);
+		if (/^(%lang|%sound|%spell|%book|class)\s/.test(s)) file.top.push(s);
 		if (s.startsWith('%sound')) {
 			const m = s.slice(6).match(/^\s*(\S+)\s*=\s*(.*)$/);
 			if (m) fam.inv.define(m[1], m[2].split(/\s+/).filter(Boolean));
@@ -704,6 +707,11 @@ export function parseFile(text: string, fam: Family): LawFile {
 			if (m) file.spell[m[1]] = (file.spell[m[1]] ? file.spell[m[1]] + '\n' : '') + m[2];
 			continue;
 		}
+		if (s.startsWith('%book')) {
+			const [title, scan = '', pages = ''] = s.slice(s.indexOf('=') + 1).split('|').map((x) => x.trim());
+			file.books[s.slice(5, s.indexOf('=')).trim()] = { title, scan, pages: Object.fromEntries(pages.split(/\s+/).filter(Boolean).map((p) => p.split('='))) };
+			continue;
+		}
 		if (/^class\s/.test(s)) {
 			const m = s.slice(6).match(/^\s*(\S+)\s*=\s*([^;]*)(?:;\s*(.*))?$/);
 			if (m) fam.define(m[1], m[2], m[3] ?? '');
@@ -729,15 +737,17 @@ export function parseFile(text: string, fam: Family): LawFile {
 	return file;
 }
 
-/** One law as it stands in a file. */
+/** One law as it stands in a file. What somebody has typed goes on one line, and a bar in it would end the field. */
 export function writeLaw(l: Law): string {
+	const line = (s: string) => s.replace(/\s+/g, ' ').trim();
+	const field = (s: string) => line(s).replaceAll('|', '/');
 	const head = ['## ' + l.id, l.name, l.sel];
 	if (l.kind !== undefined) head.push(l.kind, l.ref, l.place ?? '');
 	else if (l.date || l.ref) head.push(l.date, l.ref);
 	while (head.length && !head[head.length - 1]) head.pop();
-	const out = [head.join(' | ')];
-	if (l.note) out.push('; ' + l.note);
-	if (l.fails?.kind) out.push('? ' + l.fails.kind + (l.fails.note ? ' | ' + l.fails.note : ''));
+	const out = [head.map(field).join(' | ')];
+	if (l.note) out.push('; ' + line(l.note));
+	if (l.fails?.kind) out.push('? ' + l.fails.kind + (l.fails.note ? ' | ' + field(l.fails.note) : ''));
 	if (l.off) out.push('! off');
 	return [...out, l.text.trim()].join('\n');
 }

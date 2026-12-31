@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { openSite } from '../scripts/node_query.mjs';
 import { changesAsText, patch } from '../src/lib/laws/changes.ts';
 import { family } from '../src/lib/laws/classes.ts';
+import { pieces } from '../src/lib/laws/cited.ts';
 import { sideBySide } from '../src/lib/laws/derive.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
 import { fromFiles } from '../src/lib/laws/files.ts';
@@ -100,12 +101,14 @@ test('a line that cannot be read says where and why', () => {
 const FILE = `%lang Pa = mia pali
 %lang Pk = mia
 %lang H = mia nia central
+%book Pischel = R. Pischel, Grammatik der Prakrit-Sprachen (1900) | https://scans.org/pischel/{}/up | 199=n148 201=145 p13=n12
+%book Bloch = J. Bloch, La formation de la langue marathe
 %stage mia | Old to Middle Indo-Aryan | about 600 BCE to 1 CE
 
 ## accent-loss | The accent is lost | mia
 V1[acc] > V1[-acc]
 
-## p-v | p becomes v between vowels | mia -Pa | 1st century | Pischel 1900
+## p-v | p becomes v between vowels | mia -Pa | 1st century | Pischel § 199–200, 203; Bloch § 150
 ; dīpa > dīva 'lamp'
 ? loan | p is kept in words from Sanskrit
 p > v / V _ V
@@ -134,9 +137,26 @@ test('a law reads the same after it has been written down again', () => {
 	assert.deepEqual(plain(again.laws), plain(file.laws));
 	assert.deepEqual(plain(again.odd), plain(file.odd));
 	assert.equal(file.laws[1].stage, 'mia');
-	assert.equal(file.laws[1].ref, 'Pischel 1900');
+	assert.equal(file.laws[1].ref, 'Pischel § 199–200, 203; Bloch § 150');
+	assert.deepEqual(again.books, file.books);
 	assert.deepEqual(file.laws[1].fails, { kind: 'loan', note: 'p is kept in words from Sanskrit' });
 	assert.equal(file.odd[0].place, 'instead of compensatory');
+});
+
+test('what a reader types into a law does not break its lines', () => {
+	const { fam, file } = read(FILE);
+	const typed = { ...file.laws[1], name: 'p | b become v', note: 'one line\nand another', ref: 'Bloch\n§ 150', fails: { kind: 'loan', note: 'from Sanskrit | Prakrit' } };
+	const kept = patch(file, [{ id: 'p-v', text: writeLaw(typed), after: null, odd: false, gone: false, date: '' }], fam).laws[1];
+	assert.deepEqual([kept.name, kept.sel, kept.ref, kept.note, kept.fails.note, kept.text, kept.errors], ['p / b become v', 'mia -Pa', 'Bloch § 150', 'one line and another', 'from Sanskrit / Prakrit', 'p > v / V _ V', []]);
+});
+
+test('a reference leads to the page of the scan, where the file knows it', () => {
+	const { books } = read(FILE).file;
+	const shown = (ref) => pieces(ref, books).map(({ text, title, href }) => `${text.replace('\u00a0', ' ')}${title ? '*' : ''}${href ? `<${href}>` : ''}`).join('');
+	assert.equal(shown('Pischel § 199–200, 203; Bloch § 150'), 'Pischel § *199–200*<https://scans.org/pischel/n148/up>, *203*; Bloch § *150*');
+	assert.equal(shown('Pischel p. 13–17'), 'Pischel p. *13–17*<https://scans.org/pischel/n12/up>');
+	assert.equal(shown('Masica 1991, p. 188; Bloch'), 'Masica 1991, p. 188; Bloch*');
+	assert.deepEqual(pieces('', books), []);
 });
 
 test('a recurring exception has its place beside the law that the language has', () => {
