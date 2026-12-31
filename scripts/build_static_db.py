@@ -57,6 +57,15 @@ OUTPUT_SIZE_WARNING_BYTES = 97_000_000
 # and must survive browser compaction as distinct scholarly analyses.
 SOURCE_DEFINED_RECORD_REFERENCES = {"merriam2026dravidiandb"}
 
+# The words that the site lists as headwords: whatever has no parent, and the headwords of the
+# Indo-Aryan and Iranian dictionaries that a curated link has given an older parent. compact_db.py
+# flags the same words.
+LISTED_HEADWORD = """(
+    (origin_lemma_id IS NULL AND relation IS NOT 'unlinked') OR
+    (language_id = 'Indo-Aryan' AND etymology IS NOT NULL) OR
+    (language_id = 'PIr' AND relation = 'reflex')
+)"""
+
 def log(msg: str) -> None:
     print(f"[build_static_db] {msg}", flush=True)
 
@@ -1093,14 +1102,11 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     # The composite language/order index also serves language-only lookups through its leftmost
     # prefix, so a separate language index would duplicate the same keys.
     con.executescript(
-        """
+        f"""
         CREATE INDEX idx_lemmas_origin_lemma_id ON lemmas(origin_lemma_id);
         CREATE INDEX idx_lemmas_language_order   ON lemmas(language_id, "order");
-        -- partial index for the intermediate-schema Entries list. A CDIAL article remains a
-        -- dictionary headword after an accepted external ancestry link gives it an origin.
-        CREATE INDEX idx_entries_order ON lemmas("order") WHERE
-            (origin_lemma_id IS NULL AND relation IS NOT 'unlinked') OR
-            (language_id = 'Indo-Aryan' AND etymology IS NOT NULL);
+        -- partial index for the intermediate-schema Entries list
+        CREATE INDEX idx_entries_order ON lemmas("order") WHERE {LISTED_HEADWORD};
         """
     )
     log("created compact lemma lookup + hot-path ordering indexes")
@@ -1115,16 +1121,13 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     # 3. Precomputed totals so the client never issues a full-table COUNT(*) (a whole-index scan
     #     is many range requests over the wire; these are 1-row lookups instead).
     con.executescript(
-        """
+        f"""
         DROP TABLE IF EXISTS meta;
         CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER);
         INSERT INTO meta VALUES
             ('total_lemmas',   (SELECT COUNT(*) FROM lemmas)),
             ('total_lexicon',  (SELECT COUNT(*) FROM lemmas WHERE redirect_to IS NULL)),
-            ('total_entries',  (SELECT COUNT(*) FROM lemmas WHERE redirect_to IS NULL AND (
-                (origin_lemma_id IS NULL AND relation IS NOT 'unlinked') OR
-                (language_id = 'Indo-Aryan' AND etymology IS NOT NULL)
-            ))),
+            ('total_entries',  (SELECT COUNT(*) FROM lemmas WHERE redirect_to IS NULL AND {LISTED_HEADWORD})),
             ('total_reflexes', (SELECT COUNT(*) FROM lemmas WHERE relation = 'reflex')),
             ('total_variants', (SELECT COUNT(*) FROM lemmas WHERE relation = 'variant'));
         """
@@ -1134,14 +1137,13 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     # 3b2. Materialise per-entry aggregates (reflex + distinct-language counts) so the Entries
     #      list can show and SORT by them. Partial indexes give sort-without-scan on the headwords.
     con.executescript(
-        """
+        f"""
         UPDATE lemmas SET
             reflex_count = (SELECT COUNT(*) FROM lemmas r
                             WHERE r.origin_lemma_id = lemmas.id AND r.relation = 'reflex'),
             lang_count   = (SELECT COUNT(DISTINCT r.language_id) FROM lemmas r
                             WHERE r.origin_lemma_id = lemmas.id AND r.relation = 'reflex')
-        WHERE (origin_lemma_id IS NULL AND relation IS NOT 'unlinked') OR
-              (language_id = 'Indo-Aryan' AND etymology IS NOT NULL);
+        WHERE {LISTED_HEADWORD};
         """
     )
     con.commit()

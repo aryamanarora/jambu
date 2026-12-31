@@ -344,8 +344,11 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
         # Proto-Indo-Iranian or Proto-Dravidian parent. CDIAL's article nodes use the dedicated
         # Indo-Aryan source language and retain their full article HTML; numbered section forms
         # have no article HTML and remain available through the separate Section-forms mode.
+        # The same goes for the headwords of the Proto-Iranian dictionaries.
+        # (LISTED_HEADWORD in build_static_db.py says the same in SQL.)
         is_cdial_article = language_id == "Indo-Aryan" and bool(etymology)
-        if (not origin_id and relation != "unlinked") or is_cdial_article:
+        is_iranian_headword = language_id == "PIr" and relation == "reflex"
+        if (not origin_id and relation != "unlinked") or is_cdial_article or is_iranian_headword:
             flags |= FLAG_ENTRY
         mask = 0
         if clades:
