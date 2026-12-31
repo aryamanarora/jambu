@@ -2,9 +2,7 @@
 	// One language: where it stands among its relatives, what its words come from, what became of the old
 	// sounds in it, all its words, and who recorded them. While something is searched, the page shows
 	// the words that were found and nothing else.
-	import { tick, untrack } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { addressedSearch } from '$lib/addressedSearch.svelte';
 	import { cladeTitle } from '$lib/branches';
 	import FieldSearch, { type Field } from '$lib/components/FieldSearch.svelte';
 	import LanguageMap from '$lib/components/LanguageMap.svelte';
@@ -12,7 +10,7 @@
 	import LanguageSounds from '$lib/components/LanguageSounds.svelte';
 	import LanguageWords from '$lib/components/LanguageWords.svelte';
 	import { kindName, placeOf } from '$lib/language';
-	import { LanguageView, type LanguageSearch, type Place } from '$lib/languageView.svelte';
+	import { LanguageView, type LanguageSearch } from '$lib/languageView.svelte';
 	import { periodOf } from '$lib/periods';
 	import { yearsText } from '$lib/texts';
 
@@ -22,53 +20,8 @@
 	const { language, time, kinds, sources, dialects, texts, example, old } = $derived(data);
 	$effect(() => void view.load());
 
-	// ---- the search, which is part of the address: a link to it can be sent -----------------
-
-	/** The whole page as it was when a search began, until the history has it. */
-	let left: Place | null = null;
-	/** where it goes on when the search is over */
-	let began = 0;
-	let written = '';
-	let wait: ReturnType<typeof setTimeout> | undefined;
-
-	function find(search: LanguageSearch) {
-		const before = view.searching;
-		if (!before) [left, began] = [view.place(), scrollY];
-		view.ask(search, view.change);
-		if (view.searching !== before) scroll(before ? began : 0);
-		clearTimeout(wait);
-		wait = setTimeout(write, 250);
-	}
-	/** The first step of a search is one in the history too: going back shows the whole page again. */
-	function write() {
-		const address = view.link(view.search, view.change);
-		written = new URL(address, location.href).search;
-		if (written !== page.url.search) void goto(address, { keepFocus: true, noScroll: true, replaceState: !left });
-	}
-	afterNavigate(({ type, to }) => {
-		left = null;
-		// typing goes ahead of the address
-		if (type === 'goto' && to?.url.search === written) return;
-		clearTimeout(wait);
-		view.read(page.url.searchParams);
-	});
-
-	/** The words may still be on their way, and without them the page is too short. */
-	let awaited = $state(0);
-	const scroll = (y: number) => tick().then(() => scrollTo(0, y));
-	$effect(() => {
-		if (view.lexicon && awaited) scroll(untrack(() => awaited)).then(() => (awaited = 0));
-	});
-	export const snapshot = {
-		capture: (): Place => left ?? view.place(),
-		restore(place: Place) {
-			view.back(place);
-			if (view.lexicon) scroll(place.y);
-			else awaited = place.y;
-		}
-	};
-
-	// ---- its fields and the head of the page ----------------------------------------------
+	const { find, snapshot: kept } = addressedSearch(() => view);
+	export const snapshot = kept;
 
 	const number = (n: number) => n.toLocaleString('en');
 	const count = (n: number, one: string) => `${number(n)} ${one}${n === 1 ? '' : 's'}`;

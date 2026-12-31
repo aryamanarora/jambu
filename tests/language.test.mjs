@@ -1,7 +1,7 @@
 /** What the page of a language makes of its words: the sounds, the order and the search. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arrange, mainOutcomes, outcomesOf, placeOf, rowsOf, shadesOf, sorted, soundsOf } from '../src/lib/language.ts';
+import { arrange, mainOutcomes, outcomesOf, placeOf, roundSteps, rowsOf, shadesOf, sorted, soundsOf, stepNames } from '../src/lib/language.ts';
 import { glossedLike } from '../src/lib/match.ts';
 
 /** ‘k:k a: ·:ā’ is a k that stayed, an a that was lost and a new ā. */
@@ -124,4 +124,15 @@ test('the map has round steps between its lowest and its highest value', () => {
 	assert.deepEqual(shadesOf([...Array(40).keys()].map((n) => 2 * n)), [20, 40, 60]);
 	assert.deepEqual(shadesOf([8000, 4000, 300, 20]), [2000, 4000, 6000]);
 	assert.deepEqual(shadesOf([5]), []);
+});
+
+test('one language with very many words does not make all others look the same', () => {
+	assert.deepEqual(roundSteps([...Array(40).keys()].map((n) => Math.round(1.25 ** n)).concat([20000, 70000, 131936])), [100, 1000, 5000]);
+	assert.deepEqual(roundSteps([1, 1, 1, 2, 1, 3, 1, 1]), [2], 'no shade for a step that all of them reach');
+	assert.deepEqual(roundSteps([2, 117480]), [100000]);
+	assert.deepEqual(roundSteps([5]), []);
+	assert.deepEqual(roundSteps([]), []);
+	assert.deepEqual(stepNames([500, 2000]), ['under 500', '500–1,999', '2,000 and more']);
+	assert.deepEqual(stepNames([2, 3], '%'), ['1%', '2%', '3% and more']);
+	assert.deepEqual(stepNames([]), []);
 });

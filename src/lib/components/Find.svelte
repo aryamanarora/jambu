@@ -91,7 +91,7 @@
 		}
 	}
 
-	const all = (text: string) => `${base}/reflexes?word=${encodeURIComponent(text)}`;
+	const all = (text: string) => `${base}/reflexes?any=${encodeURIComponent(text)}`;
 	const number = (n: number) => n.toLocaleString('en');
 </script>
 
@@ -170,7 +170,7 @@
 >
 	<input
 		type="search"
-		name="word"
+		name="any"
 		placeholder={large ? 'Words, meanings, languages, sources' : 'Search everything'}
 		aria-label="Search words, meanings, languages, texts and sources"
 		aria-expanded={open && !!found}

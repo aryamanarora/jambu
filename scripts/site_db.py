@@ -25,9 +25,10 @@ differences between sorted values, zigzag marks a signed first value):
              bits as compact_db.py), tags (varints), refs (varints: the reference of each citation),
              children (zigzag(first - rid), then deltas)
   lem_word   rid → word, phonemic            (what a form search reads)
-  lem_gloss  rid → gloss, notes, native, locs   (locs: one locator per citation, \\x1f-separated;
-             NULL when every locator is empty)
-  lem        view joining the three; an unused part is never read
+  lem_gloss  rid → gloss, notes, locs   (locs: one locator per citation, \\x1f-separated; NULL when
+             every locator is empty)
+  lem_native  rid → native: the word in its own script, for those whose source gives it
+  lem        view joining the four; an unused part is never read
   far_origins   rid → what lists show of the word it comes from, for the few whose origin is not
              stored near them
   heads      every listed headword and every word something descends from: the columns that the
@@ -42,6 +43,9 @@ differences between sorted values, zigzag marks a signed first value):
   aliases_misc  every other retired id
   lang_lex, ref_lex, entry_lex   the rids of one language, of one source, and of the headword
              list (owner 0) in display order, 4096 per row; key = owner * 4096 + part
+  families   4096 consecutive rids → the family of each: the headword it comes from or, if it is a
+             headword without an origin, itself. 0 stands for none, and v > 0 for the last family in
+             this row plus the signed number zigzag(v - 1)
   gloss_words, note_words   every word in the meanings and in the notes, in alphabetical order. A
              word is whatever stands between ASCII spaces and punctuation, as written
   gloss_lex, note_lex   the rids whose meaning or note has a word, like lang_lex (owner = the word)
@@ -311,14 +315,16 @@ CREATE TABLE lem_core (
     flags INTEGER NOT NULL, tags BLOB, refs BLOB, children BLOB
 );
 CREATE TABLE lem_word (rid INTEGER PRIMARY KEY, word TEXT, phonemic TEXT);
-CREATE TABLE lem_gloss (rid INTEGER PRIMARY KEY, gloss TEXT, notes TEXT, native TEXT, locs TEXT);
+CREATE TABLE lem_gloss (rid INTEGER PRIMARY KEY, gloss TEXT, notes TEXT, locs TEXT);
+CREATE TABLE lem_native (rid INTEGER PRIMARY KEY, native TEXT NOT NULL);
 CREATE VIEW lem AS
-    SELECT c.rid, w.word, g.gloss, g.native, w.phonemic, g.notes, c.lang_rid, c.origin_rid,
+    SELECT c.rid, w.word, g.gloss, n.native, w.phonemic, g.notes, c.lang_rid, c.origin_rid,
            c.etymon_rid, c.link_rid, c.cogset_rid, c.clades_mask, c.counts, c.flags, c.tags,
            c.refs, g.locs, c.children
     FROM lem_core c
     LEFT JOIN lem_word w ON w.rid = c.rid
-    LEFT JOIN lem_gloss g ON g.rid = c.rid;
+    LEFT JOIN lem_gloss g ON g.rid = c.rid
+    LEFT JOIN lem_native n ON n.rid = c.rid;
 CREATE TABLE far_origins (
     rid INTEGER PRIMARY KEY, id TEXT NOT NULL, word TEXT, gloss TEXT, lang_rid INTEGER,
     origin_rid INTEGER, counts INTEGER, flags INTEGER NOT NULL
@@ -343,6 +349,7 @@ CREATE TABLE aliases_misc (alias TEXT PRIMARY KEY, rid INTEGER NOT NULL) WITHOUT
 CREATE TABLE lang_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE ref_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE entry_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE families (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE gloss_words (rid INTEGER PRIMARY KEY, word TEXT NOT NULL);
 CREATE TABLE gloss_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE note_words (rid INTEGER PRIMARY KEY, word TEXT NOT NULL);
@@ -512,13 +519,14 @@ def build(source: str, target: str) -> None:
     lang_tagsets: dict[int, dict[int, None]] = defaultdict(dict)
     lang_refs: dict[int, Counter[int]] = defaultdict(Counter)
     lang_unlinked: Counter[int] = Counter()
-    core, words, glosses = [], [], []
+    core, words, glosses, natives = [], [], [], []
 
     def flush() -> None:
         many("INSERT INTO lem_core VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", core)
         many("INSERT INTO lem_word VALUES (?,?,?)", words)
-        many("INSERT INTO lem_gloss VALUES (?,?,?,?,?)", glosses)
-        for rows in (core, words, glosses):
+        many("INSERT INTO lem_gloss VALUES (?,?,?,?)", glosses)
+        many("INSERT INTO lem_native VALUES (?,?)", natives)
+        for rows in (core, words, glosses, natives):
             rows.clear()
 
     for (
@@ -566,8 +574,11 @@ def build(source: str, target: str) -> None:
             etymology_of[rid] = etymology_rid
         core.append((rid, lang_rid, origin, etymon, link, cogset, mask, counts, flags, tags, refs, kids))
         words.append((rid, word, phonemic))
-        if any(text is not None for text in (gloss, notes, native, locs)):
-            glosses.append((rid, gloss, notes, native, locs))
+        if any(text is not None for text in (gloss, notes, locs)):
+            glosses.append((rid, gloss, notes, locs))
+        native = native or None
+        if native:
+            natives.append((rid, native))
         if kids or flags & (FLAG_ENTRY | FLAG_SECTION | FLAG_LOAN_SOURCE):
             head_rows.append(
                 (
@@ -767,6 +778,17 @@ def build(source: str, target: str) -> None:
     many("INSERT INTO lang_lex VALUES (?,?)", (r for k in sorted(lex_of) for r in list_rows(k, lex_of[k])))
     entries = [r for r in range(1, n + 1) if flags_of[r] & FLAG_ENTRY and not redirect[r]]
     many("INSERT INTO entry_lex VALUES (?,?)", list_rows(0, entries))
+
+    def family_rows():
+        for part, start in enumerate(range(1, n + 1, LIST_PART)):
+            data, last = bytearray(), 0
+            for rid in range(start, min(start + LIST_PART, n + 1)):
+                family = origin_of[rid] or (rid if flags_of[rid] & FLAG_ENTRY else 0)
+                put_varint(data, 1 + zigzag(family - last) if family else 0)
+                last = family or last
+            yield part, bytes(data)
+
+    many("INSERT INTO families VALUES (?,?)", family_rows())
     origin_langs: dict[int, Counter[int]] = defaultdict(Counter)
     for rid in range(1, n + 1):
         if lang_of[rid] and origin_of[rid] and flags_of[rid] & 7 in (REL_REFLEX, REL_BORROWED):

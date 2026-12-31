@@ -15,6 +15,7 @@ import {
 } from './query';
 import type { Reference } from './types';
 import { referenceLabel, referenceTitle } from './render';
+import { once } from './once';
 import { looseSpelling } from './spelling';
 import { spellings, yearsText } from './texts';
 import { meaningName } from './meaning';
@@ -75,10 +76,6 @@ function best<Item extends Named>(
 	return { rows: found.slice(0, limit).map((f) => f.item), count: found.length };
 }
 
-function once<T>(load: () => Promise<T>): () => Promise<T> {
-	let answer: Promise<T> | undefined;
-	return () => (answer ??= load().catch((error) => ((answer = undefined), Promise.reject(error))));
-}
 const meanings = once(async () =>
 	(await getConceptList()).map((c: ConceptPick) => {
 		const [text, name] = [c.name.toLowerCase(), meaningName(c.name)];

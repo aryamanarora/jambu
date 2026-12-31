@@ -88,7 +88,13 @@ export const changelog: ChangelogEntry[] = [
 			"The page of a language is new. It begins with a map of the languages that share the most old words with it, and beside it stands where its own words come from, such as the Rigveda, later Sanskrit, Persian or a neighbouring language. The page of an old language shows where its words live on.",
 			"Below that is a table of what the old sounds became in the language, at the start, in the middle and at the end of words: Sanskrit y- became j- in 94% of the Hindi words, and Sanskrit bh- became ph- in most words of European Romani. Choose a change to read the words that show it.",
 			"All words of a language now stand on its page as in a dictionary, by word, by meaning or by the old word. Each part of an entry has a search field of its own: the word, its meaning, what it comes from, the dialect and the source. The dialects, texts and sources are listed with their numbers of words, in place of the coloured rings.",
-			"The page of all languages has a timeline of the old ones, from Sanskrit and Avestan to Middle Bengali. On a phone it scrolls sideways, and the page is 40% shorter there than before."
+			"The page of all languages has a timeline of the old ones, from Sanskrit and Avestan to Middle Bengali. On a phone it scrolls sideways, and the page is 40% shorter there than before.",
+			"The list of headwords is new. Each of the 40,233 old words stands there with its meaning and the number of languages in which it lives on, in the order of that number, of the words, of their meanings or of their age. Point at a word, and a map beside the list shows its languages.",
+			"Headwords can be found by a descendant, however it is spelled, by the languages in which they live on and by their earliest text: 333 words of the Rigveda live on in Khowar. Where a dictionary gives no meaning, as for most Proto-Dravidian headwords, the list shows the one that most descendants have, in brackets.",
+			"“All words” lists the words of all languages in families, below the old word that they come from. It has a search field for the word, its meaning, its language, what it comes from, its label and its source, and a map of the languages that the found words are from. The name of a group, such as Dardic, stands for all its languages.",
+			"The sources can be searched by author, title, language and year, and by how much of them has been entered. A map shows which languages a source has words of, and how many sources there are for each language.",
+			"The page of a source shows its words in the same way, with a map that moves in on its languages. It says how many of its words are not linked to an older word yet, and lists them.",
+			"Sources without a named author go by their title, and an editor no longer counts as a second author: 58 of them have a better name, such as Śabdamaṇidarpaṇa 1872."
 		],
 		ingested: {
 			languages: [

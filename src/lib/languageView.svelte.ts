@@ -2,8 +2,8 @@
  * languageView.svelte.ts — what is chosen on the page of a language. The key beside the map, the table
  * of sounds, the dialects, the sources and the list of words all go by the same choices.
  */
-import { inflateSync, strFromU8 } from 'fflate';
 import { base } from '$app/paths';
+import type { Searched } from './addressedSearch.svelte';
 import {
 	rowsOf,
 	sorted,
@@ -14,10 +14,13 @@ import {
 	type LexiconWord,
 	type Order,
 	type Outcome,
+	type PackedLexicon,
 	type Placed,
 	UNLINKED
 } from './language';
 import { glossedLike, spelledLike, startsWord } from './match';
+import { packedFile } from './pageFiles';
+import { fieldsFrom, fieldsQuery } from './urlParams';
 
 const NOTHING = { word: '', meaning: '', older: '', kind: '', dialect: '', source: '' };
 export type LanguageSearch = typeof NOTHING;
@@ -33,16 +36,13 @@ export interface SoundChange {
 /** The words of the last languages, so that going back finds them at once. */
 const kept = new Map<string, Lexicon>();
 async function fetchLexicon(id: string): Promise<Lexicon> {
-	const response = await fetch(`${base}/languages/${encodeURIComponent(id)}/words.bin`);
-	if (!response.ok) throw new Error(`The words of this language could not be fetched (${response.status}).`);
-	const file = new Uint8Array(await response.arrayBuffer());
-	const lexicon = unpackLexicon(JSON.parse(strFromU8(inflateSync(file))));
+	const lexicon = unpackLexicon(await packedFile<PackedLexicon>(`languages/${encodeURIComponent(id)}/words.bin`));
 	kept.set(id, lexicon);
 	if (kept.size > 3) kept.delete(kept.keys().next().value!);
 	return lexicon;
 }
 
-export class LanguageView {
+export class LanguageView implements Searched<LanguageSearch, Place> {
 	readonly page: LanguagePage;
 	/** how many words there are */
 	readonly total: number;
@@ -134,8 +134,11 @@ export class LanguageView {
 	});
 	listed = $derived(this.letters.includes(this.letter) ? this.found.filter(({ letter }) => letter === this.letter) : this.found);
 
-	/** Shows what is asked for, from the top of the list. */
-	ask(search: LanguageSearch, change: SoundChange | null = null) {
+	get complete() {
+		return this.lexicon !== null;
+	}
+	/** Shows what is asked for, from the top of the list. A chosen change of a sound stays chosen. */
+	ask(search: LanguageSearch, change = this.change) {
 		this.search = search;
 		this.change = change;
 		this.letter = '';
@@ -147,18 +150,18 @@ export class LanguageView {
 	/** The address of a search on this page, or of the whole page. */
 	link(search: Partial<LanguageSearch> = {}, change: SoundChange | null = null): string {
 		const { sound = '', at, now = '' } = change ?? {};
-		const asked = Object.entries({ ...search, sound, at: at ? String(at) : '', now }).filter(([, value]) => value.trim());
-		const query = new URLSearchParams(asked).toString();
-		return `${base}/languages/${encodeURIComponent(this.page.language.id)}${query && `?${query}`}`;
+		const query = fieldsQuery({ ...search, sound, at: at ? String(at) : '', now });
+		return `${base}/languages/${encodeURIComponent(this.page.language.id)}${query}`;
 	}
-	/** Takes a search from the address, if it is another one. */
+	address() {
+		return this.link(this.search, this.change);
+	}
 	read(address: URLSearchParams) {
 		const given = (key: string) => address.get(key) ?? '';
-		const search = Object.fromEntries(Object.keys(NOTHING).map((key) => [key, given(key)])) as LanguageSearch;
+		const search = fieldsFrom(address, NOTHING);
 		const change = given('sound') ? { sound: given('sound'), at: Number(given('at')), now: given('now') } : null;
 		if (JSON.stringify([search, change]) !== JSON.stringify([this.search, this.change])) this.ask(search, change);
 	}
-	/** Where the reader is, for when they come back. */
 	place() {
 		const { search, change, order, letter, blocks, map } = this;
 		return { search, change, order, letter, blocks, map, y: Math.round(scrollY) };

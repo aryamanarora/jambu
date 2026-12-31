@@ -7,7 +7,7 @@
  */
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { SavedBlocks } from './blockStore';
-import { Engine } from './engine';
+import { buffersOf, Engine } from './engine';
 import { Pack, PACK_FORMAT, volumeFile, type PackInfo } from './pack';
 
 export interface Start {
@@ -195,6 +195,8 @@ async function run(method: string, args: unknown[]): Promise<unknown> {
 			return engine.select(...(args as Parameters<Engine['select']>));
 		case 'pluck':
 			return engine.pluck(...(args as Parameters<Engine['pluck']>));
+		case 'tally':
+			return engine.tally(...(args as Parameters<Engine['tally']>));
 		case 'cells':
 			return engine.cells(...(args as Parameters<Engine['cells']>));
 		case 'ids':
@@ -214,13 +216,6 @@ async function run(method: string, args: unknown[]): Promise<unknown> {
 		default:
 			throw new Error(`unknown request ${method}`);
 	}
-}
-
-/** Buffers in an answer that can be handed over instead of copied. */
-function buffersOf(value: unknown, depth = 0): ArrayBuffer[] {
-	if (value instanceof Int32Array || value instanceof Uint32Array) return [value.buffer as ArrayBuffer];
-	if (depth > 3 || !value || typeof value !== 'object' || Array.isArray(value)) return [];
-	return Object.values(value).flatMap((v) => buffersOf(v, depth + 1));
 }
 
 self.onmessage = async ({ data }: MessageEvent<Start | Handed | Call>) => {

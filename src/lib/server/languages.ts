@@ -45,14 +45,14 @@ interface LanguageInfo {
 	name: string;
 	clade: string;
 }
-const languages = () =>
+export const languages = () =>
 	once('languages by rid', () => {
 		const rows = getDb().prepare('SELECT rowid AS rid, id, name, clade FROM languages').all() as LanguageInfo[];
 		return new Map(rows.map((row) => [row.rid, row]));
 	});
 const everyLanguage = () => once('language list', languageList);
 /** 0 spoken today, 1 old and known from texts, 2 reconstructed */
-const timeOf = (id: string): LanguagePage['time'] => everyLanguage().find(([other]) => other === id)?.[6] ?? 0;
+export const timeOf = (id: string): LanguagePage['time'] => everyLanguage().find(([other]) => other === id)?.[6] ?? 0;
 const ridOf = (id: string): number =>
 	once('language rids', () => new Map([...languages().values()].map((row) => [row.id, row.rid]))).get(id) ?? 0;
 
@@ -127,10 +127,10 @@ export interface Source {
 	giver: string;
 }
 
-const oneLine = (html: string | null) => plainText(html ?? '').replace(/\s+/g, ' ').trim();
+export const oneLine = (html: string | null) => plainText(html ?? '').replace(/\s+/g, ' ').trim();
 
 /** Answers questions about the older words above a word. */
-const ancestry = () =>
+export const ancestry = () =>
 	once('ancestry', () => {
 		const { language, origin, flags, main, counts } = words();
 		const byRid = languages();
@@ -223,6 +223,10 @@ const ancestry = () =>
 		}
 		return { above, older, sourceOf };
 	});
+
+/** The period of a Sanskrit headword by its place in TEXTS, one more for the old lexica, and -1 if no
+ *  text is known to have it. */
+export const earliestText = (rid: number): number => [...TEXTS.map(([name]) => name), IN_LEXICA].indexOf(ancestry().older(rid).text ?? '');
 
 // ---- the words of a language --------------------------------------------------
 
@@ -448,12 +452,12 @@ const closeness = () =>
 		};
 	});
 
-/** For each language with words that live on in others, how many of them each of these has. */
-const heirs = () =>
-	once('heirs', () => {
+/** For each word that lives on in other languages, which ones have words from it. */
+export const languagesBelow = () =>
+	once('languages below', () => {
 		const { language } = words();
 		const { above } = ancestry();
-		const seen = new Map<number, Set<number>>(); // by the older word
+		const seen = new Map<number, Set<number>>();
 		language.forEach((lang, rid) => {
 			if (!lang) return;
 			for (let word = above(rid); word; word = above(word)) {
@@ -462,8 +466,15 @@ const heirs = () =>
 				inLanguages.add(lang);
 			}
 		});
+		return seen;
+	});
+
+/** For each language with words that live on in others, how many of them each of these has. */
+const heirs = () =>
+	once('heirs', () => {
+		const { language } = words();
 		const byLanguage = new Map<number, { widespread: number; words: Map<number, number> }>();
-		for (const [word, inLanguages] of seen) {
+		for (const [word, inLanguages] of languagesBelow()) {
 			const of = byLanguage.get(language[word]) ?? { widespread: 0, words: new Map() };
 			byLanguage.set(language[word], of);
 			if (inLanguages.size >= 5) of.widespread++;

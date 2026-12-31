@@ -20,7 +20,7 @@
 		{ href: '/references', label: 'Sources' }
 	];
 	const more = [
-		{ href: '/reflexes', label: 'All forms' },
+		{ href: '/reflexes', label: 'All words' },
 		{ href: '/isoglosses', label: 'Isoglosses' },
 		{ href: '/transcription', label: 'Transcription' },
 		{ href: '/blogs', label: 'Blog' },

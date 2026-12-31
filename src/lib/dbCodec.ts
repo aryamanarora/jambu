@@ -61,6 +61,12 @@ export function readChildren(rid: number, blob: Uint8Array | null | undefined): 
 	return values;
 }
 
+/** The families of consecutive words, as a row of `families` has them; 0 for a word without one. */
+export function readFamilies(blob: Uint8Array | null | undefined): number[] {
+	let family = 0;
+	return readVarints(blob).map((v) => (v ? (family += unzigzag(v - 1)) : 0));
+}
+
 // ── public ids ──────────────────────────────────────────────────────────────
 
 const HASH_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz';

@@ -9,8 +9,9 @@ test('historical filename annotations stay labels, not repository paths', () => 
 		const path = `data/other/forms/${file}`;
 		assert.equal(provenanceUrl(`${path} (historical filename retained)`), prefix + path);
 	}
-	const page = readFileSync(new URL('../src/routes/references/[ref]/+page.svelte', import.meta.url), 'utf8');
-	assert.match(page, /href=\{url\}[^>]*>\{file\}<\/a>/); // Original full label retained.
+	const record = readFileSync(new URL('../src/lib/components/SourceRecord.svelte', import.meta.url), 'utf8');
+	assert.match(record, /name: file\.trim\(\), url: provenanceUrl\(file\.trim\(\)\)/);
+	assert.match(record, /href=\{url\}[^>]*>\{name\}<\/a>/); // Original full label retained.
 });
 test('ordinary paths work; URLs and prose remain ordinary provenance text', () => {
 	assert.equal(provenanceUrl('data/other/forms/raw_data/ho_mla_2004/audit.jsonl'), prefix + 'data/other/forms/raw_data/ho_mla_2004/audit.jsonl');

@@ -6,6 +6,7 @@
  * them with `| safe`. We reproduce that: these fields are trusted, curated content, rendered raw.
  */
 import { marked } from 'marked';
+import { citationParts, plainCitation } from './citation';
 import { unicodeSearchFold } from './unicodeSearch';
 import { base } from '$app/paths';
 
@@ -188,16 +189,14 @@ export function referenceLabel(reference: {
 	short: string | null;
 	source: string | null;
 }): string {
-	const source = (reference.source ?? '')
-		.replace(/\\([\\`*{}\[\]()#+\-.!_>])/g, '$1')
-		.replace(/<[^>]*>/g, '')
-		.trim();
+	const source = plainCitation(reference.source);
 	const sourceLines = source.split(/\n|\\n/);
-	const authorLine = /^Reference abbreviation\b/i.test(source)
-		? ''
-		: ((sourceLines.length > 1 ? sourceLines[0] : source.split(',')[0])
-			?.replace(/[.*_`]+$/g, '')
-			.trim() ?? '');
+	const single = sourceLines.length === 1;
+	// Journals, letters and collections ("Acta Orientalia. Leiden.") have no author. They go by the
+	// abbreviation that Turner prints, and a text without a known author by its title.
+	const { authors: named, title } = citationParts(reference.source);
+	if (single && !named && reference.short && !reference.short.includes('?')) return reference.short;
+	const authorLine = /^n\.a\b/.test(named) ? '' : named.replace(/,? editors?$/, '');
 	const people = authorLine
 		.replace(/,?\s+and\s+/gi, '|')
 		.split(/\s*\|\s*|,\s*/)
@@ -210,14 +209,15 @@ export function referenceLabel(reference: {
 	};
 	// An institution goes by its name and not by the last word of it, but without what it is for:
 	// "Living Tongues Institute for Endangered Languages" is "Living Tongues Institute".
-	const name = sourceLines.length > 1 ? authorLine.split(',')[0] : '';
+	const name = single ? '' : authorLine.split(',')[0];
 	const head = name.match(/^(.+?) (?:for|of) /)?.[1];
 	let authors = '';
 	if (head && !head.includes(' and ')) authors = head.includes(' ') ? head : name;
-	else if (/ (?:Foundation|Project)$/.test(name)) authors = name;
+	else if (/ (?:Foundation|Project|Garden|Editors)$/.test(name)) authors = name;
 	else if (people.length === 1) authors = surname(people[0]);
 	else if (people.length === 2) authors = `${surname(people[0])} & ${surname(people[1])}`;
 	else if (people.length > 2) authors = `${surname(people[0])} et al.`;
+	else authors = title.split(/[,:(]/)[0].trim();
 
 	const shortYear = reference.short?.match(/(?:^|\D)((?:1[5-9]|20)\d{2})/)?.[1];
 	// In a citation of several lines, the year of the work ends a line, and remarks below that line
@@ -227,20 +227,12 @@ export function referenceLabel(reference: {
 		.find(Boolean);
 	const namedYears = [...source.matchAll(/\b(?:1[5-9]|20)\d{2}(?:[–—-](?:\d{2}|\d{4}))?\b/g)];
 	const year =
-		shortYear || (sourceLines.length > 1 ? printedYear : namedYears.at(-1)?.[0].slice(0, 4)) || '';
-	// Journals and letters without a year ("Acta Orientalia. Leiden.") go by the abbreviation that
-	// Turner prints; a book without one still goes by its author.
-	const person = source.includes(',') && /^(\p{Lu}[\p{L}.]* ?){2,4}$/u.test(authorLine);
-	if (!year && !person && sourceLines.length === 1 && reference.short && !reference.short.includes('?')) return reference.short;
+		shortYear || (single ? namedYears.at(-1)?.[0].slice(0, 4) : printedYear) || '';
 	return [authors, year].filter(Boolean).join(' ') || reference.short || reference.id;
 }
 
-/** The title of a source, which its citation has in italics or on the line after the authors. */
-export function referenceTitle({ source }: { source: string | null }): string {
-	const plain = (source ?? '').replace(/\\([\\`{}\[\]()#+\-.!_>])/g, '$1');
-	const title = /\*([^*]+)\*/.exec(plain)?.[1] ?? plain.split(/\n|\\n/)[1] ?? '';
-	return title.replace(/<[^>]*>/g, '').replace(/[.\s]+$/, '');
-}
+/** The title of a source. An article has a title of its own, and that of the book it is in after it. */
+export const referenceTitle = ({ source }: { source: string | null }): string => citationParts(source).title;
 
 /** Parse a cognateset key "CODE:label" into display parts (mirrors the template logic). */
 export function cognatesetParts(key: string | null | undefined): { code: string | null; label: string } {
