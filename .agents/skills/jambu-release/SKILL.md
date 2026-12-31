@@ -120,7 +120,7 @@ a successful push is not a successful deployment.
   changed. Separate advisory raw-size warnings from hard deployment limits.
 - [ ] Run `npm run db:stage`, as CI will. It lays the database out for the site, must report
   `0 wrong` when it compares that with `jambu.db`, and cuts it into the files browsers read.
-  Note the size of the finished site too. It is 0.82 GB with db-v41. GitHub officially supports
+  Note the size of the finished site too. It is 0.86 GB with version 47. GitHub officially supports
   1 GB for Pages and published 1.27 GB; over 10 GB, or 10 minutes of deploying, it is refused.
 - [ ] Run `python3 scripts/cut_fonts.py` and commit `src/fonts/` if it changed, so that letters which
   are new in this version of the data are in the small font files too.
