@@ -411,6 +411,7 @@ code {
 /* a part below the map */
 .map-below {
 	padding: 1.6rem var(--side) 0;
+	scroll-margin-top: calc(var(--strip) - 1rem); /* links to it end below the strip */
 }
 .map-below > header {
 	display: flex;
@@ -498,6 +499,9 @@ code {
 		position: static;
 		height: auto;
 		padding-block: 12px;
+	}
+	.map-below {
+		scroll-margin-top: 0;
 	}
 	.map-head {
 		display: flex;
