@@ -176,6 +176,12 @@ export function striptags(text: string | null | undefined): string {
 	return text.replace(/<[^>]*>/g, '');
 }
 
+/** A gloss that is a whole article (`m. 'horse' RV.`) cut to the meaning that it begins with, any other as it is.
+ * An apostrophe is no quotation mark: `washing out one's own intestines; washing one's self` stays whole. */
+export function openingMeaning(gloss: string): string {
+	return /^(?:[\p{L}/]+\.[ ,]*|\d+[.)] ?)*['‘]([^'’]{1,60})['’](?!\p{L})/u.exec(gloss)?.[1] ?? gloss;
+}
+
 /** Turn an internal bibliography abbreviation such as `T1962—1966` into the compact
  * author–date form readers expect in running text (`Turner 1962–1966`). */
 export function referenceLabel(reference: {

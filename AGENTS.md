@@ -47,7 +47,7 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
 
 - `npm run db:build` fetches the tables of the commit of moli-mandala/data that `data-version.json`
   names into `.dbwork/data` and compiles them. This is the data that is live, and what CI runs.
-  310 MB of it come from Git LFS, whose downloads are limited to 10 GB a month for all users of the
+  440 MB of it come from Git LFS, whose downloads are limited to 10 GB a month for all users of the
   data repository together, so keep `.dbwork/data` instead of fetching it again.
 
 - `npm run db:transform` = `python3 scripts/build_static_db.py .dbwork/jambu.db --cldf ../data/cldf`.
@@ -63,7 +63,7 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
   `JAMBU_SKIP_COMPACT=1`) — it verifies the compaction end to end. For schema-semantics changes,
   `scripts/semantic_parity.mjs` + `scripts/semantic_compare.mjs` prove parity across schema
   generations with enumerated waivers.
-- `npm run db:stage` (about 1.5 minutes) makes the site database, compares every value in it with
+- `npm run db:stage` (about 4 minutes) makes the site database, compares every value in it with
   `jambu.db` (`scripts/verify_site_db.mjs`) and cuts it into `static/db/<hash>/`; `static/db/pack.json`
   names the current files and is baked into the build. The codecs in `src/lib/dbCodec.ts` MUST stay in
   sync with `scripts/site_db.py`. Bump `PACK_FORMAT` (`src/lib/pack.ts`, `scripts/pack_site_db.mjs`)

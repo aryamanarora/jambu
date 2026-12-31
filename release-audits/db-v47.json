@@ -1,0 +1,21 @@
+{
+  "release": "version 47",
+  "status": "goes live when the pull request with this file is merged",
+  "baseline": {
+    "release": "version 46",
+    "data_commit": "c399bf862ce9656305590ddcf9de8618ff3e1a46",
+    "frontend_commit": "39124e6fc44228634aad1d29c7f6ef2b007f70c6"
+  },
+  "data_commit": "92f5f4c7594d87451331a515aae68948d7b1291c",
+  "gates": {
+    "inputs": "Passed: the workflow 'Rebuild the tables' of moli-mandala/data (run 53037594420) compiled the sources of its main at ccb948df, and a rebuild of the same commit on another computer gave the same files. The result is pull request 75 of that repository.",
+    "data_tests": "Passed: 4,547 tests of moli-mandala/data pass on these tables, 30 are skipped, none fails.",
+    "database": "Passed: SQLite integrity ok; no language or source ID lost since version 46. Fewer words than before by over 3%: only Proto-Indo-European (20 instead of 21) and the words that are just called Iranian (24 instead of 25).",
+    "word_ids": "3,390 of the 1,090,736 word IDs of version 46 are gone, nine in ten of them from Berger's Burushaski dictionary, which was read again. 3,335 lead to their successor; 55 belonged to words that were removed or corrected.",
+    "counts": { "lemmas": 1458447, "lemmas_version_46": 1090736, "reflexes": 430038, "entries": 40233, "languages": 617, "references": 916 },
+    "changelog": "Every linked language and source ID resolves in the tables; every count comes from the databases of the two versions or was counted in the tables.",
+    "site_database": "Passed: site.db holds everything that jambu.db holds (scripts/verify_site_db.mjs, 32,273,074 comparisons, 0 wrong). Packed: 114.70 MB.",
+    "site": "Passed: the complete build (0.86 GB, 68,395 files). 593 pages of all kinds opened in Chrome without an error; after the frame of the pages was made smaller, 148 of them were opened again, and pictures of six pages were the same as before, pixel for pixel.",
+    "live_verification": "pending"
+  }
+}
