@@ -204,9 +204,11 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
   words of db-v40, pages opened just as fast. The first search of all forms from the home page
   reads the text of every form, so it does grow with the corpus.
-- The finished site is 0.82 GB with db-v41. The word pages are more than half of that and the pages
-  of the meanings a fifth; each carries its words as one packed string (`src/lib/meaning.ts`). GitHub
-  officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
-  refuses sites over 10 GB and deployments that take longer than 10 minutes.
+- The finished site is 0.85 GB with version 45 of the data. The word pages are more than half of that
+  and the pages of the meanings a fifth; each carries its words as one packed string
+  (`src/lib/meaning.ts`). What every page needs is one script (`vite.config.ts`): naming it as forty
+  small ones in the head of each page took 0.14 GB. GitHub officially supports 1 GB for a Pages site.
+  It published ours at 1.27 GB all the same, but it refuses sites over 10 GB and deployments that take
+  longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).

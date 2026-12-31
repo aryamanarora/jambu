@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sveltekit } from '@sveltejs/kit/vite';
 import Database from 'better-sqlite3';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 export default defineConfig(({ command }) => {
 	// Which packed database and which sound laws the site is built for (scripts/pack_site_db.mjs and
@@ -12,7 +12,7 @@ export default defineConfig(({ command }) => {
 		return JSON.stringify(command === 'build' && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
 	};
 	return {
-		plugins: [sveltekit()],
+		plugins: [sveltekit(), oneScriptForAllPages()],
 		define: {
 			__JAMBU_PACK__: built('./static/db/pack.json'),
 			__JAMBU_LAWS__: built('./static/laws/index.json'),
@@ -30,6 +30,19 @@ export default defineConfig(({ command }) => {
 			fs: { allow: ['..'] }
 		}
 	};
+});
+
+/**
+ * Puts what every page needs into one script: the header with its search, Svelte and SvelteKit. Vite
+ * would make some forty small ones of it and name them all in the head of each of the 60,000 pages,
+ * which came to a tenth of the finished site.
+ */
+const oneScriptForAllPages = (): Plugin => ({
+	name: 'jambu-one-script-for-all-pages',
+	outputOptions(options) {
+		if (this.environment.name !== 'client') return null;
+		return { ...options, manualChunks: (id: string) => (id.endsWith('/src/routes/+layout.svelte') ? 'common' : undefined) };
+	}
 });
 
 /**
