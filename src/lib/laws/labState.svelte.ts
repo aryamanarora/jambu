@@ -6,7 +6,7 @@ import { changesAsText, patch, type Keeper, type LawChange } from './changes.ts'
 import { family } from './classes.ts';
 import { diffs, slots, type Slots } from './explain.ts';
 import { Lab, equal, fits, type Result } from './lab.ts';
-import { bare, newWord, setOf, type Language, type Word } from './language.ts';
+import { bare, headword, newWord, setOf, type Language, type Word } from './language.ts';
 import { applyLaw, lawsOf, oddOf, parseFile, parseLaw, run, writeLaw, type Family, type Law, type LawFile } from './laws.ts';
 import { Inventory, ID } from './segments.ts';
 import { account, changeName, rank, unpackVerdict, type Note, type Verdict } from './verdict.ts';
@@ -17,6 +17,8 @@ export type LanguageInfo = {
 	make: (id: string, name: string, fam: Family) => Language;
 	/** sources whose words stand under this language in the dictionary but belong to another one */
 	skip?: string[];
+	/** the sources whose words are tested; all if it is left out */
+	only?: string[];
 };
 /** A family of languages: where its laws and words come from and where changes are kept. No two families have a language id in common. */
 export type LabSource = {
@@ -606,7 +608,7 @@ export class LabState {
 			const w = row.word;
 			const has = (s: string) => loose(s).includes(want);
 			const says = (s: string) => new RegExp('(^|[^\\p{L}])' + want.replace(/[^\p{L}\p{N} ]/gu, '\\$&'), 'u').test(loose(s));
-			if ((field === 'any' || field === 'old') && has(w.head.form)) return true;
+			if ((field === 'any' || field === 'old') && (has(w.head.form) || has(headword(w.head)))) return true;
 			if ((field === 'any' || field === 'word') && (has(newWord(w)) || others.get(setOf(w.head))?.includes(want))) return true;
 			return (field === 'any' || field === 'meaning') && says(w.gloss + ' ; ' + w.head.gloss);
 		});
@@ -615,7 +617,7 @@ export class LabState {
 		const near = (s: string) => { const x = loose(s); return x === want || x === want + 'a' ? 0 : x.startsWith(want) ? 1 : 2; };
 		const means = (s: string) => (loose(s).split(/[;,]/).some((x) => x.replace(/\(.*?\)/g, '').replace(/^\s*(to|a|the) /, '').trim() === want) ? 0 : 2);
 		const first = ({ word: w }: Row) => Math.min(
-			field === 'word' || field === 'meaning' ? 2 : near(w.head.form), field === 'old' || field === 'meaning' ? 2 : near(newWord(w)),
+			field === 'word' || field === 'meaning' ? 2 : Math.min(near(w.head.form), near(headword(w.head).replace(/^\*|-$/g, ''))), field === 'old' || field === 'meaning' ? 2 : near(newWord(w)),
 			field === 'any' || field === 'meaning' ? Math.min(means(w.head.gloss), means(w.gloss)) : 2
 		) + (w.head.fresh ? 3 : 0);
 		const order = new Map(rows.map((row, i) => [row, first(row) * 1e6 + i]));

@@ -24,7 +24,7 @@ const VOWELS: Record<string, [string, string]> = {
 	ə: ['mid', 'central'], ɨ: ['high', 'central'], ʉ: ['high', 'central'], æ: ['low', 'front'], ɛ: ['mid', 'front'],
 	ɔ: ['mid', 'back'], ɪ: ['high', 'front'], ʊ: ['high', 'back'], ʌ: ['low', 'central'], ɑ: ['low', 'back'],
 	ɒ: ['low', 'back'], ɐ: ['low', 'central'], ø: ['mid', 'front'], œ: ['mid', 'front'], ɯ: ['high', 'back'],
-	ɤ: ['mid', 'back'], ɘ: ['mid', 'central'], ʏ: ['high', 'front'], V: ['any', 'any']
+	ɤ: ['mid', 'back'], ɘ: ['mid', 'central'], ʏ: ['high', 'front'], ẹ: ['mid', 'front'], ọ: ['mid', 'back'], V: ['any', 'any']
 };
 
 type Con = [Feat['kind'], string, boolean];

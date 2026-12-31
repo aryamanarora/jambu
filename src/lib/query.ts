@@ -1725,7 +1725,10 @@ export interface ProtoSeg {
 	total: number;
 }
 
-const PROTO_FAMILIES = ['Indo-Aryan', 'PDr', 'PMu', 'PNur'];
+/** Proto-Dravidian, and the branches whose reconstruction heads an entry that has no Proto-Dravidian form. */
+const DRAVIDIAN_HEADS = ['PDr', 'PSTDr', 'PSD1', 'PSD2', 'PCDr', 'PKMDr', 'PNDr'];
+const PROTO_FAMILIES = ['Indo-Aryan', ...DRAVIDIAN_HEADS, 'PMu', 'PNur'];
+const familyHeads = (family: string) => (family === 'PDr' ? DRAVIDIAN_HEADS : [family]).map(languageRid);
 export async function getProtoFamilies(): Promise<ProtoFamily[]> {
 	const [protos] = await Promise.all([
 		query<{ rid: number }>('SELECT DISTINCT proto_rid AS rid FROM corr_seg'),
@@ -1787,9 +1790,7 @@ export function getSoundObservations(proto: string, sound: string, options: Soun
 }
 
 /** Languages whose own entries end a chain of variants. */
-const PROTO_LANGUAGES = [
-	'Indo-Aryan', 'PDr', 'PSTDr', 'PSD1', 'PSD2', 'PCDr', 'PKMDr', 'PNDr', 'PMu', 'PNur', 'PA', 'PIA', 'OIA'
-];
+const PROTO_LANGUAGES = [...PROTO_FAMILIES, 'PA', 'PIA', 'OIA'];
 
 /** Which of these words descend from an entry of `proto`, and how. A variant counts as a reflex of
  *  whatever its main form comes from: the same rule as data/edges_util.py: aligned_parent. */
@@ -2364,15 +2365,17 @@ export interface IsoglossData {
  *  Ising coupling; language-level coupling is built on demand (thresholded) via couplingModel. */
 export async function getIsoglossData(family: string): Promise<IsoglossData> {
 	await loadLanguages();
-	const row = await queryOne<{ data: Uint8Array }>('SELECT data FROM root_langs WHERE family_rid = ?', [
-		languageRid(family)
-	]);
+	const heads = familyHeads(family);
+	const rows = await query<{ data: Uint8Array }>(
+		`SELECT data FROM root_langs WHERE family_rid IN (${heads.map(() => '?').join()})`,
+		heads
+	);
 	const cladeSets: string[][] = [];
 	const langSets: string[][] = [];
 	const langCount = new Map<string, number>();
 	const langName: Record<string, string> = {};
 	const langClade: Record<string, string> = {};
-	const values = readVarints(row?.data);
+	const values = rows.flatMap((row) => readVarints(row.data));
 	for (let i = 0; i < values.length; ) {
 		const members = values.slice(i + 1, (i += 1 + values[i]));
 		const languages = members.map((rid) => languagesByRid.get(rid)).filter((l): l is LanguageRow => !!l?.clade);
@@ -2413,7 +2416,7 @@ export async function getIsoglossSoundChangeData(
 			all: [
 				{ number: 'flags', mask: RELATION, in: [REL_REFLEX] },
 				inLanguages([...languagesByRid.values()].filter((l) => l.clade).map((l) => l.rid)),
-				{ origin: { all: [inLanguages([languageRid(family)]), { empty: 'origin_rid' }] } }
+				{ origin: { all: [inLanguages(familyHeads(family)), { empty: 'origin_rid' }] } }
 			]
 		},
 		['origin_rid', 'lang_rid']

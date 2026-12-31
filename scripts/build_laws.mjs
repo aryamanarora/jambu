@@ -23,6 +23,7 @@ import { slots } from '../src/lib/laws/explain.ts';
 import { packGiven, packHead, packWord } from '../src/lib/laws/files.ts';
 import { Lab } from '../src/lib/laws/lab.ts';
 import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
+import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { headOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
@@ -56,6 +57,21 @@ function test(info, text, id, words) {
 	return { regular, why };
 }
 
+/** Reads each of these old words in the way with which the laws give a word of the most languages. */
+function decide(info, text, open) {
+	const { fam, file } = readLaws(info, text);
+	const labs = new Map(info.languages.map(({ id, name, make }) => [id, new Lab(make(id, name, fam), lawsOf(file, id))]));
+	for (const [head, words] of open) {
+		let most = -1, best;
+		for (const way of waysToRead(head.source, words.map(([lang, w]) => [lang, w.whole]))) {
+			const regular = new Set();
+			for (const [lang, w] of words) if (!regular.has(lang) && labs.get(lang).test({ ...w, head: way }).ok) regular.add(lang);
+			if (regular.size > most) [most, best] = [regular.size, way];
+		}
+		Object.assign(head, best);
+	}
+}
+
 if (!isMainThread) {
 	const { family: id, text, lang, words } = workerData;
 	parentPort.postMessage(test(FAMILIES.find((f) => f.id === id), text, lang, words));
@@ -82,7 +98,10 @@ async function main(laws, site, out) {
 		}
 		const { errors } = readLaws(info, text);
 		if (errors.length) throw new Error(errors.join('\n'));
-		const { words, noted } = dictionary.testWords(info, given);
+		const read = info.read ? new Map(csv(files.get(info.read)).map((row) => [row.Entry, row])) : null;
+		const { words, noted, unread, open } = dictionary.testWords(info, text, given, read);
+		if (open) console.log(`${info.id}: ${open} old words have no row in ${info.read} and are read as the laws fit them best`);
+		if (unread.length) console.log(`${info.id}: ${unread.length} rows of ${info.read} are about another form than the entry has now: ${unread.slice(0, 20).join(', ')}`);
 		const tested = await Promise.all(info.languages.map(({ id }) => inWorker({ family: info.id, text, lang: id, words: words.get(id) })));
 		const heads = [...new Set([...words.values()].flat().map((w) => w.head))].sort((a, b) => a.rid - b.rid);
 		const at = new Map(heads.map((h, i) => [h, i]));
@@ -168,31 +187,45 @@ async function openDictionary(path) {
 		sources: [...new Set(readVarints(r.refs))].map((s) => sources.get(s)).filter((s) => s.id !== 'CDIAL')
 	});
 	return {
-		testWords(info, given) {
+		testWords(info, text, given, read) {
 			const heads = new Map();
-			for (const r of wordsWhere('c.lang_rid = ?').iterate(languages.get(info.old).rowid)) {
-				const head = headOf(entry(r), info.spell);
-				if (head) heads.set(r.rid, Object.assign(head, { rid: r.rid }));
+			const unread = new Set(read?.keys());
+			const open = new Map(); // the old words that no row of `read` is about, each with its later words
+			for (const old of [info.old, ...(info.branches ?? [])]) {
+				const { rowid, name } = languages.get(old) ?? {};
+				for (const r of wordsWhere('c.lang_rid = ?').iterate(rowid ?? null)) {
+					const e = entry(r);
+					let head = headOf(e, info.spell, read?.get(e.id));
+					if (head) unread.delete(e.id);
+					else if (info.branches && e.word.startsWith('*') && waysToRead(e.word, []).length) open.set((head = headOf(e, () => ({ form: '' }))), []);
+					else continue;
+					heads.set(r.rid, Object.assign(head, { rid: r.rid }, old === info.old ? {} : { from: name }));
+				}
 			}
+			const inherited = wordsWhere(`c.lang_rid = ? AND c.flags & ${RELATION} = ${REL_REFLEX}`);
+			for (const id of info.through ?? [])
+				for (const r of inherited.all(languages.get(id)?.rowid)) if (heads.has(r.origin)) heads.set(r.rid, heads.get(r.origin));
 			const { fam } = readLaws(info, '');
 			const found = new Map(info.languages.map((l) => [l.id, []]));
 			const noted = []; // the words that the data give a reason for
-			for (const { id, name, make, skip } of info.languages) {
+			for (const { id, name, make, ...from } of info.languages) {
 				if (languages.get(id)?.name !== name) throw new Error(`src/lib/laws/source.ts calls ${id} ${name}, the data ${languages.get(id)?.name}`);
 				const language = make(id, name, fam);
-				for (const r of wordsWhere(`c.lang_rid = ? AND c.flags & ${RELATION} = ${REL_REFLEX}`).iterate(languages.get(id).rowid)) {
+				for (const r of inherited.iterate(languages.get(id).rowid)) {
 					const head = heads.get(r.origin);
-					const word = head && wordOf(entry(r), head, language, skip);
+					const word = head && wordOf(entry(r), head, language, from);
 					if (!word) continue;
 					if (given.has(word.id)) {
 						word.given = given.get(word.id);
 						noted.push(word.id);
 					}
 					found.get(id).push(word);
+					open.get(head)?.push([id, word]);
 				}
 				found.set(id, merge(found.get(id)).sort((a, b) => a.head.rid - b.head.rid || (a.form < b.form ? -1 : 1)));
 			}
-			return { words: found, noted };
+			decide(info, text, open);
+			return { words: found, noted, unread: [...unread], open: [...open.values()].filter((words) => words.length).length };
 		}
 	};
 }

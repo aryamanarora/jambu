@@ -562,6 +562,41 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
         self.assertEqual(aliases, {})
         self.assertEqual(con.execute("SELECT COUNT(*) FROM lemmas").fetchone()[0], 3)
 
+    def test_a_reconstruction_notes_how_its_author_writes_it(self):
+        con = sqlite3.connect(":memory:")
+        build_static_db.build_base_schema(con)
+        con.executemany("INSERT INTO languages (id, name) VALUES (?, ?)", [("PDr", "Proto-Dravidian"), ("Kui", "Kui")])
+        con.executemany(
+            'INSERT INTO "references" (id,short,source,progress,provenance,editor,ocr) '
+            "VALUES (?,'',?,'Full','','',0)",
+            [("dedr", "Thomas Burrow and Murray Barnson Emeneau\\.\n*A Dictionary*\\.\nOxford, 2 edition, 1984\\."),
+             ("fuls", "Louis L\\. Merriam and Andreas Fuls\\.\nA database\\.\n2026\\."),
+             ("starostin", "George Starostin\\.\nA database\\.\n2006–2013\\.\nURL: x\\.")],
+        )
+        rows = [
+            ("PDr", "*jaṟ- (*c-)", "*ǯar_- (*č-)", "dedr[entry 1];fuls[record 2];starostin", "South Dravidian"),
+            ("PDr", "*kay", "kaj-", "fuls[record 3]", ""),
+            ("PDr", "*teṟ-", "ter_", "fuls[record 4]", ""),  # nothing but the way in which the line is typed
+            ("PDr", "*mon-", "", "starostin", ""),
+            ("PDr", "*aŋkVl-", "**ankVl-", "dedr[entry 5]", ""),  # not the spelling of Burrow and Emeneau
+            ("Kui", "*tān", "*ta·n", "dedr", ""),  # only a form that the dictionary infers
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            forms = Path(directory) / "forms.csv"
+            with forms.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=FIELDS, restval="")
+                writer.writeheader()
+                for number, (language, form, original, source, note) in enumerate(rows):
+                    writer.writerow({"ID": number, "Language_ID": language, "Form": form, "Original": original,
+                                     "Source": source, "Description": note, "Status": "entry"})
+            build_static_db.load_lemmas(con, forms, [], {"PDr": "Old Dravidian", "Kui": "South Dravidian II"})
+
+        self.assertEqual([note for (note,) in con.execute("SELECT notes FROM lemmas ORDER BY id")], [
+            "Starostin (2006) writes \\*ǯaṟ- (\\*č-).\n\nSouth Dravidian",
+            "Merriam and Fuls (2026) write \\*kaj-.",
+            "", "", "", "",
+        ])
+
     def test_cross_family_comparisons_load_as_source_attributed_article_links(self):
         con = sqlite3.connect(":memory:")
         build_static_db.build_base_schema(con)
