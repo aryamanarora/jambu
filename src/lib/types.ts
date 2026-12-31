@@ -101,10 +101,16 @@ export interface Lemma {
 	comparisons?: CrossFamilyComparison[]; // source-attributed cross-family links (entries view)
 	// hydrated relations (optional)
 	language?: Language;
-	origin_lemma?: Lemma | null;
+	origin_lemma?: LinkedLemma | null;
 	references?: Reference[];
 	ocr?: boolean | number; // reference-backed query flag for projections without hydrated references
 }
+
+/** What lists show of a word that another one comes from. */
+export type LinkedLemma = Pick<
+	Lemma,
+	'id' | 'word' | 'gloss' | 'language_id' | 'language' | 'relation' | 'reflex_count' | 'lang_count' | 'ocr'
+>;
 
 /** One parsed ancestor in the accepted etymology graph. */
 export interface AncestorRef {

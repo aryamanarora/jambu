@@ -24,7 +24,7 @@
 import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { IdIndex, readCellDict, readVarints, relationName } from '../src/lib/dbShared.ts';
+import { IdIndex, readCellDict, readVarints, relationName } from './compact_codec.ts';
 
 const [dbPath, outPath] = process.argv.slice(2);
 if (!dbPath || !outPath) {

@@ -3,14 +3,16 @@ name: Build & deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # A pull request builds a sample of the pages and deploys nothing.
+  pull_request:
   workflow_dispatch:
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Deployment target (project page at https://aryamanarora.github.io/jambu/):
 #   • BASE_PATH — "/<repo>" for a project page; "" for a custom domain / user root.
 #   • SITE_URL  — absolute origin (no path), used only for sitemap.xml <loc>s.
-#   • STATIC_DB_URL — the packed database published as a release asset. CI unpacks it for
-#                     prerendering and verifies both forms; browsers receive the packed file.
+#   • STATIC_DB_URL — the database published as a release asset. CI unpacks and verifies it, lays
+#                     it out for the site and cuts it into the small files that browsers read.
 # ─────────────────────────────────────────────────────────────────────────────
 env:
   BASE_PATH: '/jambu'
@@ -25,7 +27,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.number) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -36,40 +38,47 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci
 
-      - name: Download pre-built database (release asset)
+      - name: Download the published database (release asset)
         run: |
-          mkdir -p .dbwork static/db
-          curl -L --fail "$STATIC_DB_URL" -o static/db/jambu.db.zst
-          node scripts/unpack_db.mjs
+          mkdir -p .dbwork
+          curl -L --fail "$STATIC_DB_URL" -o .dbwork/jambu.db.zst
+          npm run db:unpack
           node scripts/verify_db_artifact.mjs
-          echo "Packed deploy artifact: $(du -h static/db/jambu.db.zst | cut -f1)"
+
+      - name: Lay it out for the site and cut it into the files browsers read
+        run: npm run db:stage
 
       - name: Check frontend types and Svelte components
         run: npm run check
+
+      - name: Run the tests
+        run: npm test
 
       - name: Build site (prerender canonical pages + SPA fallback)
         run: npm run build
         env:
           BASE_PATH: ${{ env.BASE_PATH }}
           SITE_URL: ${{ env.SITE_URL }}
-          # prerender reads a temporary expanded copy via better-sqlite3
-          JAMBU_DB: .dbwork/jambu.db
-          # no PRERENDER_LIMIT → prerender ALL entries/languages/references
+          # empty → prerender ALL entries/languages/references
+          PRERENDER_LIMIT: ${{ github.event_name == 'pull_request' && '200' || '' }}
 
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
         with:
           enablement: true
 
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: build
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

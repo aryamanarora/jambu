@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
-import { readVarints } from '../src/lib/dbShared.ts';
+import { readVarints } from './compact_codec.ts';
 import { unicodeSearchFold } from '../src/lib/unicodeSearch.ts';
 
 const db = new Database(process.argv[2] ?? '.dbwork/jambu.db', { readonly: true });

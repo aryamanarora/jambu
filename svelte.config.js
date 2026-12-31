@@ -24,7 +24,7 @@ const config = {
 		prerender: {
 			// A bounded local smoke build must not crawl from sampled entries into the corpus.
 			...(process.env.PRERENDER_SMOKE === '1'
-				? { entries: ['/', '/correspondences'], crawl: false, concurrency: 1, handleUnseenRoutes: 'ignore' }
+				? { entries: (process.env.PRERENDER_PATHS ?? '/,/correspondences').split(','), crawl: false, concurrency: 1, handleUnseenRoutes: 'ignore' }
 				: {}),
 			handleHttpError: 'warn',
 			handleInvalidUrl: 'warn',

@@ -5,7 +5,7 @@
  *
  *   node scripts/parity_check.mjs OLD.db NEW.db
  *
- * Imports the real TS codecs (src/lib/dbShared.ts) via Node's native type stripping, so the
+ * Imports the real TS codecs (scripts/compact_codec.ts) via Node's native type stripping, so the
  * exact code the site ships is what gets validated against the Python encoder's output.
  */
 import Database from 'better-sqlite3';
@@ -26,7 +26,7 @@ import {
 	aliasLookup,
 	FLAG_SECTION,
 	FLAG_LOAN_SOURCE
-} from '../src/lib/dbShared.ts';
+} from './compact_codec.ts';
 
 const [oldPath, newPath] = process.argv.slice(2);
 if (!oldPath || !newPath) {

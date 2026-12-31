@@ -2,163 +2,84 @@ import { dev } from '$app/environment';
 import { error, json } from '@sveltejs/kit';
 import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { getDb, ids } from '$lib/server/db';
-import {
-	expandCitationGroups,
-	readDeltas,
-	readVarints,
-	FLAG_SECTION,
-	REL_UNLINKED
-} from '$lib/dbShared';
+import { currentRid, getDb, idOf, once, references, words } from '$lib/server/db';
+import { citationsOf, readDeltas, LIST_PART, RELATION, REL_UNLINKED, SLOTS } from '$lib/dbCodec';
 import { ETYMOLOGY_GUESS_THRESHOLD, soundSimilarity } from '$lib/etymologyGuess';
 import type { RequestHandler } from './$types';
 
-// ---- v2-schema helpers (dev-only tool, so simple full-scan caches are fine) ----
+// ---- database helpers (dev-only tool, so simple full-scan caches are fine) ----
 
-type CiteInfo = {
-	short: string;
-	refId: string;
-	source: string | null;
-	progress: string | null;
-	provenance: string | null;
-	editor: string | null;
-	ocr: number;
-	lemma_count: number;
-	unetymologised_count: number;
-};
-let _citeInfo: Map<number, CiteInfo & { locator: string; refRid: number }> | null = null;
-function citeInfo() {
-	if (!_citeInfo) {
-		const db = getDb();
-		const refs = new Map(
-			(db.prepare('SELECT rowid AS rid, * FROM "references"').all() as {
-				rid: number;
-				id: string;
-				short: string | null;
-				source: string | null;
-				progress: string | null;
-				provenance: string | null;
-				editor: string | null;
-				ocr: number;
-				lemma_count: number;
-				unetymologised_count: number;
-			}[]).map((r) => [r.rid, r])
-		);
-		const groups = db.prepare(
-			'SELECT ref_rid, first_rid, n, locators FROM cites ORDER BY first_rid'
-		).all() as Array<{ ref_rid: number; first_rid: number; n: number; locators: Buffer }>;
-		_citeInfo = new Map(
-			expandCitationGroups(
-				groups.map((g) => ({ ...g, locators: new Uint8Array(g.locators) }))
-			).map((c) => {
-				const ref = refs.get(c.ref_rid);
-				return [
-					c.rid,
-					{
-						short: ref?.short || ref?.id || String(c.ref_rid),
-						refId: ref?.id ?? String(c.ref_rid),
-						source: ref?.source ?? null,
-						progress: ref?.progress ?? null,
-						provenance: ref?.provenance ?? null,
-						editor: ref?.editor ?? null,
-						ocr: ref?.ocr ?? 0,
-						lemma_count: ref?.lemma_count ?? 0,
-						unetymologised_count: ref?.unetymologised_count ?? 0,
-						locator: c.locator,
-						refRid: c.ref_rid
-					}
-				];
-			})
-		);
-	}
-	return _citeInfo;
-}
-
-function sourcesOf(cites: Buffer | null) {
-	if (!cites) return { source_ids: null, sources: null, references: [] };
-	const info = citeInfo();
-	const ids_ = new Set<string>();
+function sourcesOf(row: { refs: Buffer | null; locs: string | null }) {
+	const ids = new Set<string>();
 	const labels = new Set<string>();
-	const references = new Map<string, {
+	const cited = new Map<string, {
 		id: string; short: string; source: string | null; progress: string | null;
 		provenance: string | null; editor: string | null; ocr: number;
 		lemma_count: number; unetymologised_count: number; locator?: string;
 	}>();
-	for (const cid of readVarints(new Uint8Array(cites))) {
-		const c = info.get(cid);
-		if (!c) continue;
-		ids_.add(c.refId);
-		labels.add(c.locator !== '' ? `${c.short}, ${c.locator}` : c.short);
-		const existing = references.get(c.refId);
+	for (const { ref, locator } of citationsOf(row)) {
+		const r = references().get(ref);
+		if (!r) continue;
+		const short = r.short || r.id;
+		ids.add(r.id);
+		labels.add(locator !== '' ? `${short}, ${locator}` : short);
+		const existing = cited.get(r.id);
 		if (existing) {
-			if (c.locator && !existing.locator?.split('; ').includes(c.locator))
-				existing.locator = [existing.locator, c.locator].filter(Boolean).join('; ');
+			if (locator && !existing.locator?.split('; ').includes(locator))
+				existing.locator = [existing.locator, locator].filter(Boolean).join('; ');
 		} else {
-			references.set(c.refId, {
-				id: c.refId,
-				short: c.short,
-				source: c.source,
-				progress: c.progress,
-				provenance: c.provenance,
-				editor: c.editor,
-				ocr: c.ocr,
-				lemma_count: c.lemma_count,
-				unetymologised_count: c.unetymologised_count,
-				locator: c.locator || undefined
+			cited.set(r.id, {
+				id: r.id,
+				short,
+				source: r.source ?? null,
+				progress: r.progress ?? null,
+				provenance: r.provenance ?? null,
+				editor: r.editor ?? null,
+				ocr: Number(r.ocr ?? 0),
+				lemma_count: r.lemma_count ?? 0,
+				unetymologised_count: r.unetymologised_count ?? 0,
+				locator: locator || undefined
 			});
 		}
 	}
 	return {
-		source_ids: ids_.size ? [...ids_].join(',') : null,
+		source_ids: ids.size ? [...ids].join(',') : null,
 		sources: labels.size ? [...labels].join(',') : null,
-		references: [...references.values()]
+		references: [...cited.values()]
 	};
 }
 
-function citeIdsOfRef(refId: string): number[] {
-	const out: number[] = [];
-	for (const [cid, c] of citeInfo()) if (c.refId === refId) out.push(cid);
-	return out;
+/** The words that cite a source. */
+function ridsOfReference(id: string): number[] {
+	const [rid] = [...references()].find(([, r]) => r.id === id) ?? [-1];
+	const parts = getDb()
+		.prepare('SELECT data FROM ref_lex WHERE part BETWEEN ? AND ? ORDER BY part')
+		.all(rid * LIST_PART, (rid + 1) * LIST_PART - 1) as { data: Buffer }[];
+	return parts.flatMap((part) => readDeltas(part.data));
 }
 
-// immediate etymon rid → concept ids, and lemma rid → concept ids (decoded once from
-// concepts.rids). Immediate parents matter here because a section/derived form can itself be the
-// etymon that directly licenses an attestation.
-let _conceptIndex: {
-	byLemma: Map<number, Set<number>>;
-	byEntry: Map<number, Set<number>>;
-	byConcept: Map<number, Set<number>>;
-} | null = null;
-function conceptIndex() {
-	if (!_conceptIndex) {
-		const db = getDb();
-		const originOf = new Map(
-			(db.prepare('SELECT rowid AS rid, origin_rid, flags FROM lem').all() as {
-				rid: number;
-				origin_rid: number | null;
-				flags: number;
-			}[]).map((r) => [r.rid, r])
-		);
+// immediate etymon rid → concept ids, and lemma rid → concept ids. Immediate parents matter here
+// because a section/derived form can itself be the etymon that directly licenses an attestation.
+const conceptIndex = () =>
+	once('concept index', () => {
+		const { origin, flags } = words();
 		const byLemma = new Map<number, Set<number>>();
 		const byEntry = new Map<number, Set<number>>();
 		const byConcept = new Map<number, Set<number>>();
-		for (const c of db.prepare('SELECT id, rids FROM concepts WHERE rids IS NOT NULL').all() as {
-			id: number;
-			rids: Buffer;
+		const add = (index: Map<number, Set<number>>, key: number, value: number) =>
+			(index.get(key) ?? index.set(key, new Set()).get(key)!).add(value);
+		for (const { concept_id, data } of getDb().prepare('SELECT concept_id, data FROM concept_forms').all() as {
+			concept_id: number;
+			data: Buffer;
 		}[]) {
-			for (const rid of readDeltas(new Uint8Array(c.rids))) {
-				(byLemma.get(rid) ?? byLemma.set(rid, new Set()).get(rid)!).add(c.id);
-				(byConcept.get(c.id) ?? byConcept.set(c.id, new Set()).get(c.id)!).add(rid);
-				const info = originOf.get(rid);
-				if (!info || (info.flags & 7) === REL_UNLINKED) continue;
-				const entry = info.origin_rid ?? rid;
-				(byEntry.get(entry) ?? byEntry.set(entry, new Set()).get(entry)!).add(c.id);
+			for (const rid of readDeltas(data)) {
+				add(byLemma, rid, concept_id);
+				add(byConcept, concept_id, rid);
+				if ((flags[rid] & RELATION) !== REL_UNLINKED) add(byEntry, origin[rid] || rid, concept_id);
 			}
 		}
-		_conceptIndex = { byLemma, byEntry, byConcept };
-	}
-	return _conceptIndex;
-}
+		return { byLemma, byEntry, byConcept };
+	});
 
 export const prerender = false;
 
@@ -316,18 +237,16 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	const like = `%${q}%`;
 
 	if (mode === 'review') {
-		const idx = ids();
 		const flagged = db
 			.prepare(
-				`SELECT e.child_rid, e.parent_rid, e.kind, e.rank, e.note,
+				`SELECT c.rid AS child_rid, e.kind, e.rank, e.note,
 				        c.word AS child_word, c.gloss AS child_gloss, cl.name AS child_lang,
-				        p.word AS parent_word, p.gloss AS parent_gloss, pl.name AS parent_lang,
-				        p.origin_rid IS NULL AS parent_is_entry
+				        e.id AS parent_id, e.word AS parent_word, e.gloss AS parent_gloss, pl.name AS parent_lang,
+				        e.origin_rid IS NULL AS parent_is_entry
 				 FROM edges e
-				 JOIN lem c ON c.rowid = e.child_rid
-				 JOIN lem p ON p.rowid = e.parent_rid
+				 JOIN lem c ON c.rid = e.key / ${SLOTS}
 				 LEFT JOIN languages cl ON cl.rowid = c.lang_rid
-				 LEFT JOIN languages pl ON pl.rowid = p.lang_rid
+				 LEFT JOIN languages pl ON pl.rowid = e.lang_rid
 				 WHERE e.note LIKE 'review:%' ORDER BY e.note, c.word`
 			)
 			.all() as Array<Record<string, unknown>>;
@@ -337,11 +256,11 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			assignments.map((a) => `${a.Form_ID}|${a.Etymon_ID}`)
 		);
 		const rows = flagged.map((e) => ({
-			form_id: idx.idOf(e.child_rid as number),
+			form_id: idOf(e.child_rid as number),
 			form_word: e.child_word,
 			form_gloss: e.child_gloss,
 			form_lang: e.child_lang,
-			etymon_id: idx.idOf(e.parent_rid as number),
+			etymon_id: e.parent_id,
 			etymon_word: e.parent_word,
 			etymon_gloss: e.parent_gloss,
 			etymon_lang: e.parent_lang,
@@ -357,16 +276,15 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	}
 
 	if (mode === 'related') {
-		const idx = ids();
 		const formId = url.searchParams.get('form') ?? '';
-		const formRid = idx.ridOf(formId);
+		const formRid = currentRid(formId);
 		if (formRid == null) error(400, 'Choose a valid seed form');
 		const selected = db
 			.prepare(
-				`SELECT l.rowid AS rid, l.word, l.gloss, l.phonemic,
+				`SELECT l.rid, l.word, l.gloss, l.phonemic,
 				        lang.id AS language_id, lang.name AS language
 				 FROM lem l JOIN languages lang ON lang.rowid = l.lang_rid
-				 WHERE l.rowid = ? AND (l.flags & 7) = ${REL_UNLINKED}`
+				 WHERE l.rid = ? AND (l.flags & 7) = ${REL_UNLINKED}`
 			)
 			.get(formRid) as Omit<SelectedFormRow, 'id'> | undefined;
 		if (!selected) error(400, 'Choose an unetymologised seed form');
@@ -383,8 +301,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		if (selected.gloss.trim()) {
 			for (const row of db
 				.prepare(
-					`SELECT rowid AS rid FROM lem
-					 WHERE (flags & 7) = ${REL_UNLINKED} AND rowid != ?
+					`SELECT rid FROM lem
+					 WHERE (flags & 7) = ${REL_UNLINKED} AND rid != ?
 					   AND lower(trim(gloss)) = lower(trim(?)) LIMIT 500`
 				)
 				.all(selected.rid, selected.gloss) as { rid: number }[]) pool.add(row.rid);
@@ -398,10 +316,10 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		);
 		const related = (db
 			.prepare(
-				`SELECT l.rowid AS rid, l.word, l.gloss, l.phonemic, l.notes, l.cites,
+				`SELECT l.rid, l.word, l.gloss, l.phonemic, l.notes, l.refs, l.locs,
 				        lang.id AS language_id, lang.name AS language, lang.color AS language_color
 				 FROM lem l JOIN languages lang ON lang.rowid = l.lang_rid
-				 WHERE l.rowid IN (SELECT value FROM json_each(?))
+				 WHERE l.rid IN (SELECT value FROM json_each(?))
 				   AND (l.flags & 7) = ${REL_UNLINKED}`
 			)
 			.all(JSON.stringify([...pool])) as {
@@ -410,13 +328,14 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			gloss: string;
 			phonemic: string | null;
 			notes: string | null;
-			cites: Buffer | null;
+			refs: Buffer | null;
+			locs: string | null;
 			language_id: string;
 			language: string;
 			language_color: string | null;
 		}[])
 			.map((row) => {
-				const id = idx.idOf(row.rid);
+				const id = idOf(row.rid);
 				const rowConcepts = concepts.byLemma.get(row.rid) ?? new Set<number>();
 				const shared = [...selectedConcepts].filter((concept) => rowConcepts.has(concept)).length;
 				const exactGloss =
@@ -440,7 +359,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					notes: row.notes ?? '',
 					language_id: row.language_id,
 					language: row.language,
-					...sourcesOf(row.cites),
+					...sourcesOf(row),
 					confidence,
 					concept_score: Math.round(conceptScore * 100),
 					sound_score: Math.round(soundScore * 100),
@@ -461,26 +380,25 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	}
 
 	if (mode === 'candidates') {
-		const idx = ids();
 		const requestedIds = (url.searchParams.get('forms') || url.searchParams.get('form') || '')
 			.split(',')
 			.map((id) => id.trim())
 			.filter(Boolean)
 			.slice(0, 100);
 		const requestedRids = requestedIds
-			.map((id) => idx.ridOf(id))
+			.map((id) => currentRid(id))
 			.filter((rid): rid is number => rid != null);
 		const selectedForms = requestedRids.length
 			? ((db
 					.prepare(
-						`SELECT l.rowid AS rid, l.word, l.gloss, l.phonemic,
+						`SELECT l.rid, l.word, l.gloss, l.phonemic,
 						        lang.id AS language_id, lang.name AS language
 						 FROM lem l LEFT JOIN languages lang ON lang.rowid = l.lang_rid
-						 WHERE l.rowid IN (SELECT value FROM json_each(?))`
+						 WHERE l.rid IN (SELECT value FROM json_each(?))`
 					)
 					.all(JSON.stringify(requestedRids)) as Omit<SelectedFormRow, 'id'>[]).map((row) => ({
 					...row,
-					id: idx.idOf(row.rid)
+					id: idOf(row.rid)
 				})) as SelectedFormRow[])
 			: [];
 		const selectedConcepts = new Set<number>();
@@ -517,22 +435,22 @@ export const GET: RequestHandler = async ({ request, url }) => {
 				)
 				.all(JSON.stringify(selectedGlosses)) as { rid: number }[]) candidateEntryRids.add(row.rid);
 		}
-		const exactRid = idx.ridOf(q) ?? -1;
+		const exactRid = currentRid(q) ?? -1;
 		const rows = (db
 			.prepare(
-				`SELECT l.rowid AS rid, l.word, l.gloss, l.counts, l.cites,
+				`SELECT l.rid, l.word, l.gloss, l.counts, l.refs, l.locs,
 				        lang.id AS language_id, lang.name AS language
 				 FROM lem l
 				 LEFT JOIN languages lang ON lang.rowid = l.lang_rid
 				 WHERE (l.flags & 7) != ${REL_UNLINKED}
-				   AND (l.rowid = ? OR (
+				   AND (l.rid = ? OR (
 				        (l.origin_rid IS NULL OR l.children IS NOT NULL)
 				        AND (? = '' OR instr(lower(l.word), ?) > 0
 				             OR instr(lower(l.gloss), ?) > 0 OR instr(lower(lang.name), ?) > 0
-				             OR l.rowid IN (SELECT value FROM json_each(?)))))
-				 ORDER BY CASE WHEN l.rowid = ? THEN 0 WHEN lower(l.word) = ? THEN 1
+				             OR l.rid IN (SELECT value FROM json_each(?)))))
+				 ORDER BY CASE WHEN l.rid = ? THEN 0 WHEN lower(l.word) = ? THEN 1
 				               WHEN lower(l.gloss) = ? THEN 2 ELSE 3 END,
-				          (l.counts / 1024) DESC, l.ord
+				          (l.counts / 1024) DESC, l.rid
 				 LIMIT 400`
 			)
 			.all(exactRid, q, q, q, q, JSON.stringify([...candidateEntryRids]), exactRid, q, q) as {
@@ -540,11 +458,12 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			word: string;
 			gloss: string;
 			counts: number | null;
-			cites: Buffer | null;
+			refs: Buffer | null;
+			locs: string | null;
 			language_id: string;
 			language: string;
 		}[]).map((r) => ({
-			id: idx.idOf(r.rid),
+			id: idOf(r.rid),
 			rid: r.rid,
 			word: r.word,
 			gloss: r.gloss,
@@ -552,7 +471,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			language: r.language,
 			reflex_count: r.counts != null ? r.counts >> 10 : 0,
 			lang_count: r.counts != null ? r.counts % 1024 : 0,
-			sources: sourcesOf(r.cites).sources
+			sources: sourcesOf(r).sources
 		})) as (CandidateRow & { rid: number })[];
 
 		if (!selectedForms.length || !rows.length) return json({ rows: rows.slice(0, 80) });
@@ -579,7 +498,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			language_id: string;
 			language: string;
 		}[]).map((r) => ({
-			candidate_id: idx.idOf(r.origin_rid),
+			candidate_id: idOf(r.origin_rid),
 			word: r.word,
 			gloss: r.gloss,
 			phonemic: r.phonemic,
@@ -652,25 +571,23 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		return json({ rows: scored.slice(0, 80) });
 	}
 
-	const idx = ids();
 	const language = url.searchParams.get('language') ?? '';
 	const source = url.searchParams.get('source') ?? '';
 	const page = Math.max(1, Number(url.searchParams.get('page') ?? 1));
 	const offset = (page - 1) * 50;
-	const sourceCites = source ? citeIdsOfRef(source) : [];
 	const where = `(l.flags & 7) = ${REL_UNLINKED}
 		AND (? = '' OR instr(lower(l.word), ?) > 0 OR instr(lower(l.gloss), ?) > 0
 		     OR instr(lower(COALESCE(l.notes, '')), ?) > 0 OR instr(lower(lang.name), ?) > 0)
 		AND (? = '' OR lang.id = ?)
-		AND (? = '' OR vin_any(l.cites, ?) = 1)`;
-	const params = [q, q, q, q, q, language, language, source, JSON.stringify(sourceCites)];
+		AND (? = '' OR l.rid IN (SELECT value FROM json_each(?)))`;
+	const params = [q, q, q, q, q, language, language, source, JSON.stringify(source ? ridsOfReference(source) : [])];
 	const rows = (db
 		.prepare(
-			`SELECT l.rowid AS rid, l.word, l.gloss, l.phonemic, l.notes, l.cites,
+			`SELECT l.rid, l.word, l.gloss, l.phonemic, l.notes, l.refs, l.locs,
 			        lang.id AS language_id, lang.name AS language, lang.color AS language_color
 			 FROM lem l JOIN languages lang ON lang.rowid = l.lang_rid
 			 WHERE ${where}
-			 ORDER BY lang."order", lang.name, l.ord LIMIT 50 OFFSET ?`
+			 ORDER BY lang."order", lang.name, l.rid LIMIT 50 OFFSET ?`
 		)
 		.all(...params, offset) as {
 		rid: number;
@@ -678,19 +595,20 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		gloss: string;
 		phonemic: string | null;
 		notes: string | null;
-		cites: Buffer | null;
+		refs: Buffer | null;
+		locs: string | null;
 		language_id: string;
 		language: string;
 		language_color: string | null;
 	}[]).map((r) => ({
-		id: idx.idOf(r.rid),
+		id: idOf(r.rid),
 		word: r.word,
 		gloss: r.gloss,
 		phonemic: r.phonemic,
 		notes: r.notes ?? '',
 		language_id: r.language_id,
 		language: r.language,
-		...sourcesOf(r.cites)
+		...sourcesOf(r)
 	}));
 	const count = (db.prepare(`SELECT COUNT(*) AS n FROM lem l JOIN languages lang ON lang.rowid=l.lang_rid WHERE ${where}`).get(...params) as { n: number }).n;
 	const languages = db
@@ -720,13 +638,13 @@ export const POST: RequestHandler = async ({ request }) => {
 		const formId = input.Form_ID?.trim() ?? '';
 		if (!/^f_[a-z2-7]{13}$/.test(formId))
 			error(400, 'A persistent form ID is required; rebuild the data first');
-		if (ids().ridOf(formId) == null) error(400, `Unknown form ID: ${formId}`);
+		if (currentRid(formId) == null) error(400, `Unknown form ID: ${formId}`);
 		const etymonId = input.Etymon_ID?.trim() ?? '';
-		const etymonRid = etymonId ? ids().ridOf(etymonId) : null;
+		const etymonRid = etymonId ? currentRid(etymonId) : null;
 		if (
 			etymonRid == null ||
 			!db
-				.prepare(`SELECT 1 FROM lem WHERE rowid = ? AND (flags & 7) != ${REL_UNLINKED}`)
+				.prepare(`SELECT 1 FROM lem_core WHERE rid = ? AND (flags & 7) != ${REL_UNLINKED}`)
 				.get(etymonRid)
 		)
 			error(400, `Choose a valid etymon for ${formId}`);
@@ -769,7 +687,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	const formId = body.Form_ID?.trim() ?? '';
 	if (!/^f_[a-z2-7]{13}$/.test(formId)) error(400, 'A persistent form ID is required; rebuild the data first');
-	if (ids().ridOf(formId) == null) error(400, 'Unknown form ID');
+	if (currentRid(formId) == null) error(400, 'Unknown form ID');
 
 	const rank = /^[1-9]\d*$/.test(body.Rank ?? '') ? (body.Rank as string) : '1';
 	let rows = await readAssignments();

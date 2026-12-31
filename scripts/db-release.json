@@ -5,12 +5,11 @@
       "bytes": 180748288,
       "sha256": "98647bec813c2fa0244a82516ad7c7c77bfebf6172e8dc47940d0b30374df19c"
     },
-    "static/db/jambu.db.zst": {
+    ".dbwork/jambu.db.zst": {
       "bytes": 66597093,
       "sha256": "9fee09d753592dc101f0253784f50223cc5e7a9627b21753c6bd8035f7429cf0"
     }
   },
   "cldfSnapshotCommit": "6a03edadd6d7cf46e773ef0a3a33a48bfda087ca",
-  "cldfSnapshotStatus": "Published to data main. See release-audits/db-v40.json.",
-  "downloadBudgetBytes": 70000000
+  "cldfSnapshotStatus": "Published to data main. See release-audits/db-v40.json."
 }

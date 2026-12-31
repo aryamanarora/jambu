@@ -1,12 +1,8 @@
-// Metadata shared between the main thread and the SQLite worker.
-//
-// DB_VERSION namespaces the copy cached in OPFS. Bump it whenever the deployed database changes
-// so returning visitors re-download instead of querying a stale cached copy.
+import type { PackInfo } from './pack';
+
+/** The data release this site is built for, as shown in the menu (scripts/db-release.json). */
 export const DB_VERSION = '40';
 
-/** Path of the DB inside the OPFS SAHPool VFS (versioned for cache-busting). */
-export const OPFS_DB_PATH = `/jambu-v${DB_VERSION}.db`;
-
-/** Exact sizes for the downloadable Zstandard artifact and its local SQLite image. */
-export const DB_DOWNLOAD_BYTES = 66_597_093; // static/db/jambu.db.zst, db-v40
-export const DB_LOCAL_BYTES = 180_748_288; // expanded SQLite image
+declare const __JAMBU_PACK__: PackInfo | null;
+/** Its packed files, from static/db/pack.json by way of vite.config.ts; null while developing. */
+export const PACK = typeof __JAMBU_PACK__ === 'undefined' ? null : __JAMBU_PACK__;

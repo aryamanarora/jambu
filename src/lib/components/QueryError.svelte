@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { deleteDatabase, loadDatabase } from '$lib/db.svelte';
+	import { forgetDatabase } from '$lib/db.svelte';
 
 	let { error }: { error: unknown } = $props();
 	let recovering = $state(false);
@@ -10,8 +10,7 @@
 		recovering = true;
 		recoveryError = '';
 		try {
-			await deleteDatabase();
-			await loadDatabase();
+			await forgetDatabase();
 			location.reload();
 		} catch (reason) {
 			recoveryError = reason instanceof Error ? reason.message : String(reason);
@@ -23,7 +22,7 @@
 <div class="query-error" role="alert">
 	<div>
 		<strong>Dictionary data needs attention</strong>
-		<p>Refresh the saved dictionary data, then try the search again.</p>
+		<p>Check your connection, or refresh the saved dictionary data and try again.</p>
 	</div>
 	<button type="button" onclick={recover} disabled={recovering}>
 		{recovering ? 'Refreshing…' : 'Refresh dictionary data'}
