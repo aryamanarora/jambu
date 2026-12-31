@@ -1,17 +1,16 @@
 {
-  "version": "39",
+  "version": "40",
   "assets": {
     ".dbwork/jambu.db": {
-      "bytes": 169197568,
-      "sha256": "60f6537d8b671e0d982e604804b1895440c6e6ddc969eea9aa339c090ae7fdb3"
+      "bytes": 180748288,
+      "sha256": "e47b696bc96143ea4ed6abc232367f3059c78a6e7ccebafa4b0c2947b7e0039a"
     },
     "static/db/jambu.db.zst": {
-      "bytes": 60765561,
-      "sha256": "33a31e4310f3a3ca491fd234bcb9bd026a58c5a54b709132bbff71ad5bee47f4"
+      "bytes": 66597101,
+      "sha256": "7e002d5de229d06d8fe224f1964185555ee1daae9d7bd58aa477f76b646fc693"
     }
   },
-  "cldfSnapshotCommit": "665850cdd1451391dc939063b5ccc972e646f6f6",
-  "cldfSnapshotStatus": "Published to data main; final two test-only follow-ups have byte-identical CLDF to the verified build. See release-audits/db-v39-validation.json.",
-  "downloadBudgetBytes": 65000000,
-  "packagingRun": "https://github.com/aryamanarora/jambu/actions/runs/36292281560"
+  "cldfSnapshotCommit": "4e9cc2fec595946387a6e6e56691ba05ff15e159",
+  "cldfSnapshotStatus": "Published to data main. See release-audits/db-v40.json.",
+  "downloadBudgetBytes": 70000000
 }
