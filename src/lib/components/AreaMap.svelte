@@ -5,6 +5,8 @@
 		long: number;
 		lat: number;
 		text: string;
+		/** the language, below its word where only a few are on the map */
+		name?: string;
 		/** how many words the language has: those with many get a place for their text first */
 		words: number;
 		/** height of the letters in pixels */
@@ -17,14 +19,20 @@
 		quiet?: boolean;
 		/** an open dot */
 		open?: boolean;
+		/** the text in three parts, of which the middle one has a colour of its own */
+		parts?: [before: string, middle: string, after: string] | null;
+		accent?: string;
 	}
 	/** West, east, south and north. */
 	export type Bounds = [west: number, east: number, south: number, north: number];
 
-	const SOUTH_ASIA: Bounds = [60, 98, 5.4, 37.9];
+	const SOUTH_ASIA: Bounds = [60, 98, 5.4, 39.3];
 	/** An area reaches no further than this from the place of its language. */
 	const REACH_KM = 260;
 	const CLOSEST = 5; // pixels a unit
+	/** With so many languages in sight, their names stand below their words. */
+	const FEW = 24;
+	const NAME_SIZE = 12.5;
 
 	/** The areas of the last sets of languages, which stay the same whatever their colours are. */
 	const cut = new Map<string, Area[]>();
@@ -51,7 +59,7 @@
 	// around it lists the same as text, because a canvas says nothing to a screen reader.
 	import { onMount, type Snippet } from 'svelte';
 	import { areasOf, holds, NARROW, placeLabels, spreadOut, type Area, type Box, type PlacedLabel } from '$lib/areas';
-	import { land, project, REGION, unitsPerKm } from '$lib/coast';
+	import { land, project, REGION, rivers, unitsPerKm } from '$lib/coast';
 
 	let {
 		marks,
@@ -60,6 +68,7 @@
 		names = false,
 		region = SOUTH_ASIA,
 		focus,
+		own,
 		hot = $bindable(null),
 		onpick
 	}: {
@@ -73,6 +82,8 @@
 		region?: Bounds;
 		/** move in on these languages */
 		focus?: string[];
+		/** the language that the page is about, with a line around its area */
+		own?: string;
 		/** the language that is pointed at, here or in a list beside the map */
 		hot?: string | null;
 		/** a click, or a second tap, at this point of the map */
@@ -82,6 +93,7 @@
 	let box: HTMLDivElement;
 	let canvas: HTMLCanvasElement;
 	let ground: Path2D | undefined;
+	let water: Path2D | undefined;
 	let tipAt = $state<{ x: number; y: number } | null>(null);
 	let zoomed = $state(false);
 	let ready = $state(false);
@@ -109,6 +121,7 @@
 	onMount(() => {
 		const family = `${getComputedStyle(canvas).getPropertyValue(names ? '--font-text' : '--font-serif')}`;
 		land().then((path) => ((ground = path), draw())).catch(() => {});
+		rivers().then((path) => ((water = path), draw())).catch(() => {});
 		// the letters on the map are not in the page, so nothing else asks for their font
 		document.fonts.load(`16px ${family}`, marks.map((mark) => mark.text).join('')).then(draw, draw);
 		const size = new ResizeObserver(resize);
@@ -125,7 +138,7 @@
 		frame = requestAnimationFrame(draw);
 	}
 	$effect(() => {
-		void [marks, hot, ready];
+		void [marks, hot, own, ready];
 		soon();
 	});
 	let shown = '';
@@ -170,14 +183,16 @@
 	}
 	/** The part with the languages in focus, never closer than a fair-sized region. */
 	function around(): Box | null {
-		const places = marks.filter((mark) => focus?.includes(mark.id)).map((mark) => project(mark.long, mark.lat));
-		if (!places.length) return null;
+		const shapes = marks.filter((mark) => focus?.includes(mark.id)).map((mark) => areas.get(mark.id)!.shape);
+		if (!shapes.length) return null;
 		const all = corners(region);
 		const least = 0.26;
 		const side = (axis: 0 | 1): [number, number] => {
-			const values = places.map((place) => place[axis]).sort((a, b) => a - b);
-			const cutOff = places.length > 12 ? Math.floor(places.length * 0.02) : 0; // a few far away
-			let [from, to] = [values[cutOff] - 55, values[values.length - 1 - cutOff] + 55];
+			const values = shapes.map((shape) => shape.map((point) => point[axis]));
+			const cutOff = shapes.length > 12 ? Math.min(2, Math.floor(shapes.length * 0.02)) : 0; // a few far away
+			const lows = values.map((value) => Math.min(...value)).sort((a, b) => a - b);
+			const highs = values.map((value) => Math.max(...value)).sort((a, b) => b - a);
+			let [from, to] = [lows[cutOff] - 8, highs[cutOff] + 8];
 			const [low, high] = [all[axis], all[axis + 2]];
 			const missing = (high - low) * least - (to - from);
 			if (missing > 0) [from, to] = [from - missing / 2, to + missing / 2];
@@ -244,6 +259,11 @@
 			pen.save();
 			pen.translate(left, top);
 			pen.scale(scale, scale);
+			if (water) {
+				pen.strokeStyle = colour('--river');
+				pen.lineWidth = (small ? 0.8 : 1.1) / scale;
+				pen.stroke(water);
+			}
 			pen.save();
 			pen.clip(ground);
 			const filled = marks.filter((mark) => mark.fill).map((mark) => ({ mark, path: outline(areas.get(mark.id)!) }));
@@ -258,12 +278,13 @@
 			pen.strokeStyle = colour('--coast');
 			pen.lineWidth = 0.9 / scale;
 			pen.stroke(ground);
-			if (hotMark) {
+			for (const mark of [marks.find((mark) => mark.id === own), hotMark]) {
+				if (!mark) continue;
 				pen.save();
 				pen.clip(ground);
-				pen.strokeStyle = colour(hotMark.ink);
+				pen.strokeStyle = colour(mark === hotMark ? (mark.accent ?? mark.ink) : '--accent');
 				pen.lineWidth = 2.6 / scale;
-				pen.stroke(outline(areas.get(hotMark.id)!));
+				pen.stroke(outline(areas.get(mark.id)!));
 				pen.restore();
 			}
 			pen.restore();
@@ -276,7 +297,8 @@
 		const longest = names ? 26 : 16;
 		drawn = [];
 		const texts: Text[] = [];
-		for (const mark of hotMark ? [hotMark, ...order.filter((mark) => mark !== hotMark)] : order) {
+		const first = (mark: Mark) => mark === hotMark || mark.id === own;
+		for (const mark of [...order.filter(first), ...order.filter((mark) => !first(mark))]) {
 			const area = areas.get(mark.id)!;
 			const [x, y] = [area.x * scale + left, area.y * scale + top];
 			if (x < -4 || y < -4 || x > width + 4 || y > height + 4) continue;
@@ -299,6 +321,7 @@
 			measure: (text, size) => (font(size), pen.measureText(text).width)
 		});
 		const placed = new Map(labels.map((item) => [item.label.mark, item]));
+		const below = drawn.length <= FEW ? namesBelow(pen, `${NAME_SIZE}px ${colour('--font-text')}`) : [];
 
 		pen.lineWidth = 0.6;
 		pen.globalAlpha = 0.45;
@@ -335,8 +358,44 @@
 		for (const { label, x, y, size } of labels) {
 			font(size);
 			pen.fillStyle = colour(label.mark.ink);
-			pen.fillText(label.text, x, y);
+			const { parts, accent, text } = label.mark;
+			if (!parts || !accent || label.text !== text) {
+				pen.fillText(label.text, x, y);
+				continue;
+			}
+			const [before, middle, after] = parts;
+			const width = (text: string) => pen.measureText(text).width;
+			pen.fillText(before, x, y);
+			pen.fillText(after, x + width(before + middle), y);
+			pen.fillStyle = colour(accent);
+			pen.fillText(middle, x + width(before), y);
 		}
+		pen.font = `${NAME_SIZE}px ${colour('--font-text')}`;
+		pen.fillStyle = colour('--muted');
+		for (const { text, x, y, inside } of below) {
+			if (!inside) pen.strokeText(text, x, y);
+			pen.fillText(text, x, y);
+		}
+	}
+
+	/** The names of the languages below their words, as far as nothing else is there. */
+	function namesBelow(pen: CanvasRenderingContext2D, font: string): { text: string; x: number; y: number; inside: boolean }[] {
+		pen.font = font;
+		const taken = labels.map(({ box }) => box);
+		return labels.flatMap(({ label: { mark }, x, y, size, box, inside }) => {
+			if (!mark.name) return [];
+			const wide = pen.measureText(mark.name).width;
+			const left = x + (box[2] - box[0] - 3) / 2 - wide / 2;
+			const middle = y + size / 2 + NAME_SIZE / 2 + 1;
+			const own: Box = [left - 2, middle - NAME_SIZE / 2, left + wide + 2, middle + NAME_SIZE / 2 + 2];
+			const free =
+				own[0] > 1 && own[2] < view.width - 1 && own[3] < view.height - 1 &&
+				!taken.some((other) => own[0] < other[2] && own[2] > other[0] && own[1] < other[3] && own[3] > other[1]) &&
+				!drawn.some((dot) => dot.mark !== mark && dot.x > own[0] && dot.x < own[2] && dot.y > own[1] && dot.y < own[3]); // prettier-ignore
+			if (!free) return [];
+			taken.push(own);
+			return [{ text: mark.name, x: left, y: middle, inside }];
+		});
 	}
 
 	// ---- pointing ----------------------------------------------------------------
@@ -494,7 +553,7 @@
 		height: 34px;
 		padding: 0 0.6rem;
 		border: 0;
-		background: none;
+		background: var(--paper);
 		color: var(--muted);
 		font: inherit;
 		font-size: 1.2rem;
@@ -503,7 +562,6 @@
 	}
 	.zoom .all {
 		font-size: 1rem;
-		background: var(--paper);
 	}
 	.zoom button:hover {
 		color: var(--accent);

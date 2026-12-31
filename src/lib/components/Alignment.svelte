@@ -1,7 +1,5 @@
 <script lang="ts">
-	// Etymon→reflex alignment shown as a two-row segment grid (like the entry page's alignment mode,
-	// but for a single reflex): the etymon segments on top, the reflex's outcomes aligned beneath
-	// them in the same columns, each coloured by its sound-change category. Insertions sit inline.
+	// The sounds of a word below those of the word that it comes from.
 	import { alignmentGrid } from '$lib/alignmentGrid';
 	import SegmentChip from './SegmentChip.svelte';
 	import type { AlignSeg } from '$lib/query';
@@ -18,20 +16,18 @@
 </script>
 
 {#if etymon.length}
-	<div class="aln-grid">
-		<table>
+	<div class="alignment">
+		<table aria-label="Its sounds below those of the older word">
 			<tbody>
-				<tr class="ety-row">
-					<th class="rl">etymon</th>
-					{#each etymon as e (e.idx)}<td class="ety-cell phon">{e.seg}</td>{/each}
+				<tr class="older">
+					{#each etymon as e (e.idx)}<td>{e.seg}</td>{/each}
 				</tr>
-				<tr class="ref-row">
-					<th class="rl">reflex</th>
+				<tr>
 					{#each grid.cells as cell, i (i)}
-						<td class="ref-cell">
-							{#if i === 0}{#each grid.lead as s (s.pos)}<SegmentChip segment={s} insertion />{/each}{/if}
-							{#if cell.main}<SegmentChip segment={cell.main} />{/if}
-							{#each cell.post as s (s.pos)}<SegmentChip segment={s} insertion />{/each}
+						<td>
+							{#if i === 0}{#each grid.lead as s (s.pos)}<SegmentChip segment={s} insertion />{/each}{/if}{#if cell.main}<SegmentChip
+									segment={cell.main}
+								/>{/if}{#each cell.post as s (s.pos)}<SegmentChip segment={s} insertion />{/each}
 						</td>
 					{/each}
 				</tr>
@@ -41,34 +37,21 @@
 {/if}
 
 <style>
-	.aln-grid {
+	.alignment {
 		overflow-x: auto;
-		margin-top: 0.6rem;
+		margin: 0.25rem 0;
 	}
 	table {
 		border-collapse: collapse;
+		font-family: var(--font-serif);
+		line-height: 1.35;
 	}
-	.rl {
-		font-family: var(--font-text);
-		font-size: 0.82rem;
-		color: var(--muted);
-		text-align: right;
-		padding-right: 0.6rem;
+	td {
+		min-width: 1.5rem;
+		padding: 1px 0.7rem 1px 0;
 		white-space: nowrap;
 	}
-	.ety-cell {
-		font-family: var(--font-phon);
-		font-size: 1.06rem;
+	.older td {
 		color: var(--muted);
-		text-align: center;
-		padding: 2px 7px;
-	}
-	.ety-row td {
-		border-bottom: 1px solid var(--border);
-	}
-	.ref-cell {
-		text-align: center;
-		padding: 4px 4px 0;
-		white-space: nowrap;
 	}
 </style>

@@ -185,8 +185,12 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only.
   `scripts/cut_fonts.py` and `scripts/cut_text_font.py` make the cuts; run them again when new data
   brings new letters.
-- `src/lib/coast.json` — the coasts on the maps, cut out of Natural Earth by `scripts/coast.py`.
+- `src/lib/coast.json` and `rivers.json` — the coasts and the great rivers on the maps, cut out of Natural
+  Earth by `scripts/coast.py`.
 - `src/lib/areas.ts` — the land that each language gets on a map, and where its word stands.
+- `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
+  what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
+  timeline that no dictionary cites from a text.
 
 ## Notes
 

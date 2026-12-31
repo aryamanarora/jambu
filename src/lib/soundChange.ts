@@ -48,7 +48,8 @@ export function changeInfo(code: string): ChangeInfo {
 export function changeLabel(etymonSeg: string, reflexSeg: string, code: string): string {
 	const { cls, name } = changeInfo(code);
 	if (cls === 'kept') return `${etymonSeg} retained`;
-	if (cls === 'loss') return `${etymonSeg} lost`;
+	if (cls === 'loss' || !reflexSeg) return `${etymonSeg} lost`;
 	if (cls === 'add') return `${reflexSeg} inserted`;
-	return `${etymonSeg} → ${reflexSeg} · ${name}`;
+	// the code of a sound law says nothing to a reader
+	return `${etymonSeg} → ${reflexSeg}${CHANGES[code] ? ` · ${name}` : ''}`;
 }

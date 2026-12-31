@@ -29,7 +29,7 @@
 <script lang="ts">
 	// Every meaning with the number of languages that have a word for it, filtered by the fields above.
 	import { startsWord } from '$lib/match';
-	import { looseSpelling } from '$lib/spelling';
+	import { typedSpellings } from '$lib/spelling';
 	import { meaningName } from '$lib/suggest';
 	import Rows from './Rows.svelte';
 
@@ -53,23 +53,24 @@
 	/** The meanings of the typed word and how good a match each is, once their file has come. */
 	let meant = $state.raw<Map<number, number> | null>(null);
 	$effect(() => {
-		const spelling = looseSpelling(search.word);
+		const spellings = typedSpellings(search.word);
 		let current = true;
 		const show = (found: Map<number, number> | null) => current && (meant = found);
-		if (!spelling) show(null);
-		else
-			file<MeaningsBySpelling>(`words/${spellingStart(spelling)}.json`)
-				.catch((): MeaningsBySpelling => ({}))
-				.then((words) => show(meaningsOf(words, spelling)));
+		const wordsLike = (spelling: string) =>
+			file<MeaningsBySpelling>(`words/${spellingStart(spelling)}.json`).catch((): MeaningsBySpelling => ({}));
+		if (!spellings.length) show(null);
+		else Promise.all(spellings.map(wordsLike)).then((files) => show(meaningsOf(files, spellings)));
 		return () => (current = false);
 	});
-	function meaningsOf(words: MeaningsBySpelling, spelling: string) {
+	function meaningsOf(files: MeaningsBySpelling[], spellings: string[]) {
 		const found = new Map<number, number>();
-		for (const [other, meanings] of Object.entries(words)) {
-			if (other !== spelling && (spelling.length < 3 || !other.startsWith(spelling))) continue;
-			for (let i = 0; i < meanings.length; i += 2)
-				found.set(meanings[i], (found.get(meanings[i]) ?? 0) + meanings[i + 1] * (other === spelling ? 100 : 1));
-		}
+		spellings.forEach((spelling, i) => {
+			for (const [other, meanings] of Object.entries(files[i])) {
+				if (other !== spelling && (spelling.length < 3 || !other.startsWith(spelling))) continue;
+				for (let j = 0; j < meanings.length; j += 2)
+					found.set(meanings[j], (found.get(meanings[j]) ?? 0) + meanings[j + 1] * (other === spelling ? 100 : 1));
+			}
+		});
 		return found;
 	}
 
