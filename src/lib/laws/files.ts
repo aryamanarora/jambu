@@ -18,15 +18,15 @@ const row = (...cells: Row): Row => {
 	while (cells.length && !cells[cells.length - 1]) cells.pop();
 	return cells;
 };
-export const packHead = (h: Head) => row(h.id, h.form, h.source, h.gloss, +h.stem, +!!h.star, (h.next ?? []).map((v) => v || '0').join(' '));
+export const packHead = (h: Head) => row(h.id, h.form, h.source, h.gloss, +h.stem, +!!h.star, (h.next ?? []).map((v) => v || '0').join(' '), h.from ?? '');
 export const packWord = (w: Word, at: Map<Head, number>) =>
 	row(w.id, at.get(w.head)!, w.form, w.whole ?? w.source, w.gloss, w.note, w.ref, +!!w.crossed, ...(w.given ? [w.given.kind, w.given.note, w.given.by, w.given.date] : []));
 export const packGiven = (id: string, n: Note) => row(id, n.kind, n.note, n.by, n.date);
 
 const text = (x: string | number | undefined) => String(x ?? '');
 /** Where only roots are compared, the vowels that may follow the root stand with an old word, and the whole word in place of its spelling. */
-function readHead([id, form, source, gloss, stem, star, after]: Row, roots?: boolean): Head {
-	const head: Head = { id: text(id), form: text(form), source: text(source), gloss: text(gloss), stem: !!stem, star: !!star };
+function readHead([id, form, source, gloss, stem, star, after, from]: Row, roots?: boolean): Head {
+	const head: Head = { id: text(id), form: text(form), source: text(source), gloss: text(gloss), stem: !!stem, star: !!star, ...(from ? { from: text(from) } : {}) };
 	if (!roots) return head;
 	const next = text(after).split(' ').filter(Boolean).map((v) => (v === '0' ? '' : v));
 	return { ...head, next, root: next[0] ? head.form.slice(0, -next[0].length) : head.form };

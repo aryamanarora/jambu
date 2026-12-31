@@ -8,8 +8,10 @@
 	import { lawsOf, oddOf, type Family, type LawFile } from '$lib/laws/laws';
 	import { account, kindNames, reasons } from '$lib/laws/verdict';
 
-	let { cols, head, fam, file, from, form = '', few = Infinity, lawHref }: {
+	let { cols, head, fam, file, from, begin = from, form = '', few = Infinity, lawHref }: {
 		cols: Column[]; head: Head; fam: Family; file: LawFile; from: string; form?: string;
+		/** the language that the laws begin with, where the old word is the reconstruction of a branch */
+		begin?: string;
 		/** so many words of each language are shown at first */
 		few?: number;
 		lawHref?: (lang: string, law: string) => string;
@@ -67,7 +69,7 @@
 		<tbody>
 			{#each lines as line}
 				<tr>
-					<th scope="row">{#if !line.law}<span class="muted">{from}</span>{:else if lawHref}<a href={lawHref(shown[line.cells.find((c) => c.changed)?.from ?? 0].lang, line.law.id)}>{line.law.name}</a>{:else}{line.law.name}{/if}</th>
+					<th scope="row">{#if !line.law}<span class="muted">{begin}</span>{:else if lawHref}<a href={lawHref(shown[line.cells.find((c) => c.changed)?.from ?? 0].lang, line.law.id)}>{line.law.name}</a>{:else}{line.law.name}{/if}</th>
 					{#each line.cells as cell}
 						<td colspan={cell.span}>{#if cell.changed}<span class="word-text">{spell(cell.form)}</span>{/if}</td>
 					{/each}

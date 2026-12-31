@@ -22,6 +22,7 @@ export type Head = {
 	gloss: string;
 	stem: boolean;
 	star?: boolean; // attested nowhere
+	from?: string; // its language, if that is not the old language of the family but the one of a branch
 	proposed?: boolean; // Jambu's own suggestion, which nobody has judged yet
 	fresh?: boolean; // a set that is not in Jambu yet: shown, never counted
 	about?: string; // where the form comes from

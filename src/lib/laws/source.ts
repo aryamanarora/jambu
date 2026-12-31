@@ -10,6 +10,8 @@ export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'keys' |
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
+	/** the reconstructed languages of single branches: their words are old words too, in entries that have none of `old` */
+	branches?: string[];
 	/** the file beside the laws that says how each old word is read, where its spelling does not tell */
 	read?: string;
 	/** languages between the old one and the tested ones: what descends from their words descends from the old word above them */

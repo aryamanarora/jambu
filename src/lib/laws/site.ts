@@ -41,7 +41,9 @@ export type Derivation = {
 	head: Head;
 	fam: Family;
 	file: LawFile;
+	/** the language of the old word, and the one that the laws begin with, which is another if the word is the reconstruction of a branch */
 	from: string;
+	begin: string;
 	/** the descendant that was asked for, or another source's entry for the same word */
 	form: string;
 	/** the languages that the laws lead to here */
@@ -57,12 +59,13 @@ export async function derivationsOf(id: string): Promise<Derivation[]> {
 	const lemma = await getLemma(id);
 	if (!lemma) return [];
 	const found = await Promise.all(sources.map(async (source) => {
-		if (source.old === lemma.language_id) return derivation(source, lemma);
+		const old = [source.old, ...(source.branches ?? [])];
+		if (old.includes(lemma.language_id)) return derivation(source, lemma);
 		if (!source.languages.some((l) => l.id === lemma.language_id)) return null;
 		let from: Lemma | null | undefined = lemma;
 		do from = from.relation === 'reflex' && from.origin_lemma ? await getLemma(from.origin_lemma.id) : null;
 		while (from && source.through?.includes(from.language_id));
-		return from?.language_id === source.old ? derivation(source, from, lemma.id) : null;
+		return from && old.includes(from.language_id) ? derivation(source, from, lemma.id) : null;
 	}));
 	return found.filter((d): d is Derivation => !!d);
 }
@@ -96,5 +99,5 @@ async function derivation(source: FileSource, old: Lemma, form = ''): Promise<De
 		langs.push({ id, name });
 	}
 	if (!cols.length || (form && !asked)) return null;
-	return { cols, head, fam, file, from: source.from, form: asked, langs, changed: saved.laws.length > 0, once: source.once };
+	return { cols, head, fam, file, from: head.from ?? source.from, begin: source.from, form: asked, langs, changed: saved.laws.length > 0, once: source.once };
 }

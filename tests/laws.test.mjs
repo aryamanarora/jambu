@@ -15,6 +15,7 @@ import { family } from '../src/lib/laws/classes.ts';
 import { pieces } from '../src/lib/laws/cited.ts';
 import { inLines, sideBySide } from '../src/lib/laws/derive.ts';
 import { dravidianRoot } from '../src/lib/laws/dravidian.ts';
+import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
 import { fromFiles } from '../src/lib/laws/files.ts';
 import { Lab } from '../src/lib/laws/lab.ts';
@@ -330,6 +331,13 @@ word('te_pit', 'Telugu', 'goḍa', 'pit', 'd2', { Source: 'dedr' });
 word('te_pit2', 'Telugu', 'gurku', 'hole', 'd2', { Source: 'dedr' });
 word('te_pit3', 'Telugu', 'goḍe', 'pit', 'd2', { Source: 'dedr' });
 word('te_elsewhere', 'Telugu', 'guḍi', 'pit', 'd2');
+word('d3', 'PSD1', '*goḍ-ay', 'gift'); // in Starostin's notation, in which ṭ would be ṭṭ
+word('ta_gift', 'Tamil', 'koṭai', 'gift', 'd3', { Source: 'dedr' });
+word('ta_gift2', 'Tamil', 'koṭuppu', 'giving', 'd3', { Source: 'dedr' });
+word('d4', 'PSD1', '*mak-', 'child'); // here he, or the form, means a single k: the words decide
+word('ta_child', 'Tamil', 'makavu', 'child', 'd4', { Source: 'dedr' });
+word('d5', 'PSD1', '*mVk-', 'child'); // no vowel, no root
+word('ta_none', 'Tamil', 'mukavu', 'child', 'd5', { Source: 'dedr' });
 word('m1', 'PMu', '*daˀk', 'water');
 word('sa_water', 'sa', "dak'", 'water', 'm1');
 word('sa_water2', 'sa', 'daga', 'water', 'm1');
@@ -346,7 +354,7 @@ for (const name of ['cldf', 'sound_laws', 'static/laws']) mkdirSync(join(folder,
 table('cldf/forms.csv', ['ID', 'Language_ID', 'Form', 'Gloss', 'Native', 'Phonemic', 'Original', 'Cognateset', 'Description', 'Tags', 'Source', 'Etymology', 'Redirect', 'Status'], words);
 table('cldf/edges.csv', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'], links);
 table('cldf/languages.csv', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'],
-	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['L', 'Lahnda', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ...FAMILIES.flatMap((f) => f.languages).map((l) => [l.id, l.name, 'MIA'])]
+	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['L', 'Lahnda', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ...FAMILIES.flatMap((f) => f.languages).map((l) => [l.id, l.name, 'MIA'])]
 		.map(([ID, Name, Clade]) => ({ ID, Name, Clade })));
 table('cldf/dialects.csv', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], []);
 table('cldf/tags.csv', ['Tag', 'Name', 'Category', 'Note'], []);
@@ -437,15 +445,26 @@ test('an exception comes with the law that it does not follow', async () => {
 test('only the root of a Dravidian word is compared, from the old root with the vowel that comes after it', async () => {
 	const source = sourceOf('dravidian');
 	const rows = async (lang) => (await labOf(source, lang)).map((x) => [x.word.id, x.word.whole, x.word.form, x.from, x.out, x.ok, x.reasons]);
-	assert.deepEqual(await rows('Tamil'), [['ta_pit', 'kuẓi', 'kuẓ', 'guẓi', 'kuẓ', true, null]], 'its own vowel in a language that has kept it');
+	assert.deepEqual((await rows('Tamil')).filter(([id]) => id === 'ta_pit'), [['ta_pit', 'kuẓi', 'kuẓ', 'guẓi', 'kuẓ', true, null]], 'its own vowel in a language that has kept it');
 	assert.deepEqual(await rows('Telugu'), [
 		['te_pit', 'goḍa', 'goḍ', 'guẓa', 'goḍ', true, null],
 		['te_pit3', 'goḍe', 'goḍ', 'guẓay', 'goḍ', true, null],
 		['te_pit2', 'gurku', 'gur', 'guẓ', 'guḍ', false, ['the root consonant stands before the consonant of a suffix, which can change it']]
 	], 'the words of other books are no test words');
-	const [{ head }] = await source.words('Tamil');
+	const { head } = (await source.words('Tamil')).find((w) => w.id === 'ta_pit');
 	assert.deepEqual([head.form, head.root, head.next, head.source], ['guẓay', 'guẓ', ['ay', 'a'], '*kuẓ-ay']);
 	assert.match(said, /dravidian: 1 rows of dravidian-roots\.csv are about another form than the entry has now: d1/);
+});
+
+test('the reconstruction of a branch is read as the root with which the most words come out right', async () => {
+	const words = (await labOf(sourceOf('dravidian'), 'Tamil')).filter((x) => x.word.head.from);
+	assert.deepEqual(words.map((x) => [x.word.id, x.from, x.out, x.ok]), [['ta_gift', 'goṭay', 'koṭ', true], ['ta_gift2', 'goṭu', 'koṭ', true], ['ta_child', 'maka', 'mak', true]]);
+	assert.deepEqual(words.map((x) => [x.word.head.source, x.word.head.root, x.word.head.next, x.word.head.from]).slice(1), [
+		['*goḍ-ay', 'goṭ', ['ay', 'u'], 'Proto-South Dravidian I'],
+		['*mak-', 'mak', ['', 'a'], 'Proto-South Dravidian I']
+	]);
+	const roots = (form) => waysToRead(form, []).map((way) => way.root);
+	assert.deepEqual(['*bamb-', '*aṟ-', '*[p]Uḍ-', '*gū̆ñj-', '*vaŋ- (?)', '*rVh-'].map(roots), [['bamp'], ['aṯ'], ['puṭ', 'poṭ', 'uṭ', 'oṭ'], ['gūñc', 'guñc'], ['vaŋk', 'vaŋ'], []]);
 });
 
 test('a Munda word is tested in the spelling of all sources, and a suffix that it has is a reason', async () => {

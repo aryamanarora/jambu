@@ -54,7 +54,7 @@
 			{@const rest = w.head.root === undefined ? '' : afterRoot(old, w.head.root)}
 			<div class="item" class:open={lab.word === w.id}>
 				<button type="button" class="row" aria-expanded={lab.word === w.id} onclick={() => (lab.word = lab.word === w.id ? '' : w.id)}>
-					<span class="old"><span class="word-text">{rest ? old.slice(0, -rest.length) : old}<span class="end">{rest}</span></span>{#if rest === null}<span class="suffix">{' '}read as <span class="word-text">{oldWord(w.head, w.head.root)}-</span></span>{/if}{#if row.r.reading.basis.label}<span class="suffix">{' '}{suffix(row.r.reading.basis.label)}</span>{/if}
+					<span class="old"><span class="word-text">{rest ? old.slice(0, -rest.length) : old}<span class="end">{rest}</span></span>{#if w.head.from}<span class="suffix">{' '}{w.head.from.replace('Proto-', '')}</span>{/if}{#if rest === null}<span class="suffix">{w.head.from ? ', ' : ' '}read as <span class="word-text">{oldWord(w.head, w.head.root)}-</span></span>{/if}{#if row.r.reading.basis.label}<span class="suffix">{' '}{suffix(row.r.reading.basis.label)}</span>{/if}
 						{#if w.head.fresh || w.head.proposed}<span class="suffix">{w.head.fresh ? 'new set' : 'proposed'}</span>{/if}
 						{#if w.head.gloss}<span class="muted">‘{brief(w.head.gloss)}’</span>{/if}</span>
 					<span class="out word-text" class:same={row.r.ok}>{lab.inv.spell(row.r.out)}{lab.source.roots ? '-' : ''}</span>

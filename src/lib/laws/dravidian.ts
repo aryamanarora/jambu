@@ -85,7 +85,7 @@ export function dravidianRoot(word: string, lang: string): Root | null {
 	else if (double && a === 'ṟ' && (lang === 'Tamil' || lang === 'Malayalam')) close = cons.slice(0, 2);
 
 	const letter = after && nfd(after)[0];
-	let next = !after ? '' : letter === 'a' ? (after === 'a' && (then === 'i' || then === 'y') && ['Tamil', 'Malayalam', 'Kannada'].includes(lang) ? 'ay' : 'a')
+	let next = !after ? '' : letter === 'a' ? (after === 'a' && (then === 'i' || then === 'y') && ['Tamil', 'Malayalam', 'Kannada', 'PDr'].includes(lang) ? 'ay' : 'a')
 		: 'eɛ'.includes(letter) ? 'ay' : letter === 'i' ? 'i' : 'uɯɨ'.includes(letter) ? 'u' : letter === 'o' ? 'a' : '?';
 	if (next === 'u' && (double || isLong(vowel) || cons.length > 1) && !then) next = ''; // the vowel that only helps to speak: kāṭu
 	if (early && (next === '' || next === '?')) next = 'i';
@@ -96,7 +96,7 @@ export function dravidianRoot(word: string, lang: string): Root | null {
 }
 
 /** Languages whose words show the vowel after the root as it was; the others have lost or changed it. */
-const CLEAR = ['Tamil', 'Malayalam', 'Kannada', 'Telugu'];
+export const CLEAR = ['Tamil', 'Malayalam', 'Kannada', 'Telugu'];
 /** What a suffix can begin with, and what a root consonant and such a suffix can become together. */
 const SUFFIX = 'k kk g x ɣ p pp b v f y t tt d δ θ n m c s h ŋk ŋg nt nd mp mb j'.split(' ');
 const JOINT = 'kk cc tt pp ṭṭ gg jj dd bb ḍḍ ŋk ŋg ñc ñj ṇṭ ṇḍ nt nd mp mb'.split(' ');
@@ -151,6 +151,7 @@ export const DRAVIDIAN: FamilyInfo = {
 	id: 'dravidian',
 	from: 'Proto-Dravidian',
 	old: 'PDr',
+	branches: ['PSTDr', 'PSD1', 'PSD2', 'PCDr', 'PNDr', 'PKMDr'],
 	read: 'dravidian-roots.csv',
 	spell: readRoot,
 	diphthongs: [],
@@ -165,7 +166,8 @@ export const DRAVIDIAN: FamilyInfo = {
 		'Every old word counts once in each language, by the word that fits it best. Unfold a line to see the others with their reasons.',
 		'Two things in the old forms go beyond the published ones: a voiced first consonant (*g j ḍ d b*) where the words speak for one, and *ś* for the *c* that is lost in the south (*śup-* ‘salt’, Tamil *uppu*, Parji *cup*). Whether Proto-Dravidian had them is an open question.',
 		'A fairer test was made while the laws were worked out: if one language is left out, the root is worked out from the others and its word is then predicted. 57% of 20,040 predictions were right.',
-		'The words are those of the Dravidian Etymological Dictionary. In Tamil and Kannada, words of two larger dictionaries join them, the Tamil Lexicon and that of Učida and Rajapurohit, where these name one of its entries. Left out are the entries that have no Proto-Dravidian form, and 86 whose form cannot be read as one root.'
+		'The words are those of the Dravidian Etymological Dictionary. In Tamil and Kannada, words of two larger dictionaries join them, the Tamil Lexicon and that of Učida and Rajapurohit, where these name one of its entries. Left out are the entries that have a cited word at their head instead of a reconstruction.',
+		'Where the letters of an old form leave something open, as in *kUḷak-*, it is read in the way with which the laws give a word of the most languages. The reconstruction of a single branch, such as Proto-South Dravidian I, is read as the Proto-Dravidian root that it would come from, and all laws run on it too.'
 	],
 	languages: ([
 		['Tamil'], ['Malayalam'], ['Kota'], ['Toda'], ['Kannada'], ['Kodagu'], ['Tulu'], ['Telugu'], ['Gondi'], ['Konda'], ['Pengo'], ['Manda'], ['Kui'], ['Kuwi'],

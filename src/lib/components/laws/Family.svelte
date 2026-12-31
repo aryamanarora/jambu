@@ -23,7 +23,7 @@
 {#await got}
 	<div class="loader-line"></div>
 {:then cols}
-	<DerivationTable {cols} {head} fam={lab.fam} file={lab.file} from={lab.source.from} few={lab.source.once ? 1 : undefined} />
+	<DerivationTable {cols} {head} fam={lab.fam} file={lab.file} from={head.from ?? lab.source.from} begin={lab.source.from} few={lab.source.once ? 1 : undefined} />
 {:catch}
 	<p class="muted">The words of the other languages could not be loaded.</p>
 {/await}
