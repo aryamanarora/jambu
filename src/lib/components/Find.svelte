@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One field for everything in Jambu: headwords and their descendants in any language, however
-	// they are typed, meanings, languages and dialects, and sources. It stands in the top line of
-	// every page and, larger, in the middle of the front page.
+	// they are typed, meanings, languages and dialects, texts, and sources. It stands in the top line
+	// of every page and, larger, in the middle of the front page.
 	import { onMount, tick } from 'svelte';
 	import { base } from '$app/paths';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -69,7 +69,7 @@
 		await run();
 		if (typed.trim() !== text) return;
 		await tick(); // until the list shows what was found
-		// a meaning or a language of that very name, else the first word
+		// a meaning, a language or a text of that very name, else the first word
 		const first = form.querySelector<HTMLAnchorElement>('.first a') ?? links()[0];
 		if (first) first.click();
 		else goto(all(text)); // the dictionary cannot be reached at the moment
@@ -172,7 +172,7 @@
 		type="search"
 		name="word"
 		placeholder={large ? 'Words, meanings, languages, sources' : 'Search everything'}
-		aria-label="Search words, meanings, languages and sources"
+		aria-label="Search words, meanings, languages, texts and sources"
 		aria-expanded={open && !!found}
 		aria-controls="find-hits"
 		role="combobox"
@@ -191,8 +191,8 @@
 			<p class="soft">The dictionary could not be reached. Check the connection and type again.</p>
 		</div>
 	{:else if open && found}
-		{@const { meant, heads, later, meanings, languages, sources } = found}
-		{@const others = meanings.count + languages.count + sources.count}
+		{@const { meant, heads, later, meanings, languages, texts, sources } = found}
+		{@const others = meanings.count + languages.count + texts.count + sources.count}
 		<div class="hits" class:two={others} id="find-hits">
 			<div>
 				{@render oldWords(`Old words for ‘${meanings.rows[0]?.name}’`, meant)}
@@ -207,6 +207,7 @@
 				<div>
 					{@render names('Meanings', meanings, meant.count > 0, true)}
 					{@render names('Languages and dialects', languages, found.named)}
+					{@render names('Texts', texts, found.titled)}
 					{@render names('Sources', sources, false)}
 				</div>
 			{/if}

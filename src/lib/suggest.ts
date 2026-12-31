@@ -1,10 +1,11 @@
 /**
  * suggest.ts — what the search box shows while somebody types: headwords and their descendants,
- * and everything in Jambu that has a name of its own (meanings, languages, dialects, sources).
+ * and everything in Jambu that has a name of its own (meanings, languages, dialects, texts, sources).
  */
 import {
 	getAllDialects,
 	getAllLanguages,
+	getCitedTexts,
 	getConceptList,
 	getFilterReferences,
 	suggestHeadsOfConcept,
@@ -14,6 +15,8 @@ import {
 } from './query';
 import type { Reference } from './types';
 import { referenceLabel, referenceTitle } from './render';
+import { looseSpelling } from './spelling';
+import { spellings, yearsText } from './texts';
 import { unicodeSearchFold } from './unicodeSearch';
 
 /** A page that a name leads to. */
@@ -37,9 +40,12 @@ export interface Suggestions {
 	laterFirst: boolean;
 	meanings: Group<NameHit>;
 	languages: Group<NameHit>;
+	texts: Group<NameHit>;
 	sources: Group<NameHit>;
 	/** the typed text is the name of a language or dialect */
 	named: boolean;
+	/** it is the title of a text, and no word */
+	titled: boolean;
 }
 
 /** How well a name fits what was typed: 5 is the same, 0 not at all. */
@@ -57,8 +63,13 @@ const byCount = (count: number) => count / 1e7;
 /** a dialect comes after a language, unless it fits clearly better */
 const DIALECT = -1.5;
 
-function best(list: Named[], typed: string, limit: number): Group<NameHit> {
-	const found = list.map((item) => ({ item, fit: fit(item.text, typed) })).filter((f) => f.fit);
+function best<Item extends Named>(
+	list: Item[],
+	typed: string,
+	limit: number,
+	fits = (item: Item) => fit(item.text, typed)
+): Group<NameHit> {
+	const found = list.map((item) => ({ item, fit: fits(item) })).filter((f) => f.fit);
 	found.sort((a, b) => b.fit + b.item.weight - (a.fit + a.item.weight));
 	return { rows: found.slice(0, limit).map((f) => f.item), count: found.length };
 }
@@ -111,13 +122,28 @@ const sources = once(async (): Promise<Named[]> =>
 	})
 );
 
+/** Titles are typed in as many ways as words are, and an author leads to the texts. */
+const texts = once(async () =>
+	(await getCitedTexts()).map((t) => ({
+		titles: spellings(t.title),
+		text: spellings(t.author).join(' '),
+		href: `/texts/${t.id}`,
+		name: t.title,
+		detail: [t.author, yearsText(t)].filter(Boolean).join(', '),
+		count: t.words,
+		weight: byCount(t.words)
+	}))
+);
+type Title = Awaited<ReturnType<typeof texts>>[number];
+const fitsTitle = (text: Title, typed: string[]) => Math.max(...typed.flatMap((t) => text.titles.map((title) => fit(title, t))));
+
 const none = { rows: [], count: 0 };
 
 /** Words and meanings first, as soon as they are there, then everything. */
 export async function suggest(typed: string, show: (found: Suggestions) => void): Promise<Suggestions> {
 	const text = typed.trim().toLowerCase();
 	const folded = unicodeSearchFold(text);
-	const rest = Promise.all([languages(), sources()]);
+	const rest = Promise.all([languages(), sources(), texts()]);
 	rest.catch(() => {}); // reported when its turn comes
 	const [words, list] = await Promise.all([suggestWords(text), meanings()]);
 	const meaning = list.find((m) => m.text === text);
@@ -130,16 +156,22 @@ export async function suggest(typed: string, show: (found: Suggestions) => void)
 		laterFirst: !!later?.exact && (!head?.exact || later.languages > head.languages),
 		meanings: best(list, text, 8),
 		languages: none,
+		texts: none,
 		sources: none,
-		named: false
+		named: false,
+		titled: false
 	};
 	show(found);
-	const [places, books] = await rest;
+	const [places, books, works] = await rest;
+	const typedAs = [folded, looseSpelling(text)].filter(Boolean);
 	const all = {
 		...found,
 		languages: best(places, folded, 6),
+		// an author comes after a title that fits as well
+		texts: folded.length > 2 ? best(works, folded, 5, (t) => fitsTitle(t, typedAs) || Math.min(fit(t.text, folded), 1)) : none,
 		sources: folded.length > 2 ? best(books, folded, 4) : none,
-		named: places.some((l) => l.text === folded)
+		named: places.some((l) => l.text === folded),
+		titled: !meaning && !head?.exact && !later?.exact && works.some((t) => fitsTitle(t, typedAs) === 5)
 	};
 	show(all);
 	return all;

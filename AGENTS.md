@@ -95,6 +95,19 @@ PRERENDER_LIMIT=50 npm run build && npm run preview
 `fallback` is **`404.html`**, not `200.html` — GitHub Pages ignores a 200 fallback and serves its
 own 404 for unknown paths, so 404.html is the only shell it returns for client-rendered deep links.
 
+## Sound laws
+
+- `/laws` and the derivation on a word page (`Derivation.svelte`) run the same laws on the same words:
+  `src/lib/laws/testWords.ts` decides for both which words are tested and how they are spelled.
+- A law has no exceptions and knows only sounds. Never let it ask for a word, a meaning or a source.
+  What is irregular belongs after `%irregular` or into `exceptions.csv`, in the folder `sound_laws/` of
+  the data repository. Outcomes are computed and never stored.
+- `jambu.db` carries the files of that folder in its table `law_files`. After each `db:stage`, npm runs
+  `scripts/build_laws.mjs` (16 seconds), which makes `static/laws/<family>-<hash>/` from them. To try a
+  changed law of a data checkout on all words, run
+  `node scripts/build_laws.mjs ../data/sound_laws .dbwork/site.db static/laws`.
+- A new family or language goes into `src/lib/laws/source.ts`, with the same names as in the data.
+
 ## Page model invariants
 
 - **Unified entry page.** `/entries/[id]` renders **any node** in the etymon graph — an etymon, a
@@ -104,6 +117,12 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,
   variants, and loans. Rank≥2 alternate etymologies are excluded from the chain and surfaced
   as the "also proposed" line (`getAlternates`).
+- **Texts.** `/texts` lists the texts that dictionaries cite words from, `/texts/[text]` the words of
+  one. A word has the date of the earliest text that it is cited from (`getTextDates` in `query.ts`,
+  `EarliestText.svelte`). Say “earliest text cited”, never “first attested”: the word may be older,
+  and the dictionaries did not read everything. A text's years are the range in which it was written,
+  so the text that dates a word is the one with the earliest *last* year. Texts without words are
+  left out everywhere, and undated ones come last.
 - **Known prod caveat**: the unified entry page relies on dev/build SSR for arbitrary reflex IDs.
   Non-prerendered reflex IDs need a **client-fetch fallback** wired up before deploy — verify this
   is in place if you touch that route or ship.
@@ -115,6 +134,7 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
 - `src/lib/clades.ts` (`CLADE_COLORS`, `CLADE_ORDER`) + `src/lib/cladeTree.ts` (GROUP/SUPER
   hierarchy) + `src/lib/branches.ts` (families and branches on the maps and in lists)
   ↔ `../data/cldf/languages.csv` Clade column.
+- `src/lib/texts.ts` (`KINDS`) ↔ the kinds of texts in `../data/cldf/texts.csv`.
 
 Tags have no copy here: `vite.config.ts` builds their names and groups into the site from the table
 `tag_names` of `.dbwork/jambu.db`, which holds `../data/cldf/tags.csv`. A new tag is a new row there.
@@ -147,6 +167,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`.
+- Time lines (`/texts` and its pages) are thin grey lines on an axis with round years, purple only for
+  the text that is chosen. On a phone they scroll sideways below names that stay in place.
 
 ## Changelog (required for every push)
 
