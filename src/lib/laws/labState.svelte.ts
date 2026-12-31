@@ -6,7 +6,7 @@ import { changesAsText, patch, type Keeper, type LawChange } from './changes.ts'
 import { family } from './classes.ts';
 import { diffs, slots, type Slots } from './explain.ts';
 import { Lab, equal, fits, type Result } from './lab.ts';
-import { bare, type Head, type Language, type Word } from './language.ts';
+import { bare, newWord, setOf, type Language, type Word } from './language.ts';
 import { applyLaw, lawsOf, oddOf, parseFile, parseLaw, run, writeLaw, type Family, type Law, type LawFile } from './laws.ts';
 import { Inventory, ID } from './segments.ts';
 import { account, changeName, rank, unpackVerdict, type Note, type Verdict } from './verdict.ts';
@@ -29,6 +29,8 @@ export type LabSource = {
 	example: string;
 	/** Counts and lists each old word once, by the word that fits best: for families with many spellings of one word. */
 	once?: boolean;
+	/** Only the root of each word is compared: for families whose words have many endings. */
+	roots?: boolean;
 	/** what a reader has to know before the first number, and where more about it is */
 	remark?: { text: string; href?: string; link?: string };
 	/** how its words are tested, one paragraph each; *words* are set as words */
@@ -108,10 +110,10 @@ export class LabState {
 	lines = $derived.by<Row[]>(() => {
 		void this.tick;
 		if (!this.source.once) return this.rows;
-		const best = new Map<Head, { row: Row; cost: number }>();
+		const best = new Map<string, { row: Row; cost: number }>();
 		for (const row of this.rows) {
-			const cost = rank(row.r, this.kind(row)), was = best.get(row.word.head);
-			if (!was || cost < was.cost) best.set(row.word.head, { row, cost });
+			const set = setOf(row.word.head), cost = rank(row.r, this.kind(row)), was = best.get(set);
+			if (!was || cost < was.cost) best.set(set, { row, cost });
 		}
 		return [...best.values()].map((x) => x.row);
 	});
@@ -248,7 +250,7 @@ export class LabState {
 		this.laws = laws;
 		this.odd = odd;
 		this.lab = lab;
-		this.slots = slots(laws, odd);
+		this.slots = slots(laws, odd, this.file.laws);
 		// until a word has been looked into again, its old verdict stands if nothing about it changed
 		for (const row of rows) {
 			const was = old.get(row.word);
@@ -529,13 +531,19 @@ export class LabState {
 	/** What counts as one: a word, or all words of an old word together. */
 	private units(): Row[][] {
 		if (!this.source.once) return this.counted.map((r) => [r]);
-		const by = new Map<Head, Row[]>();
-		for (const row of this.rows) if (!row.word.head.fresh) by.set(row.word.head, [...(by.get(row.word.head) ?? []), row]);
+		const by = new Map<string, Row[]>();
+		for (const row of this.rows) {
+			if (row.word.head.fresh) continue;
+			const set = setOf(row.word.head), same = by.get(set);
+			if (same) same.push(row);
+			else by.set(set, [row]);
+		}
 		return [...by.values()];
 	}
 	/** The other words of the same old word, the nearest first. */
 	besides(row: Row): Row[] {
-		return this.rows.filter((r) => r.word.head === row.word.head && r !== row).sort((a, b) => rank(a.r, this.kind(a)) - rank(b.r, this.kind(b)));
+		const set = setOf(row.word.head);
+		return this.rows.filter((r) => setOf(r.word.head) === set && r !== row).sort((a, b) => rank(a.r, this.kind(a)) - rank(b.r, this.kind(b)));
 	}
 
 	/** How many words each law changes, and how many do not follow it. */
@@ -544,7 +552,10 @@ export class LabState {
 		const at = (id: string) => { let c = by.get(id); if (!c) by.set(id, (c = { changes: 0, breaks: 0, against: 0 })); return c; };
 		for (const row of this.counted) {
 			for (const k of row.r.fired) at(this.laws[k].id).changes++;
-			for (const d of row.v?.why.devs ?? []) at(d.law.id).breaks++;
+			for (const d of row.v?.why.devs ?? []) {
+				at(d.law.id).breaks++;
+				if (d.named) at(d.named.id).breaks++;
+			}
 		}
 		return by;
 	}
@@ -567,6 +578,8 @@ export class LabState {
 				for (const law of s.before[k]) if (applyLaw(law, cur, this.fam) !== cur) add(law, forms[i][1]);
 				for (const law of s.instead[k]) { const x = applyLaw(law, cur, this.fam); if (x !== cur && !equal(x, next)) add(law, forms[i][1]); }
 				for (const law of s.after[k]) if (applyLaw(law, next, this.fam) !== next) add(law, forms[i][1]);
+				const named = s.kept[k];
+				if (named && next !== cur) add(named, forms[i][1]);
 				cur = next;
 			}
 		});
@@ -579,14 +592,14 @@ export class LabState {
 		const { status, law, how, kind, change, q, field, fresh } = filter;
 		const want = loose(q.trim());
 		const k = law ? this.laws.findIndex((l) => l.id === law) : -1;
-		const others = new Map<Head, string>(); // the other spellings of an old word lead to its line too
-		if (want && this.source.once) for (const { word } of this.rows) others.set(word.head, (others.get(word.head) ?? '') + ' ; ' + loose(word.form));
+		const others = new Map<string, string>(); // the other words from an old word lead to its line too
+		if (want && this.source.once) for (const { word } of this.rows) others.set(setOf(word.head), (others.get(setOf(word.head)) ?? '') + ' ; ' + loose(newWord(word)));
 		const rows = this.lines.filter((row) => {
 			// the sets that are only proposed stay apart, except for somebody who searches
 			if (fresh ? !row.word.head.fresh : row.word.head.fresh && !want) return false;
 			if (status && this.status(row) !== status) return false;
 			if (law && how === 'changes' && !row.r.fired.includes(k)) return false;
-			if (law && how !== 'changes' && !row.v?.why.devs.some((d) => d.law.id === law)) return false;
+			if (law && how !== 'changes' && !row.v?.why.devs.some((d) => d.law.id === law || d.named?.id === law)) return false;
 			if (kind && !this.kind(row).split('+').includes(kind)) return false;
 			if (change && !row.v?.why.rest.some((d) => changeName(d, this.inv) === change)) return false;
 			if (!want) return true;
@@ -594,7 +607,7 @@ export class LabState {
 			const has = (s: string) => loose(s).includes(want);
 			const says = (s: string) => new RegExp('(^|[^\\p{L}])' + want.replace(/[^\p{L}\p{N} ]/gu, '\\$&'), 'u').test(loose(s));
 			if ((field === 'any' || field === 'old') && has(w.head.form)) return true;
-			if ((field === 'any' || field === 'word') && (has(w.form) || others.get(w.head)?.includes(want))) return true;
+			if ((field === 'any' || field === 'word') && (has(newWord(w)) || others.get(setOf(w.head))?.includes(want))) return true;
 			return (field === 'any' || field === 'meaning') && says(w.gloss + ' ; ' + w.head.gloss);
 		});
 		if (!want) return rows;
@@ -602,7 +615,7 @@ export class LabState {
 		const near = (s: string) => { const x = loose(s); return x === want || x === want + 'a' ? 0 : x.startsWith(want) ? 1 : 2; };
 		const means = (s: string) => (loose(s).split(/[;,]/).some((x) => x.replace(/\(.*?\)/g, '').replace(/^\s*(to|a|the) /, '').trim() === want) ? 0 : 2);
 		const first = ({ word: w }: Row) => Math.min(
-			field === 'word' || field === 'meaning' ? 2 : near(w.head.form), field === 'old' || field === 'meaning' ? 2 : near(w.form),
+			field === 'word' || field === 'meaning' ? 2 : near(w.head.form), field === 'old' || field === 'meaning' ? 2 : near(newWord(w)),
 			field === 'any' || field === 'meaning' ? Math.min(means(w.head.gloss), means(w.gloss)) : 2
 		) + (w.head.fresh ? 3 : 0);
 		const order = new Map(rows.map((row, i) => [row, first(row) * 1e6 + i]));

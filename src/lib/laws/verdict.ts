@@ -46,7 +46,7 @@ export function otherEnding(out: number[], target: number[], inv: Inventory): bo
 export function judge(why: Why, target: number[], inv: Inventory, crossed = false): Verdict {
 	const v: Verdict = { kind: '', why, ending: false, crossed: false, suffix: null };
 	if (!why.rest.length) {
-		const kinds = why.devs.map((d) => (d.how === 'odd' ? d.law.kind : d.law.fails?.kind) || '');
+		const kinds = why.devs.map((d) => (d.how === 'odd' ? d.law.kind : (d.named?.kind ?? d.law.fails?.kind)) || '');
 		if (!kinds.includes('')) return { ...v, kind: [...new Set(kinds)].join('+') };
 	} else if (!why.devs.length && otherEnding(why.out, target, inv)) return { ...v, kind: 'affix', ending: true };
 	return crossed ? { ...v, kind: 'analogy', crossed: true } : v;
@@ -84,7 +84,7 @@ export function reasons(v: Verdict, inv: Inventory): string[] {
 	if (v.suffix) return [`regular with the suffix ${v.suffix.basis.label}`];
 	if (v.ending) return ['the stem is regular, the ending is another'];
 	return [
-		...v.why.devs.map((d) => (d.how === 'odd' ? d.law.name : d.law.fails?.note || `does not follow “${d.law.name}”`)),
+		...v.why.devs.map((d) => (d.how === 'odd' ? d.law.name : (d.named?.name ?? d.law.fails?.note) || `does not follow “${d.law.name}”`)),
 		...v.why.rest.map((d) => changeName(d, inv))
 	];
 }

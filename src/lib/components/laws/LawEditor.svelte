@@ -47,7 +47,8 @@
 	});
 	onDestroy(() => { delete lab.typing[place]; });
 	const moved = $derived(text.trim() !== first.text || !law);
-	const usable = $derived(!parsed.errors.length && parsed.lines.length > 0);
+	const bare = untrack(() => law?.kind !== undefined && !first.text); // only a name for not following a law
+	const usable = $derived(!parsed.errors.length && (parsed.lines.length > 0 || bare));
 
 	function look() {
 		clearTimeout(wait);
@@ -144,6 +145,7 @@
 		{#if law}<label>Explanation <textarea class="search-box text" rows="3" bind:value={note}></textarea></label>{/if}
 	{/if}
 
+	{#if !bare}
 	<label>{odd ? 'Change' : 'Formula'}
 		<textarea class="search-box word-text formula" rows={Math.max(2, text.split('\n').length)} spellcheck="false" autocapitalize="off" autocomplete="off"
 			placeholder="p > v / V _ V" bind:this={area} bind:value={text}
@@ -162,6 +164,7 @@
 			<dt>Classes</dt><dd>{#each lab.fam.about.slice(0, 10) as c, i}{i ? ', ' : ''}<b>{c.name}</b> {c.about.split(':')[0]}{/each}</dd>
 			<dt>Several lines</dt><dd>are tried in order at each place of the word; the first that fits applies</dd>
 		</dl>
+	{/if}
 	{/if}
 
 	{#if !law && !odd}

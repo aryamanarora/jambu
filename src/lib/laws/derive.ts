@@ -35,6 +35,21 @@ export function columnsOf(lab: Lab, words: Word[]): Column[] {
 	return [...by.values()].sort((a, b) => good(b) - good(a) || a.label.length - b.label.length || b.words.length - a.words.length);
 }
 
+/** Languages that went the same way for longer stand closer together; otherwise they keep their order. */
+export function sideBySide(cols: Column[]): Column[] {
+	const paths = new Map(cols.map((c) => [c, [c.form, ...[...c.steps].map(([law, form]) => law.id + ':' + key(form))]]));
+	const arrange = (group: Column[], depth: number): Column[] => {
+		if (group.length < 3) return group;
+		const next = new Map<string, Column[]>();
+		for (const c of group) {
+			const step = paths.get(c)![depth] ?? '';
+			next.set(step, [...(next.get(step) ?? []), c]);
+		}
+		return [...next].flatMap(([step, same]) => (step ? arrange(same, depth + 1) : same));
+	};
+	return arrange(cols, 0);
+}
+
 /** The rows of the table: the old form, then every law that changes it in at least one language. */
 export function linesOf(cols: Column[], order: Law[], inv: Inventory): Line[] {
 	const now = cols.map((c) => inv.cut(c.form));

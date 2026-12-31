@@ -36,7 +36,7 @@
 	<title>Sound laws — Jambu</title>
 	<meta
 		name="description"
-		content="Sound laws that run on every word of Jambu, from Old Indo-Aryan to Pali, Prakrit and Hindi, with every exception listed. Change a law or write one and see what it does."
+		content="Sound laws that run on every word of Jambu, from Old Indo-Aryan to Pali, Prakrit and eight modern languages, with every exception listed. Change a law or write one and see what it does."
 	/>
 </svelte:head>
 

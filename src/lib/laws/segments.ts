@@ -40,7 +40,7 @@ const CONS: Record<string, Con> = {
 	t: ['stop', 'dental', false], d: ['stop', 'dental', true], n: ['nasal', 'dental', true],
 	ṯ: ['stop', 'alveolar', false], ḏ: ['stop', 'alveolar', true], ṉ: ['nasal', 'alveolar', true],
 	p: ['stop', 'labial', false], b: ['stop', 'labial', true], m: ['nasal', 'labial', true],
-	ɓ: ['stop', 'labial', true], ɗ: ['stop', 'dental', true], ɠ: ['stop', 'velar', true], ʄ: ['stop', 'palatal', true],
+	ɓ: ['stop', 'labial', true], ɗ: ['stop', 'dental', true], ɠ: ['stop', 'velar', true], ʄ: ['stop', 'palatal', true], ᶑ: ['stop', 'retroflex', true],
 	ṁ: ['nasal', 'any', true],
 	y: ['glide', 'palatal', true], v: ['glide', 'labial', true], w: ['glide', 'labial', true], ʋ: ['glide', 'labial', true],
 	ɥ: ['glide', 'palatal', true],

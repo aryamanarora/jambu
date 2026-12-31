@@ -1,10 +1,10 @@
 // The languages the lab can test, by family, and what a reader has to know about each family.
-import { CentralIndoAryan, MiddleIndoAryan } from './language.ts';
+import { MiddleIndoAryan, NewIndoAryan } from './language.ts';
 import type { LabSource } from './labState.svelte.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
-export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'keys' | 'example' | 'once' | 'remark' | 'how' | 'languages'> & {
+export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
@@ -20,14 +20,22 @@ export const INDO_ARYAN: FamilyInfo = {
 	example: 'hasta',
 	how: [
 		'Test words are all words that the dictionary marks as inherited from an Old Indo-Aryan word. Loans are left out.',
-		'The dictionary gives a headword, but the word itself often continues it with a suffix: Hindi *gʰoṛā* goes back to *gʰōṭaka*, not to *gʰōṭa*. The ending of the attested word decides which one it is tested from, and each word says so. A Hindi verb is tested in the 3rd person singular.',
-		'Sounds that the spelling leaves open are not compared: a *y* or *v* that only fills the gap between two vowels.'
+		'The dictionary gives a headword, but the word itself often continues it with a suffix: Hindi *gʰoṛā* goes back to *gʰōṭaka*, not to *gʰōṭa*. The ending of the attested word decides which one it is tested from, and each word says so. The verbs of the modern languages are tested in the 3rd person singular, because their infinitives have an ending of another origin.',
+		'Sounds that the spelling leaves open are not compared: a *y* or *v* that only fills the gap between two vowels, the length of *i* and *u* in Gujarati, Nepali, Bengali and Odia, and *ś* and *ṣ* beside *s* in the last three.'
 	],
 	languages: [
 		{ id: 'Pa', name: 'Pali', make: (id, name, fam) => new MiddleIndoAryan(id, name, fam) },
 		{ id: 'Pk', name: 'Prakrit', make: (id, name, fam) => new MiddleIndoAryan(id, name, fam) },
-		// the survey of Kannauji, a sister of Hindi, stands under Hindi in the dictionary
-		{ id: 'H', name: 'Hindi-Urdu', skip: ['kannauji'], make: (id, name, fam) => new CentralIndoAryan(id, name, fam) }
+		// `skip`: surveys of a sister language that stand under the big one in the dictionary, such as
+		// Kannauji under Hindi, and two that write Bengali as it sounds
+		{ id: 'H', name: 'Hindi-Urdu', skip: ['kannauji'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /nā$/ }) },
+		{ id: 'P', name: 'Punjabi', skip: ['bagri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[aᵃ]?[ṇn]ā$/ }) },
+		{ id: 'S', name: 'Sindhi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ai]ṇu$/, cases: true }) },
+		{ id: 'G', name: 'Gujarati', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=h)[eɛ]v[ũu]$|v[ũu]$/, cases: true, quantity: false }) },
+		{ id: 'M', name: 'Marathi', skip: ['bundeli'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /i?ṇ(ẽ|e)$/, cases: true }) },
+		{ id: 'N', name: 'Nepali', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /a?nu$/, cases: true, quantity: false, letters: [[/[śṣ]/g, 's']] }) },
+		{ id: 'B', name: 'Bengali', skip: ['kim-kim-sangma-ahmad2011tripura', 'kim-kim-sangma2012garo'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=ā)n[ao]$|(?<=[aāeiou])[ov]ā$|ā$/, alike: true, quantity: false, letters: [[/[śṣ]/g, 's'], [/ṇ/g, 'n'], [/(?<=[aāeiu]\u0303?)o(?=[aāei])/gu, 'v']] }) },
+		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, quantity: false, letters: [[/[śṣ]/g, 's']] }) }
 	]
 };
 export const FAMILIES = [INDO_ARYAN];
