@@ -62,6 +62,7 @@
 	--t4: #1f4e9c;
 	--t5: #665500;
 	--t6: #9c2236;
+	--band: #b886c7; /* the chosen one of several bands, which are --a1 */
 
 	--font-serif: 'Jambu Serif', 'Charis SIL', Charter, Georgia, serif;
 	--font-phon: var(--font-serif);
@@ -110,6 +111,7 @@
 	--t4: #b0cbf9;
 	--t5: #e0cf74;
 	--t6: #f7aeb7;
+	--band: #a46fb8;
 }
 
 *,

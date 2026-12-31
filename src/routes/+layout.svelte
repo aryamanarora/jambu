@@ -58,7 +58,7 @@
 
 	// Pages with a large map or a timeline use the whole width of the window. The isogloss map also
 	// keeps to its height: it does not scroll, and has its panels floating above it.
-	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/languages', '/texts', '/texts/[text]', '/entries/[entry]'];
+	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/changes', '/languages', '/texts', '/texts/[text]', '/entries/[entry]'];
 	const wide = $derived(WIDE_ROUTES.includes(page.route.id ?? ''));
 	const fullBleed = $derived(page.route.id === '/isoglosses');
 </script>

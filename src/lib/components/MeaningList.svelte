@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { base } from '$app/paths';
-	import { spellingStart, type MeaningList, type MeaningsBySpelling } from '$lib/meaning';
+	import { meaningName, spellingStart, type MeaningList, type MeaningsBySpelling } from '$lib/meaning';
 
 	const kept = new Map<string, Promise<unknown>>();
 	/** A file of this section, fetched once. */
@@ -30,7 +30,6 @@
 	// Every meaning with the number of languages that have a word for it, filtered by the fields above.
 	import { startsWord } from '$lib/match';
 	import { typedSpellings } from '$lib/spelling';
-	import { meaningName } from '$lib/suggest';
 	import Rows from './Rows.svelte';
 
 	let {

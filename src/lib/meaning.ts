@@ -1,7 +1,14 @@
 /**
  * meaning.ts — what the page of a meaning shows: the word of each language for it, and the older
- * words that these come from. scripts/meaning_words.py chooses them.
+ * words that these come from. scripts/meaning_words.py chooses them. And how the meaning changed,
+ * which scripts/meaning_changes.py finds out.
  */
+
+/** Meanings are named in capitals in the data, such as TASTE (SOMETHING) or MONDAY. */
+export const meaningName = (name: string): string =>
+	name.toLowerCase().replace(PROPER, (words) => words.replace(/\b[a-z]/g, (letter) => letter.toUpperCase()));
+const PROPER =
+	/\b(i|(mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|(sept|nov|dec)ember|october|christmas|buddha|orion|ursa major|jew|han chinese|americas)\b/g;
 
 /** An older word that words for this meaning come from. */
 export interface Origin {
@@ -43,6 +50,27 @@ export interface MeaningWord extends OtherWord {
 	others: OtherWord[];
 }
 
+/** An old word whose meaning changed. */
+export interface ChangedWord {
+	/** public id of its entry */
+	id: string;
+	word: string;
+	gloss: string;
+	/** the words of today that have the new meaning, those of the largest languages first */
+	now: { language: string; name: string; word: string }[];
+}
+
+/** A meaning that turned into the one of the page, or one that it turned into. */
+export interface MeaningChange {
+	/** the number of the other meaning; 0 if it is not in the list */
+	id: number;
+	name: string;
+	/** in how many languages of today */
+	languages: number;
+	/** those of the most languages first */
+	words: ChangedWord[];
+}
+
 export interface Meaning {
 	id: number;
 	name: string;
@@ -54,33 +82,59 @@ export interface Meaning {
 	origins: Origin[];
 	/** one for each language, in the usual order of languages */
 	words: MeaningWord[];
+	/** what its words used to mean, the most widespread changes first */
+	before: MeaningChange[];
+	/** what its old words mean now */
+	after: MeaningChange[];
 }
 
 /** The same with everything that repeats written once: a page holds it as one short string. */
-export type PackedMeaning = Omit<Meaning, 'origins' | 'words'> & { packed: string };
+export type PackedMeaning = Omit<Meaning, 'origins' | 'words' | 'before' | 'after'> & { packed: string };
 
 export type LanguageRow = [id: string, name: string, clade: string, long: number | null, lat: number | null, old: 0 | 1, words: number];
 type OtherRow = [word: string, origin: number, loan: 0 | 1];
 /** As scripts/meaning_words.py writes them. */
 export type OriginRow = [id: string, word: string, language: string, gloss: string, languages: number, group?: 1];
 export type WordRow = [language: string, word: string, origin: number, known: 0 | 1 | 2, loan: 0 | 1, giver: string, ...others: OtherRow[]];
+export type ChangeRow = [
+	id: number,
+	name: string,
+	languages: number,
+	words: [id: string, word: string, gloss: string, now: [language: string, word: string][]][]
+];
 export interface PackedWords {
 	origins: OriginRow[];
 	words: WordRow[];
 	languages: LanguageRow[];
+	before: ChangeRow[];
+	after: ChangeRow[];
+	/** names of the languages that only the changes have */
+	others: [id: string, name: string][];
 }
 
 const KNOWN = ['no', 'linked', 'guessed'] as const;
 const otherWord = ([word, origin, loan]: OtherRow): OtherWord => ({ word, origin, loan: !!loan });
 
 export function unpackMeaning({ packed, ...rest }: PackedMeaning): Meaning {
-	const { origins, words, languages }: PackedWords = JSON.parse(packed);
+	const { origins, words, languages, before, after, others }: PackedWords = JSON.parse(packed);
 	const byId = new Map(
 		languages.map(([id, name, clade, long, lat, old, words]): [string, MeaningLanguage] => [
 			id,
 			{ id, name, clade, long, lat, old: !!old, words }
 		])
 	);
+	const names = new Map([...languages.map(([id, name]): [string, string] => [id, name]), ...others]);
+	const change = ([id, name, languages, words]: ChangeRow): MeaningChange => ({
+		id,
+		name,
+		languages,
+		words: words.map(([id, word, gloss, now]) => ({
+			id,
+			word,
+			gloss,
+			now: now.map(([language, word]) => ({ language, name: names.get(language)!, word }))
+		}))
+	});
 	return {
 		...rest,
 		origins: origins.map(([id, word, language, gloss, languages, group]) => ({ id, word, language, gloss, languages, group: !!group })),
@@ -92,15 +146,35 @@ export function unpackMeaning({ packed, ...rest }: PackedMeaning): Meaning {
 			known: KNOWN[known],
 			giver,
 			others: others.map(otherWord)
-		}))
+		})),
+		before: before.map(change),
+		after: after.map(change)
 	};
 }
+
+/** What a change looks like to the two functions below: old words, each with the id of its entry first. */
+type OldWords = { words: { id: string }[] };
+
+/** The change that an old word went through. An address names a change by one of its old words, as
+ *  the numbers of old meanings are not lasting: which one is listed depends on the data. */
+export const changeOf = <C extends OldWords>(changes: C[], word: string): C | undefined =>
+	changes.find(({ words }) => words[0].id === word) ?? changes.find(({ words }) => words.some(({ id }) => id === word));
+
+/** The old word to name a change by: the first that leads back to it. */
+export const changeKey = <C extends OldWords>(changes: C[], change: C): string =>
+	(change.words.find(({ id }) => changeOf(changes, id) === change) ?? change.words[0]).id;
 
 /** A row of the list of all meanings. */
 export type MeaningRow = [id: number, name: string, topic: number, category: string, languages: number, words: number];
 export interface MeaningList {
 	topics: string[];
 	meanings: MeaningRow[];
+}
+/** A row of the list of all changes of meaning; `was` names it on the page of the new meaning. */
+export type ChangeListRow = [old: string, id: number, name: string, topic: number, languages: number, was: string];
+export interface ChangeList {
+	topics: string[];
+	changes: ChangeListRow[];
 }
 /** For each loose spelling (spelling.ts) of a word: the meanings that it expresses, and in how many
  *  languages, one after the other. */

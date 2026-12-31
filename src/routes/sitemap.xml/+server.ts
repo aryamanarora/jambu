@@ -15,6 +15,7 @@ export function GET() {
 		'/entries',
 		'/reflexes',
 		'/concepts',
+		'/changes',
 		'/languages',
 		'/texts',
 		'/references',
