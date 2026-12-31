@@ -11,7 +11,11 @@
 	const counts = $derived(new Map(view.byLanguage.map(({ id, words }) => [id, words])));
 	const choose = (key: 'language' | 'from' | 'source', value: string) =>
 		onfind({ ...view.search, [key]: view.search[key] === value ? '' : value });
-	const SHOWN = 7;
+	/** the languages that a source is about, without those that it only cites now and then */
+	const focus = $derived(view.page.languages?.filter(({ words }, _, [most]) => words > most.words / 20).map(({ id }) => id));
+	/** the names of the languages alone stand in two columns */
+	const alone = $derived(!view.tally?.origins.length && view.sourceCount < 2);
+	const SHOWN = $derived(alone ? 14 : 7);
 </script>
 
 {#snippet column(title: string, key: 'language' | 'from' | 'source', list: Counted[], total: number, value: (one: Counted) => string)}
@@ -26,21 +30,28 @@
 	</section>
 {/snippet}
 
-<p class="shown muted">How many of the {view.searching ? 'found words' : 'words'} are from each language</p>
+{#if !view.page.placeless}<p class="shown muted">
+	{view.only ? `${view.only.name} on the map` : `How many of the ${view.searching ? 'found words' : 'words'} are from each language`}
+</p>{/if}
 <div class="shows" class:counting={view.counting}>
-	<CountMap
-		languages={view.languages}
-		{counts}
-		label="Map of the languages that the listed words are from."
-		says={(n) => (n ? `${number(n)} ${n === 1 ? 'word' : 'words'}` : 'None of these words')}
-		again="Tap again to list its words"
-		onpick={([, name]) => choose('language', name)}
-	/>
-	<div class="map-key">
+	{#if !view.page.placeless}
+		<CountMap
+			languages={view.languages}
+			{counts}
+			{focus}
+			label="Map of the languages that the listed words are from."
+			says={(n) => (n ? `${number(n)} ${n === 1 ? 'word' : 'words'}` : 'None of these words')}
+			again="Tap again to list its words"
+			onpick={([, name]) => choose('language', name)}
+		/>
+	{/if}
+	<div class="map-key" class:alone>
 		{#if view.tally?.origins.length}
 			{@render column('Comes from', 'from', view.tally.origins, view.tally.origins.length, ({ id, name }) => `${name} [${id}]`)}
 		{/if}
-		{@render column('Language', 'language', view.byLanguage, view.byLanguage.length, ({ name }) => name)}
+		{#if !view.only && (view.byLanguage.length > 1 || view.search.language)}
+			{@render column('Language', 'language', view.byLanguage, view.byLanguage.length, ({ name }) => name)}
+		{/if}
 		{#if view.sourceCount > 1}
 			{@render column('Source', 'source', view.bySource, view.sourceCount, ({ id, name }) => `${name} [${id}]`)}
 		{/if}
@@ -72,6 +83,13 @@
 	}
 	.map-key .row {
 		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.alone section {
+		columns: 2;
+		column-gap: 1.8rem;
+	}
+	.alone h2 {
+		column-span: all;
 	}
 	/* the marks above a letter are higher than the line */
 	.map-key .row > .word-text {

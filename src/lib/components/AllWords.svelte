@@ -26,16 +26,20 @@
 	} = $props();
 
 	const number = (n: number) => n.toLocaleString('en');
-	const ORDERS: [WordOrder, string][] = [
+	const orders = $derived<[WordOrder, string][]>([
 		['origin', 'old word'],
 		['word', 'word'],
-		['language', 'language']
-	];
+		...(view.only ? [] : [['language', 'language'] as [WordOrder, string]])
+	]);
 	const { answer, waiting } = $derived(view);
+	/** the languages of a source */
+	const spoken = $derived(view.only ? ` of ${view.only.name}` : view.page.languages ? ` in ${view.page.languages.length} languages` : '');
 	const left = $derived(answer ? answer.count - answer.rows.length : 0);
 </script>
 
-<ListAndMap>
+{#snippet map()}<WordsMap {view} {onfind} />{/snippet}
+
+<ListAndMap map={view.only && view.page.placeless ? undefined : map}>
 	{#snippet search()}
 		<FieldSearch
 			label="Search the words"
@@ -44,7 +48,7 @@
 				...(view.search.any ? [{ key: 'any' as const, label: 'Anywhere' }] : []),
 				{ key: 'word', label: 'Word', hint: 'gaanv' },
 				{ key: 'meaning', label: 'Meaning', hint: 'village' },
-				{ key: 'language', label: 'Language', hint: 'Khowar, or Dardic' },
+				...(view.only ? [] : [{ key: 'language' as const, label: 'Language', hint: 'Khowar, or Dardic' }]),
 				{ key: 'from', label: 'Comes from', hint: 'grāma', more: true },
 				{
 					key: 'kind',
@@ -60,7 +64,7 @@
 	{#snippet head()}
 		{@render title()}
 		<p class="muted" aria-live="polite">
-			{view.searching && answer ? `${number(answer.count)} of ` : ''}{number(view.page.total)} words
+			{view.searching && answer ? `${number(answer.count)} of ${number(view.page.total)} words` : `${number(view.page.total)} words${spoken}`}
 		</p>
 	{/snippet}
 	{#snippet about()}
@@ -68,14 +72,14 @@
 		{#if answer?.meaning && view.search.meaning}
 			<p><a href="{base}/concepts/{answer.meaning.id}">{answer.meaning.name}</a> has a page of its own, with a map of its words.</p>
 		{/if}
-		<SortedBy orders={ORDERS} order={view.order} onchoose={(order) => view.sort(order)} />
+		<SortedBy {orders} order={view.order} onchoose={(order) => view.sort(order)} />
 	{/snippet}
 
 	{#if view.failure}
 		<QueryError error={view.failure} />
 	{:else if answer}
 		<div class:waiting>
-			<WordTable words={answer.rows} families={view.order === 'origin'} search={view.search} source={!view.page.of} />
+			<WordTable words={answer.rows} families={view.order === 'origin'} search={view.search} of={view.page.of} alike={!!view.only} />
 			{#if left > 0}
 				<button disabled={view.growing || waiting} onclick={() => view.more()}
 					>Show {number(Math.min(100, left))} more {left === 1 ? 'word' : 'words'}</button
@@ -87,8 +91,6 @@
 	{:else}
 		<p class="muted first" aria-busy="true">Fetching the words…</p>
 	{/if}
-
-	{#snippet map()}<WordsMap {view} {onfind} />{/snippet}
 </ListAndMap>
 
 <style>

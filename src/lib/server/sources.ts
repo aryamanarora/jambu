@@ -3,10 +3,8 @@ import { citationParts } from '$lib/citation';
 import { readVarints } from '$lib/dbCodec';
 import { referenceProgress } from '$lib/referenceStatus';
 import { referenceLabel } from '$lib/render';
-import type { SourcesPage } from '$lib/sources';
-import type { Reference } from '$lib/types';
-import type { WordsPage } from '$lib/wordsView.svelte';
-import { allReferences, getDb, getReferenceRow, once, textsDatedBy } from './db';
+import type { SourcePage, SourcesPage } from '$lib/sources';
+import { allReferences, getDb, getReferenceRow, languageList, once, textsDatedBy } from './db';
 
 interface Spoken {
 	rid: number;
@@ -19,6 +17,9 @@ const languagesByRid = () =>
 		'languages of sources',
 		() => new Map((getDb().prepare('SELECT rowid AS rid, id, name, clade FROM languages').all() as Spoken[]).map((l) => [l.rid, l]))
 	);
+/** The languages that a map can show. */
+const languagesWithPlace = () =>
+	once('languages with a place', () => new Set(languageList().flatMap(([id, , , long, , , time]) => (long === null || time === 2 ? [] : [id]))));
 /** How many words each source has in each language, the largest number first. */
 const wordsBySource = () =>
 	once('words of sources', () => {
@@ -58,22 +59,17 @@ export function sourcesPage(): SourcesPage {
 	};
 }
 
-/** What the finished page of one source has in it. */
-export interface SourcePage extends WordsPage {
-	source: Reference;
-	name: string;
-	/** the texts that have their dates from it */
-	texts: ReturnType<typeof textsDatedBy>;
-}
 export function sourcePage(id: string): SourcePage | null {
 	const source = getReferenceRow(id);
 	if (!source) return null;
-	const spoken = languagesByRid();
+	const [spoken, placed] = [languagesByRid(), languagesWithPlace()];
+	const languages = (wordsBySource().get(id) ?? []).map(([rid, words]) => ({ id: spoken.get(rid)!.id, name: spoken.get(rid)!.name, words }));
 	return {
 		path: `/references/${id}`,
 		of: id,
 		total: source.lemma_count ?? 0,
-		languages: (wordsBySource().get(id) ?? []).map(([rid, words]) => ({ id: spoken.get(rid)!.id, name: spoken.get(rid)!.name, words })),
+		languages,
+		placeless: !languages.some((language) => placed.has(language.id)),
 		sources: [],
 		sourceCount: 0,
 		source,

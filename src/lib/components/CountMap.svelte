@@ -9,17 +9,22 @@
 		languages,
 		counts,
 		plain = false,
+		focus,
 		label,
 		says,
 		again,
 		onpick
 	}: {
-		/** Of these the living ones with a place are on the map. */
+		/** Of these the living ones with a place are on the map. If most of what is counted is from
+		 *  languages that nobody speaks today, the map has all that are counted, but no areas: how far an
+		 *  old language reached is not known here. */
 		languages: LanguageListRow[];
 		/** by the ids of the languages */
 		counts: Map<string, number>;
 		/** shows only which languages have a number at all */
 		plain?: boolean;
+		/** Moves in on these languages, and names their neighbours. */
+		focus?: string[];
 		/** what the map shows, for those who do not see it */
 		label: string;
 		/** what is said of a language with this number, if anything */
@@ -39,21 +44,31 @@
 	const cut = (name: string) => (name.length > LONGEST ? `${name.slice(0, LONGEST - 1).trimEnd()}…` : name);
 	let hot = $state<string | null>(null);
 
+	const LIVING = 0;
+	const OLD = 1; // and not reconstructed
+	const old = $derived.by(() => {
+		const sums = [0, 0, 0];
+		for (const [id, , , long, , , time] of languages) if (long !== null) sums[time] += counts.get(id) ?? 0;
+		return sums[OLD] > sums[LIVING];
+	});
 	const places = $derived(
 		languages.flatMap((of) => {
 			const [id, , , long, lat, , time] = of;
-			return time || long === null || lat === null ? [] : [{ id, long, lat, of }];
+			const shown = old ? time !== 2 && counts.has(id) : time === LIVING;
+			return !shown || long === null || lat === null ? [] : [{ id, long, lat, of, open: time === OLD }];
 		})
 	);
-	const cuts = $derived(plain ? [] : shadesOf(places.map(({ id }) => counts.get(id) ?? 0)));
+	const [west, east, south, north] = REGION;
+	const inSight = $derived(places.filter(({ id, long, lat }) => counts.has(id) && long > west && long < east && lat > south && lat < north));
+	const cuts = $derived(plain ? [] : shadesOf(inSight.map(({ id }) => counts.get(id)!)));
 	const shade = (i: number) => `--s${4 - cuts.length + i}`;
 	const marks = $derived(
 		places.map((place): Mark => {
 			const [, name, , , , words] = place.of;
 			const value = counts.get(place.id) ?? 0;
 			const mark = { ...place, value, words, size: words > 4000 ? 15 : words > 900 ? 14 : 13 };
-			if (!value) return { ...mark, text: '', ink: '--a0', quiet: true };
-			if (plain) return { ...mark, text: cut(name), ink: '--ink', fill: '--s3' };
+			if (!value) return { ...mark, text: cut(name), ink: '--muted', quiet: true, aside: true };
+			if (plain) return { ...mark, text: cut(name), ink: '--ink', fill: old ? undefined : '--s3' };
 			const step = cuts.filter((from) => value >= from).length;
 			const near = step >= Math.min(2, cuts.length);
 			return {
@@ -62,20 +77,20 @@
 				parts: [`${cut(name)} `, number(value), ''],
 				accent: near ? '--ink' : '--muted',
 				ink: near ? '--ink' : '--muted',
-				fill: shade(step),
+				fill: old ? undefined : shade(step),
 				quiet: !near
 			};
 		})
 	);
 	const legend = $derived(
-		cuts.length
+		cuts.length && !old
 			? [`under ${number(cuts[0])}`, ...cuts.map((from, i) => (cuts[i + 1] ? `${number(from)}–${number(cuts[i + 1] - 1)}` : `${number(from)} and more`))]
 			: []
 	);
 </script>
 
 <div class="plate">
-	<AreaMap {marks} names region={REGION} {label} bind:hot onpick={({ of }) => onpick(of)}>
+	<AreaMap {marks} names region={REGION} {focus} own={focus?.length === 1 ? focus[0] : undefined} {label} bind:hot onpick={({ of }) => onpick(of)}>
 		{#snippet tip({ of: [, name, clade], value })}
 			{@const branch = BRANCHES[branchOf(clade)]?.name}
 			<div>{name}{#if branch && branch !== name}<span class="muted">, {branch}</span>{/if}</div>

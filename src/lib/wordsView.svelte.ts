@@ -23,6 +23,8 @@ export interface WordsPage {
 	start?: number;
 	/** how many words each language has here; without it, how many it has at all */
 	languages?: Counted[];
+	/** The map can show none of these languages: they are reconstructed, or nobody has recorded a place. */
+	placeless?: boolean;
 	/** the largest sources, and how many there are */
 	sources: Counted[];
 	sourceCount: number;
@@ -48,6 +50,8 @@ const everyLanguage = once(() => pageFile<LanguageListRow[]>('languages/list.jso
 
 export class WordsView implements Searched<WordSearch, Place> {
 	readonly page: WordsPage;
+	/** the one language that all words of the source are from */
+	readonly only: Counted | undefined;
 	languages = $state.raw<LanguageListRow[]>([]);
 	search = $state.raw<WordSearch>(NO_SEARCH);
 	order = $state<WordOrder>('origin');
@@ -60,6 +64,7 @@ export class WordsView implements Searched<WordSearch, Place> {
 
 	constructor(page: WordsPage) {
 		this.page = page;
+		if (page.languages?.length === 1) this.only = page.languages[0];
 	}
 	async load() {
 		this.languages = await everyLanguage().catch(() => []); // the map stays empty then
@@ -103,6 +108,7 @@ export class WordsView implements Searched<WordSearch, Place> {
 	#pause: ReturnType<typeof setTimeout> | undefined;
 	/** So many words of the list, once the reader has stopped typing for this long. */
 	#fetch(size = SIZE, pause = 0) {
+		if (!this.page.total) return;
 		clearTimeout(this.#pause);
 		this.failure = null;
 		const [asked, searched, search] = [this.#asked, this.#searched, this.search];

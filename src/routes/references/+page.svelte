@@ -7,7 +7,7 @@
 	import FieldSearch from '$lib/components/FieldSearch.svelte';
 	import ListAndMap from '$lib/components/ListAndMap.svelte';
 	import SortedBy from '$lib/components/SortedBy.svelte';
-	import { ENTERED, PERIODS, type SourceOrder } from '$lib/sources';
+	import { ENTERED, PERIODS, type SourceOrder, type SourceRow } from '$lib/sources';
 	import { SourcesView } from '$lib/sourcesView.svelte';
 
 	let { data } = $props();
@@ -25,9 +25,18 @@
 		['name', 'author'],
 		['year', 'year']
 	];
-	const periodName = (years: string) => years.replace(/^–(\d+)$/, 'Until $1').replace(/^(\d+)–$/, 'Since $1');
-	/** the language that was asked for, if it is one */
-	const only = $derived(view.found.languages?.size === 1 ? data.languages[[...view.found.languages][0]].name : '');
+	const periodName = (years: string) => years.replace('–1899', 'Before 1900').replace(/^(\d+)–$/, 'Since $1');
+	/** whose words are counted */
+	const counted = $derived.by(() => {
+		const asked = view.found.languages;
+		return !asked ? 'Words' : asked.size === 1 ? `${data.languages[[...asked][0]].name} words` : 'Words found';
+	});
+	/** What a source has, with its main language, which is not on the map if nobody speaks it today. */
+	function contents({ words, languages, texts }: SourceRow): string {
+		if (!words) return texts ? `gives the dates of ${count(texts, 'text')}` : 'has no words here';
+		const main = languages[0] && data.languages[languages[0][0]].name;
+		return languages.length > 1 ? `has ${count(words, 'word')} from ${languages.length} languages, the most from ${main}` : `has ${count(words, 'word')} of ${main}`;
+	}
 	const choose = (key: 'language' | 'year' | 'entered', value: string) =>
 		find({ ...view.search, [key]: view.search[key] === value ? '' : value });
 </script>
@@ -78,7 +87,7 @@
 	<table onpointerleave={() => (view.pointed = null)}>
 		<colgroup><col class="name" /><col /><col class="spoken" /><col class="count" /></colgroup>
 		<thead>
-			<tr><th>Source</th><th>Title</th><th>Languages</th><th class="n">{only ? `${only} words` : 'Words'}</th></tr>
+			<tr><th>Source</th><th>Title</th><th>Languages</th><th class="n"><span>{counted}</span></th></tr>
 		</thead>
 		<tbody>
 			{#each view.listed as { source, words } (source.id)}
@@ -101,7 +110,7 @@
 		<p class="shown" aria-live="off">
 			{#if view.pointed}
 				{view.pointed.name}
-				<span class="muted">{view.pointed.words ? `has ${count(view.pointed.words, 'word')} from ${count(view.pointed.languages.length, 'language')}` : 'has no words here'}</span>
+				<span class="muted">{contents(view.pointed)}</span>
 			{:else}
 				<span class="muted">How many of the {view.searching ? 'found' : ''} sources have words of each language</span>
 			{/if}
@@ -157,6 +166,13 @@
 		padding-right: 0;
 		font-variant-numeric: lining-nums tabular-nums;
 		text-align: right;
+	}
+	/* a long name goes on to the left, where there is room */
+	th.n {
+		overflow: visible;
+	}
+	th.n span {
+		float: right;
 	}
 	.pointed .n {
 		color: var(--accent);

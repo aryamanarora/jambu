@@ -16,15 +16,19 @@
 		words,
 		families,
 		search,
-		source = true
+		of,
+		alike = false
 	}: {
 		words: Lemma[];
 		/** below the old word that they come from */
 		families: boolean;
 		/** what is typed, to be marked in the words */
 		search: WordSearch;
-		/** says who recorded a word; otherwise only where in the one source it stands */
-		source?: boolean;
+		/** the source that all of them are from; it is not named then, but where in it a word stands is.
+		 *  That it was read from a scan by computer is said once at the top of its page. */
+		of?: string;
+		/** all of them are from one language, which is not named then */
+		alike?: boolean;
 	} = $props();
 
 	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
@@ -33,21 +37,25 @@
 	/** the old word that a word comes from, or that it is itself */
 	const oldWord = (word: Lemma) => word.origin_lemma ?? (word.relation ? null : word);
 	const isLoan = (word: Lemma) => word.relation === 'borrowed' || (word.tags ?? '').split(/\s+/).some(isLoanTag);
-	const columns = $derived(3 + (families ? 0 : 1) + (source ? 1 : 0));
+	const placeIn = (word: Lemma) => word.references?.find(({ id }) => id === of)?.locator;
+	const source = $derived(of === undefined ? 'Source' : words.some(placeIn) ? 'Page or number' : '');
+	const columns = $derived((alike ? 2 : 3) + (families ? 0 : 1) + (source ? 1 : 0));
 	const typed = $derived({ word: search.word || search.any, meaning: search.meaning || search.any });
 </script>
 
-<table>
+<table class:alike>
 	<colgroup>
-		<col class="language" /><col class="word" /><col />
+		{#if !alike}<col class="language" />{/if}
+		<col class="word" /><col />
 		{#if !families}<col class="from" />{/if}
-		{#if source}<col class="source" />{/if}
+		{#if source}<col class={of === undefined ? 'source' : 'place'} />{/if}
 	</colgroup>
 	<thead class="visually-hidden">
 		<tr>
-			<th>Language</th><th>Word</th><th>Meaning</th>
+			{#if !alike}<th>Language</th>{/if}
+			<th>Word</th><th>Meaning</th>
 			{#if !families}<th>Comes from</th>{/if}
-			{#if source}<th>Source</th>{/if}
+			{#if source}<th>{source}</th>{/if}
 		</tr>
 	</thead>
 	<tbody>
@@ -57,7 +65,7 @@
 				<tr class="family">
 					<th colspan={columns}>
 						{#if old}
-							<a href="{base}/entries/{old.id}"><FormWord word={old.word || '…'} ocr={old.ocr} highlight={search.from} relaxed /></a>
+							<a href="{base}/entries/{old.id}"><FormWord word={old.word || '…'} ocr={!of && old.ocr} highlight={search.from} relaxed /></a>
 							{#if old.gloss}‘{@html highlightHtml(safe(old.gloss), old === word ? typed.meaning : '', true)}’{/if}
 							<span class="muted">{old.language?.name}</span>
 							<EntryNumber id={old.id} />
@@ -70,10 +78,10 @@
 			{/if}
 			{#if !families || old !== word}
 				<tr>
-					<td class="language">{word.language?.name}</td>
+					{#if !alike}<td class="language">{word.language?.name}</td>{/if}
 					<td class="word">
 						{#if isLoan(word)}<span class="mark" title="a loan">←</span>{/if}<a href="{base}/entries/{word.id}"
-							><FormWord word={word.word || '…'} references={word.references} highlight={typed.word} relaxed /></a
+							><FormWord word={word.word || '…'} references={of ? [] : word.references} highlight={typed.word} relaxed /></a
 						>
 						{#if word.native}<span class="muted">{word.native}</span>{/if}
 					</td>
@@ -89,13 +97,13 @@
 						<td class="from">
 							{#if word.origin_lemma}
 								{@const { id, word: form, ocr } = word.origin_lemma}
-								<a href="{base}/entries/{id}"><FormWord word={form || '…'} {ocr} highlight={search.from} relaxed /></a> <EntryNumber {id} />
+								<a href="{base}/entries/{id}"><FormWord word={form || '…'} ocr={!of && ocr} highlight={search.from} relaxed /></a> <EntryNumber {id} />
 							{:else if word.reflex_count}
 								<span class="muted">{descendants(word)}</span>
 							{/if}
 						</td>
 					{/if}
-					{#if source}<td class="source"><RefList references={word.references} /></td>{/if}
+					{#if source}<td class="source">{#if of === undefined}<RefList references={word.references} />{:else}{placeIn(word)}{/if}</td>{/if}
 				</tr>
 			{/if}
 		{/each}
@@ -117,6 +125,12 @@
 	}
 	col:is(.from, .source) {
 		width: 18%;
+	}
+	col.place {
+		width: 11%;
+	}
+	.alike col:is(.word, .place) {
+		width: 22%;
 	}
 	th,
 	td {

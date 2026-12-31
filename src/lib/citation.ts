@@ -23,6 +23,18 @@ export const plainCitation = (source: string | null): string =>
 		.replace(/<[^>]*>/g, '')
 		.trim();
 
+/** A citation in Markdown in two parts: what names the work, and the remarks on this copy of it. */
+export function citationAndRemarks(source: string): { cited: string; remarks: string } {
+	const lines = source.split(/\n|\\n/);
+	const isAddress = (line: string) => line.startsWith('URL:');
+	const named = lines.length < 3 ? lines.length : YEAR.test(lines[2]) || isAddress(lines[2]) ? 3 : 4;
+	const later = lines.slice(named);
+	return {
+		cited: [...lines.slice(0, named), ...later.filter(isAddress).map((line) => line.slice(4))].join('\n'),
+		remarks: later.filter((line) => !isAddress(line)).join('\n')
+	};
+}
+
 export function citationParts(source: string | null): Citation {
 	const lines = plainCitation(source).split(/\n|\\n/);
 	const clean = (text = '') => text.replace(/\*([^*]+)\*/g, '$1').trim();

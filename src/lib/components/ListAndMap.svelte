@@ -17,25 +17,28 @@
 		/** what else stands above the list */
 		about: Snippet;
 		children: Snippet;
-		map: Snippet;
+		/** without it the list has all the room */
+		map?: Snippet;
 	} = $props();
 	let shows = $state<'list' | 'map'>('list');
 </script>
 
 <div class="page-strip">{@render search()}</div>
-<article class:mapped={shows === 'map'}>
+<article class:mapped={map && shows === 'map'} class:alone={!map}>
 	<div class="list" data-sveltekit-preload-data="tap">
 		<header>
 			{@render head()}
-			<p class="choice" role="group" aria-label="What is shown">
-				<button aria-pressed={shows === 'list'} onclick={() => (shows = 'list')}>List</button>
-				<button aria-pressed={shows === 'map'} onclick={() => (shows = 'map')}>Map</button>
-			</p>
+			{#if map}
+				<p class="choice" role="group" aria-label="What is shown">
+					<button aria-pressed={shows === 'list'} onclick={() => (shows = 'list')}>List</button>
+					<button aria-pressed={shows === 'map'} onclick={() => (shows = 'map')}>Map</button>
+				</p>
+			{/if}
 		</header>
 		<div class="about">{@render about()}</div>
 		<div class="items">{@render children()}</div>
 	</div>
-	<aside>{@render map()}</aside>
+	{#if map}<aside>{@render map()}</aside>{/if}
 </article>
 
 <style>
@@ -45,6 +48,9 @@
 		align-items: start;
 		gap: 0 2.25rem;
 		padding: 0 var(--side);
+	}
+	.alone {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.list {
 		padding-bottom: 4rem;
@@ -67,7 +73,7 @@
 		margin-left: auto;
 	}
 	button {
-		margin-left: 0.9rem;
+		margin-right: 0.9rem;
 		padding: 0;
 		border: 0;
 		background: none;

@@ -1,6 +1,9 @@
 /** sources.ts — what the page of all sources shows of each, and what can be asked of them. */
 import { namedLanguages } from './branches.ts';
 import { startsWord } from './match.ts';
+import type { TextYears } from './texts.ts';
+import type { Reference } from './types.ts';
+import type { WordsPage } from './wordsView.svelte.ts';
 
 export interface SourceRow {
 	id: string;
@@ -25,6 +28,14 @@ export interface SourcesPage {
 	sources: SourceRow[];
 	/** all languages that some source has words of */
 	languages: { id: string; name: string; clade: string }[];
+}
+
+/** What the finished page of one source has in it. */
+export interface SourcePage extends WordsPage {
+	source: Reference;
+	name: string;
+	/** the texts that have their dates from it */
+	texts: (TextYears & { id: string; title: string; author: string })[];
 }
 
 /** How much of a source is in Jambu. The last kind has no words here, but gives a date to a text or is

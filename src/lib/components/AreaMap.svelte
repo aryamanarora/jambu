@@ -19,6 +19,8 @@
 		quiet?: boolean;
 		/** an open dot */
 		open?: boolean;
+		/** Not what the map is about: a light dot, with a name only where the map has moved in on others. */
+		aside?: boolean;
 		/** the text in three parts, of which the middle one has a colour of its own */
 		parts?: [before: string, middle: string, after: string] | null;
 		accent?: string;
@@ -99,7 +101,7 @@
 	let ready = $state(false);
 
 	// the part of the map that is shown: a place (x, y) is drawn at x * scale + left, y * scale + top
-	const view = { scale: 0, left: 0, top: 0, whole: 0, width: 0, height: 0 };
+	const view = { scale: 0, left: 0, top: 0, whole: 0, width: 0, height: 0, movedIn: false };
 	let drawn: { mark: Mark; x: number; y: number }[] = [];
 	let labels: PlacedLabel<Text>[] = [];
 	type Text = { mark: Mark; x: number; y: number; text: string; size: number; quiet?: boolean; first?: boolean; area?: Area };
@@ -143,7 +145,7 @@
 	});
 	let shown = '';
 	$effect(() => {
-		const next = JSON.stringify([focus, region]);
+		const next = JSON.stringify([focus?.filter((id) => areas.has(id)), region]);
 		if (!ready || next === shown) return;
 		shown = next;
 		whole();
@@ -171,7 +173,9 @@
 	/** Everything that the page is about. */
 	function home() {
 		const { width, height } = view;
-		const [x1, y1, x2, y2] = around() ?? corners(region);
+		const part = around();
+		const [x1, y1, x2, y2] = part ?? corners(region);
+		view.movedIn = !!part;
 		view.scale = Math.max(Math.min(width / (x2 - x1), height / (y2 - y1)), width / REGION.width, height / REGION.height);
 		view.whole = view.scale;
 		view.left = width / 2 - ((x1 + x2) / 2) * view.scale;
@@ -303,7 +307,7 @@
 			const [x, y] = [area.x * scale + left, area.y * scale + top];
 			if (x < -4 || y < -4 || x > width + 4 || y > height + 4) continue;
 			drawn.push({ mark, x, y });
-			if (!mark.text) continue;
+			if (!mark.text || (mark.aside && !view.movedIn)) continue;
 			const screen = ([a, b]: [number, number]): [number, number] => [a * scale + left, b * scale + top];
 			texts.push({
 				mark, x, y,
@@ -341,7 +345,7 @@
 				if (!!mark.quiet !== quiet || text?.inside) continue;
 				pen.beginPath();
 				pen.arc(x, y, text ? dot : 1.5, 0, 7);
-				pen.fillStyle = colour(mark.open ? '--paper' : mark.ink);
+				pen.fillStyle = colour(mark.open ? '--paper' : mark.aside && !view.movedIn ? '--a0' : mark.ink);
 				pen.fill();
 				if (!mark.open) continue;
 				pen.lineWidth = 1;
