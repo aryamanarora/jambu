@@ -45,10 +45,28 @@
 	--tag-source: #7d560f;
 	--tag-era: #5f4a92;
 
+	/* maps: up to six groups have a pale colour for their areas (a) and a dark one for their words (t);
+	   a0 is the area of any other group */
+	--coast: #aaa3ae;
+	--a0: #f0eef2;
+	--a1: #ead3f1;
+	--a2: #bfe6ce;
+	--a3: #f6d0a6;
+	--a4: #bcd2f2;
+	--a5: #f6eaa9;
+	--a6: #f5bec5;
+	--t1: #7a1f8a;
+	--t2: #11633f;
+	--t3: #8d4508;
+	--t4: #1f4e9c;
+	--t5: #665500;
+	--t6: #9c2236;
+
 	--font-serif: 'Jambu Serif', 'Charis SIL', Charter, Georgia, serif;
 	--font-phon: var(--font-serif);
 	--font-text: 'Jambu Text', 'Jambu Serif', 'Charis SIL', Charter, Georgia, serif;
 	--maxw: 1280px;
+	--strip: 84px; /* the search of a page */
 	--side: 1.5rem;
 	--bar: 50px; /* height of the top line */
 }
@@ -76,6 +94,20 @@
 	--tag-gram: #6fcaab;
 	--tag-source: #d9a94e;
 	--tag-era: #b79ae0;
+	--coast: #756c7b;
+	--a0: #28232c;
+	--a1: #57396a;
+	--a2: #1d5540;
+	--a3: #67400f;
+	--a4: #233c70;
+	--a5: #454200;
+	--a6: #672b39;
+	--t1: #e6bcf0;
+	--t2: #8fe0bd;
+	--t3: #f6bd88;
+	--t4: #b0cbf9;
+	--t5: #e0cf74;
+	--t6: #f7aeb7;
 }
 
 *,
@@ -225,6 +257,201 @@ code {
 	padding: 0.4rem var(--side) 4rem;
 	min-width: 0;
 }
+/* a page that uses the whole width of the window and sees to its own margins */
+.content.wide {
+	max-width: none;
+	padding: 0;
+}
+
+/* ---- Pages with a large map ---------------------------------------------- */
+/* the search of the page, which stays in view above everything else */
+.page-strip {
+	position: sticky;
+	top: var(--bar);
+	z-index: 3;
+	height: var(--strip);
+	padding: 14px var(--side) 0;
+	border-bottom: 1px solid var(--border);
+	background: var(--paper);
+}
+/* the title, what there is, and an explanation */
+.map-head {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: 0 1.75rem;
+	padding: 0.9rem var(--side) 0.4rem;
+}
+.map-head > * {
+	margin: 0;
+}
+.map-head p {
+	color: var(--muted);
+}
+.map-head .facts {
+	text-align: right;
+}
+.map-head .definition {
+	grid-column: 1;
+	max-width: 78ch;
+}
+/* the map, and beside it what its colours mean */
+.map-spread {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 288px;
+	align-items: start;
+	gap: 0 1.25rem;
+	padding-right: var(--side);
+}
+.map-plate {
+	position: relative;
+	/* all of the window below the title, but no taller than South Asia is at this width */
+	height: clamp(460px, 100dvh - 258px, 82vw);
+}
+.map-key h2,
+.index-columns h3 {
+	margin: 0;
+	color: var(--accent);
+	font-size: 1rem;
+	font-weight: 400;
+	line-height: 24px;
+}
+.map-key .row {
+	display: grid;
+	grid-template-columns: 13px minmax(0, 1fr) auto;
+	align-items: baseline;
+	gap: 0 8px;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font: inherit;
+	line-height: 23px;
+	text-align: left;
+}
+.map-key button.row {
+	cursor: pointer;
+}
+.map-key .row > i {
+	width: 13px;
+	height: 13px;
+	border-radius: 2px;
+	transform: translateY(1.5px);
+}
+.map-key .row > .text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.map-key button.row:hover .muted,
+.map-key button.row:hover .n,
+.map-key [aria-pressed='true'],
+.map-key [aria-pressed='true'] * {
+	color: var(--accent);
+}
+.map-key .all {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font: inherit;
+	line-height: 23px;
+	cursor: pointer;
+}
+.map-key .note {
+	margin: 0;
+	padding-top: 0.6rem;
+	color: var(--muted);
+	font-size: 0.9rem;
+	line-height: 19px;
+}
+.map-key .n,
+.index-columns .n {
+	color: var(--muted);
+	font-variant-numeric: lining-nums tabular-nums;
+}
+/* a part below the map */
+.map-below {
+	padding: 1.6rem var(--side) 0;
+}
+.map-below > header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 0.9rem;
+	margin-bottom: 0.6rem;
+}
+.map-below > header > * {
+	margin: 0;
+}
+/* every language, in as many columns as there is room for */
+.index-columns {
+	columns: 250px auto;
+	column-gap: 36px;
+	margin-top: 1rem;
+}
+.index-columns > div {
+	margin-bottom: 14px;
+}
+.index-columns h3 {
+	break-after: avoid;
+}
+
+@media (min-width: 1500px) {
+	.map-spread {
+		grid-template-columns: minmax(0, 1fr) 350px;
+	}
+}
+@media (max-width: 1100px) {
+	.map-spread {
+		grid-template-columns: minmax(0, 1fr) 240px;
+	}
+}
+@media (max-width: 960px) {
+	.map-spread {
+		display: block;
+		padding: 0;
+	}
+	.map-key {
+		columns: 2;
+		column-gap: 36px;
+		padding: 0.9rem var(--side) 0;
+	}
+}
+@media (max-width: 760px) {
+	.page-strip {
+		position: static;
+		height: auto;
+		padding-block: 12px;
+	}
+	.map-head {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		padding-top: 0;
+	}
+	.map-head .facts {
+		order: 3;
+		text-align: left;
+	}
+	.map-plate {
+		height: min(120vw, 70dvh);
+	}
+	.map-key {
+		columns: 1;
+		padding-top: 0.4rem;
+	}
+	.map-key .row,
+	.map-key .all {
+		line-height: 32px;
+	}
+	.index-columns {
+		columns: 1;
+	}
+}
+
 /* An edge-to-edge page: no centring, no padding, and exactly the height the header and any
    banner leave behind, so the page can own the viewport instead of scrolling within it.
    Only above the narrow breakpoint — on a phone there is no room to float panels over a map,

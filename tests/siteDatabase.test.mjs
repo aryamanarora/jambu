@@ -148,10 +148,10 @@ table('form-id-aliases', ['Legacy_ID', 'Form_ID'], [
 table('comparisons', ['ID', 'Entry_ID', 'Compared_Entry_ID', 'Relation', 'Direction', 'Confidence', 'Source', 'Evidence'], [
 	{ ID: 'c1', Entry_ID: 'd1', Compared_Entry_ID: '1', Relation: 'loan', Direction: 'undetermined', Confidence: 'medium', Source: 'dedr[1]', Evidence: 'cf. Skt. gr̥há' }
 ]);
-table('concepts', ['ID', 'Name', 'Category'], [{ ID: 7, Name: 'HOUSE', Category: 'noun' }, { ID: 8, Name: 'HUT', Category: 'noun' }]);
+const [HOUSE, HUT] = [1252, 1678]; // their numbers in Concepticon
+table('concepts', ['ID', 'Name', 'Category'], [{ ID: HOUSE, Name: 'HOUSE', Category: 'noun' }, { ID: HUT, Name: 'HUT', Category: 'noun' }]);
 table('form_concepts', ['Form_ID', 'Concept_ID'], [
-	{ Form_ID: '1', Concept_ID: 7 }, { Form_ID: 'h_house', Concept_ID: 7 }, { Form_ID: 'p_house', Concept_ID: 7 },
-	{ Form_ID: 'h_building', Concept_ID: 7 }, { Form_ID: 'p_house', Concept_ID: 8 }
+	...['1', 'h_house', 'p_house', 'h_building'].map((Form_ID) => ({ Form_ID, Concept_ID: HOUSE })), { Form_ID: 'p_house', Concept_ID: HUT }
 ]);
 const steps = [['gr̥', 'gha', 'lenition'], ['h', 'r', 'cons'], ['á', '', 'loss']];
 table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'], [
@@ -163,6 +163,7 @@ table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 
 run('python3', script('build_static_db.py'), join(folder, 'compact.db'), '--cldf', join(folder, 'cldf'));
 run('python3', script('site_db.py'), join(folder, 'compact.db'), join(folder, 'site.db'));
 run('node', script('pack_site_db.mjs'), join(folder, 'site.db'), join(folder, 'pack'));
+run('python3', script('meaning_words.py'), join(folder, 'compact.db'), join(folder, 'meanings.db'));
 
 const { queries } = await openSite(join(folder, 'pack'));
 const list = (mode, params = {}, more = {}) => queries.fetchLemmaList({ mode, params, ...more });
@@ -271,15 +272,22 @@ test('sound alignments and meanings', async () => {
 	const found = await queries.getSoundObservations('Indo-Aryan', 'h');
 	assert.deepEqual(found.map((o) => [o.form.id, o.form.parentId, o.outcome]), [['h_house', '1', 'r'], ['h_variant', '1', 'r'], ['p_house', '1', 'r']]);
 	assert.deepEqual(reflexes.find((r) => r.lemma.id === 'p_house').concepts.map((c) => c.name), ['HOUSE', 'HUT']);
-	assert.deepEqual((await queries.getConceptReflexes('1', '7')).map((l) => l.id), ['1', 'h_house', 'p_house']);
-	const { rows } = await list('entries', {}, { conceptId: '7' });
+	assert.deepEqual((await queries.getConceptReflexes('1', String(HOUSE))).map((l) => l.id), ['1', 'h_house', 'p_house']);
+	const said = async (language) => (await queries.getWordsForMeaning(HOUSE, language)).map((l) => [l.id, l.origin_lemma?.word ?? '']).sort();
+	assert.deepEqual(await said('H'), [['h_building', ''], ['h_house', 'gr̥há']]);
+	assert.deepEqual(await said('Tamil'), []);
+	const { rows } = await list('entries', {}, { conceptId: String(HOUSE) });
 	assert.deepEqual(rows.map((row) => [row.id, row.concept_match]), [['1', 3]]);
 });
 
 test('prerendered pages say the same as the queries in the browser', async () => {
 	process.env.JAMBU_DB = join(folder, 'site.db');
+	process.env.JAMBU_MEANINGS = join(folder, 'meanings.db');
 	const { outputFiles } = await build({
-		entryPoints: [fileURLToPath(new URL('../src/lib/server/db.ts', import.meta.url))],
+		stdin: {
+			contents: "export * from './db'; export * from './meanings'; export { unpackMeaning } from '$lib/meaning';",
+			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
+		},
 		bundle: true,
 		write: false,
 		format: 'esm',
@@ -298,7 +306,8 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		]
 	});
 	const server = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
-	assert.deepEqual(server.allEntryIds().map((e) => e.entry), await wholeList('entries', {}));
+	const headwords = await wholeList('entries', {});
+	assert.deepEqual(server.allEntryIds().map((e) => e.entry), [...headwords, 'h_house'], 'the last one gave Punjabi a loan');
 	assert.equal(server.resolveEntryId('old house'), 'h_house');
 	assert.equal(server.getEntryMeta('no such word'), null);
 	for (const id of ['1', '3', '4', 'd1', 'h_house', 'p_house', 'h_building', 'g5', 'g5_1']) {
@@ -309,11 +318,24 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		assert.deepEqual(cited, shown, `references of ${id}`);
 		assert.deepEqual(server.getEntryGraph(id), graph);
 	}
-	const { concept, etyma, unetym } = server.getConceptDetail('7');
-	assert.equal(concept.name, 'HOUSE');
-	assert.deepEqual(etyma.map((e) => [e.etymon, e.forms.map((f) => f.form_id).sort()]), [['1', ['1', 'h_house', 'p_house']]]);
-	assert.deepEqual(unetym.map((f) => f.form_id), ['h_building']);
 	assert.equal(server.globalStats().forms, (await list('reflexes')).count);
+
+	// the page of a meaning: the likeliest everyday word of each language first, with its origin
+	const house = server.unpackMeaning(server.meaning(HOUSE));
+	assert.deepEqual([house.name, house.topic, house.forms], ['HOUSE', 'The house', 4]);
+	assert.deepEqual(house.origins, [{ id: '1', word: 'gr̥há', language: 'Indo-Aryan', gloss: 'house', languages: 2, group: false }]);
+	assert.deepEqual(
+		house.words.map((w) => [w.language.name, w.word, w.origin, w.known, w.others.map((o) => [o.word, o.origin])]),
+		[
+			['Punjabi', 'gharu', 0, 'linked', []],
+			['Hindi', 'ghar', 0, 'linked', [['makān', -1]]]
+		]
+	);
+	assert.equal(server.meaning(1), null, 'a meaning that no word has');
+	assert.deepEqual(server.meaningList().meanings.map(([id, name, , , languages]) => [id, name, languages]), [[HOUSE, 'HOUSE', 2], [HUT, 'HUT', 1]]);
+	assert.deepEqual(server.meaningsBySpelling('gh'), { ghar: [HOUSE, 1], gharu: [HOUSE, 1, HUT, 1] });
+	assert.deepEqual(server.dialectPlaces(), { P: ['Ludhiana'] });
+	assert.deepEqual(server.languageList().find(([id]) => id === 'P').slice(0, 3), ['P', 'Punjabi', 'Punjabic']);
 });
 
 /** What the lists and searches should find, straight from the tables above. */

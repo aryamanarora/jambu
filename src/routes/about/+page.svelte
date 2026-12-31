@@ -45,9 +45,11 @@
 
 		<h2>Credits</h2>
 		<p>
-			Meanings follow <a href="https://concepticon.clld.org">Concepticon</a>. The coast on the front page is
-			from <a href="https://www.naturalearthdata.com">Natural Earth</a>. Words are set in Charis and all other
-			text in Gentium, both by <a href="https://software.sil.org/fonts/">SIL</a>. Every word names
+			Meanings, their topics and their definitions follow
+			<a href="https://concepticon.clld.org">Concepticon</a>
+			(<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). The coasts on the maps are from
+			<a href="https://www.naturalearthdata.com">Natural Earth</a>. Words are set in Charis and all other text in
+			Gentium, both by <a href="https://software.sil.org/fonts/">SIL</a>. Every word names
 			<a href="{base}/references">its source</a>.
 		</p>
 	</section>

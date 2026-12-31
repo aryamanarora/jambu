@@ -1,16 +1,13 @@
 import { error } from '@sveltejs/kit';
-import { packConcept } from '$lib/conceptPack';
-import { allConceptIds, getConceptDetail } from '$lib/server/db';
+import { meaning, meaningIds } from '$lib/server/meanings';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
 
-export function entries() {
-	return allConceptIds();
-}
+export const entries = () => meaningIds().map((id) => ({ id }));
 
 export const load: PageServerLoad = ({ params }) => {
-	const detail = getConceptDetail(params.id);
-	if (!detail) throw error(404, 'Concept not found');
-	return packConcept(detail);
+	const found = meaning(Number(params.id));
+	if (!found) throw error(404, 'Meaning not found');
+	return { meaning: found };
 };
