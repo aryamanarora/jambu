@@ -227,7 +227,7 @@ const server = await (async () => {
 		stdin: {
 			contents:
 				['db', 'headwords', 'languages', 'meanings', 'sources', 'words'].map((name) => `export * from './${name}'; `).join('') +
-				"export { unpackHeadwords } from '$lib/headwords'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning';",
+				"export { unpackHeadwords } from '$lib/headwords'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
 		bundle: true,
@@ -401,6 +401,10 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 			assert.equal(words.filter((w) => w.sources.includes(i)).length, source.words);
 		}
 		for (const { word, older } of words.filter((w) => w.older?.id)) assert.equal(older.word, byId.get(older.id).Form.normalize('NFC'), `origin of ${word}`);
+		// what the words of two languages find each other by
+		assert.deepEqual(words.flatMap((w) => w.id || []).sort(), own(id).filter((f) => heirsAbroad(f).length).map((f) => f.ID).sort(), `words of ${id} that others come from`);
+		for (const { older } of words.filter((w) => w.older?.id)) assert.equal(older.older?.id ?? '', olderThan(older.id), `what lies above ${older.word}`);
+		assert.ok(words.every((w) => w.loan === page.kinds[w.kind].loan));
 		assert.deepEqual(old, id === 'P' || id === 'H' ? { id: 'Indo-Aryan', name: 'Sanskrit' } : null);
 		assert.equal(page.old, null, 'a handful of old sounds makes no table');
 		if (id !== 'P') continue;
@@ -413,6 +417,14 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	}
 	assert.equal(server.languagePage('no such language'), null);
 	assert.equal(server.languageWords('no such language'), null);
+
+	// two languages: the words of each for all meanings
+	const meant = (id) => server.unpackMeanings(JSON.parse(inflateRawSync(server.languageMeanings(id)).toString()));
+	assert.deepEqual([...meant('P')], [[HOUSE, { word: 'gharu', loan: false, old: { id: '1', word: 'gr̥há' }, guessed: false }], [HUT, { word: 'gharu', loan: false, old: { id: '1', word: 'gr̥há' }, guessed: false }]]);
+	assert.deepEqual([meant('H').get(HOUSE).old, meant('Tamil').size], [{ id: '1', word: 'gr̥há' }, 0]);
+	assert.equal(server.languageMeanings('no such language'), null);
+	assert.deepEqual(JSON.parse(inflateRawSync(server.everydayFile()).toString()), {}, 'no language has enough everyday words here');
+	assert.equal(server.everyday().P[0], 1);
 
 	// the texts: all that are cited, by date, and the page of one
 	const texts = server.textList();
@@ -472,6 +484,15 @@ test('the finished lists of headwords, words and sources have what the tables ha
 const current = forms.filter((f) => !f.Redirect);
 const parent = new Map(edges.filter((e) => e.Rank === 1 && ['reflex', 'variant', 'borrowed'].includes(e.Kind)).map((e) => [e.Child_ID, e.Parent_ID]));
 const idsWhere = (test) => current.filter(test).map((f) => f.ID).sort();
+/** The word of another language that a word comes from, by whatever steps, or ''. */
+const olderThan = (id) => {
+	let above = parent.get(id);
+	while (above && byId.get(above).Language_ID === byId.get(id).Language_ID) above = parent.get(above);
+	return above ?? '';
+};
+const heirs = Map.groupBy(current.filter((f) => parent.has(f.ID)), (f) => parent.get(f.ID));
+const heirsBelow = (id) => (heirs.get(id) ?? []).flatMap((f) => [f, ...heirsBelow(f.ID)]);
+const heirsAbroad = (f) => heirsBelow(f.ID).filter((heir) => heir.Language_ID !== f.Language_ID);
 const tagsOf = (f) => (f.Tags ?? '').split(' ');
 const isHeadword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
 const countBy = (list, key) => Object.fromEntries(Object.entries(Object.groupBy(list, key)).map(([name, rows]) => [name, rows.length]));

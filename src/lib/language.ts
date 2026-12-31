@@ -85,16 +85,21 @@ export interface OlderWord {
 	language: string;
 	/** in how many languages it has descendants */
 	heirs: number;
+	/** the word of another language that it comes from itself */
+	older: OlderWord | null;
 }
 export interface LexiconWord {
 	/** its row in the database */
 	rid: number;
+	/** its public id, if words of other languages come from it, and '' if not */
+	id: string;
 	word: string;
 	gloss: string;
 	/** in the script of the language */
 	native: string;
 	/** place in the list of kinds */
 	kind: number;
+	loan: boolean;
 	older: OlderWord | null;
 	/** in how many other languages it has descendants */
 	heirs: number;
@@ -119,7 +124,11 @@ export interface PackedLexicon {
 	natives: string;
 	/** each as the step from the one before */
 	rids: number[];
+	/** a line for each word; '' where words of other languages come from none */
+	ids: string;
 	kinds: number[];
+	/** the kinds that are loans */
+	loans: number[];
 	/** 1 + place in the list below, 0 for none */
 	older: number[];
 	heirs: number[];
@@ -131,6 +140,8 @@ export interface PackedLexicon {
 	olderWords: string;
 	olderLanguages: number[];
 	olderHeirs: number[];
+	/** 1 + place in the same list, 0 for none */
+	olderOlder: number[];
 	languages: string[];
 	old: { id: string; name: string } | null;
 	/** old and new sounds, two lines for each pair */
@@ -149,19 +160,25 @@ export function unpackLexicon(packed: PackedLexicon): Lexicon {
 		id: olderIds[i],
 		word: olderWords[i],
 		language: packed.languages[language],
-		heirs: packed.olderHeirs[i]
+		heirs: packed.olderHeirs[i],
+		older: null
 	}));
+	// a browser can keep a file from before there was this list for ten minutes
+	packed.olderOlder?.forEach((place, i) => (older[i].older = older[place - 1] ?? null));
 	const listOf = (value: number | number[] | undefined): number[] => (typeof value === 'number' ? [value] : (value ?? []));
-	const [glosses, natives] = [lines(packed.glosses), packed.natives ? lines(packed.natives) : []];
+	const [glosses, natives, ids] = [packed.glosses, packed.natives, packed.ids].map((column) => (column ? lines(column) : []));
+	const loans = new Set(packed.loans);
 	let rid = 0;
 	const words = !packed.rids.length
 		? []
 		: lines(packed.words).map((word, i): LexiconWord => ({
 				rid: (rid += packed.rids[i]),
+				id: ids[i] ?? '',
 				word,
-				gloss: glosses[i],
+				gloss: glosses[i] ?? '',
 				native: natives[i] ?? '',
 				kind: packed.kinds[i],
+				loan: loans.has(packed.kinds[i]),
 				older: older[packed.older[i] - 1] ?? null,
 				heirs: packed.heirs[i] ?? 0,
 				sources: listOf(packed.sources[i]),
@@ -272,11 +289,19 @@ export interface Sound {
 	places: ({ total: number; outcomes: Outcome[] } | null)[];
 }
 
+/** There are a few hundred sounds in all, but each is in thousands of words. */
+function remembered<T>(work: (sound: string) => T): (sound: string) => T {
+	const known = new Map<string, T>();
+	return (sound) => {
+		if (!known.has(sound)) known.set(sound, work(sound));
+		return known.get(sound)!;
+	};
+}
 /** A sound without its accent: á and ă count as a. */
-const plain = (sound: string): string => segmentKey(sound).normalize('NFD').replace(/\u0306/g, '').normalize('NFC');
+const plain = remembered((sound) => segmentKey(sound).normalize('NFD').replace(/\u0306/g, '').normalize('NFC'));
 /** Brackets, roots and numbers are no sounds, and capitals stand for sounds that nobody knows. */
-const isSound = (sound: string): boolean => /\p{L}/u.test(sound) && !/\p{Lu}/u.test(sound);
-const isVowel = (sound: string): boolean => segmentFeatures(sound, true).kind === 'V';
+const isSound = remembered((sound) => /\p{L}/u.test(sound) && !/\p{Lu}/u.test(sound));
+export const isVowel = remembered((sound) => segmentFeatures(sound, true).kind === 'V');
 
 /** Can one sound have become the other? Vowels of one quality can, consonants of one part of the mouth, any consonant y, v
  *  or h; but no n or m comes from another sound than a nasal: it belongs to an ending, as in karnā. */
@@ -375,25 +400,39 @@ function verbsAmong(words: LexiconWord[]): Set<LexiconWord> {
 	return verbs;
 }
 
+/** A sound of an old word, where it stands and what became of it. */
+export interface PlacedSound {
+	name: string;
+	/** 0 at the start, 1 in the middle, 2 at the end */
+	at: number;
+	/** '' if it is lost */
+	to: string;
+}
+/** The old sounds in each of these words, without those that the endings of verbs hide. */
+export function placedSounds(words: LexiconWord[], living: boolean): Map<LexiconWord, PlacedSound[]> {
+	const verbs = living ? verbsAmong(words) : null;
+	const placed = new Map<LexiconWord, PlacedSound[]>();
+	for (const word of words) {
+		if (!word.sounds) continue;
+		const units = outcomesOf(word.sounds.pairs);
+		const counted = Math.max(0, verbs?.has(word) ? units.length - 3 : units.length);
+		placed.set(word, units.slice(0, counted).map((unit, i) => ({ ...unit, at: i === 0 ? 0 : i === units.length - 1 ? 2 : 1 })));
+	}
+	return placed;
+}
+
 /** Fewer old sounds make no table. */
 export const ENOUGH_SOUNDS = 7;
 /** What became of every old sound in these words, those in most old words first. */
 export function soundsOf(words: LexiconWord[], living: boolean): Sound[] {
 	const sounds = new Map<string, Map<string, { old: Set<OlderWord>; words: LexiconWord[] }>[]>();
-	const verbs = living ? verbsAmong(words) : null;
-	for (const word of words) {
-		if (!word.sounds) continue;
-		const { from, pairs } = word.sounds;
-		const units = outcomesOf(pairs);
-		const counted = verbs?.has(word) ? units.length - 3 : units.length;
-		units.slice(0, Math.max(0, counted)).forEach(({ name, to }, i) => {
-			const place = i === 0 ? 0 : i === units.length - 1 ? 2 : 1;
+	for (const [word, placed] of placedSounds(words, living))
+		for (const { name, at, to } of placed) {
 			const places = sounds.get(name) ?? sounds.set(name, [new Map(), new Map(), new Map()]).get(name)!;
-			const outcome = places[place].get(to) ?? places[place].set(to, { old: new Set(), words: [] }).get(to)!;
-			outcome.old.add(from);
+			const outcome = places[at].get(to) ?? places[at].set(to, { old: new Set(), words: [] }).get(to)!;
+			outcome.old.add(word.sounds!.from);
 			outcome.words.push(word);
-		});
-	}
+		}
 	const total = (places: Sound['places']) => Math.max(...places.map((place) => place?.total ?? 0));
 	return [...sounds]
 		.map(([name, places]): Sound => ({

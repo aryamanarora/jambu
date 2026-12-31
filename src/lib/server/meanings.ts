@@ -4,6 +4,7 @@
  */
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import {
 	changeKey,
 	meaningName,
@@ -20,10 +21,12 @@ import {
 	type PackedWords,
 	type WordRow
 } from '$lib/meaning';
+import { ENOUGH, EVERYDAY, type Everyday, type PackedMeanings } from '$lib/pair';
 import { looseSpelling } from '$lib/spelling';
 import { getDb, limit, once } from './db';
 
 const PATH = process.env.JAMBU_MEANINGS ?? '.dbwork/meanings.db';
+const packed = (content: unknown): Buffer => deflateRawSync(JSON.stringify(content), { level: 9 });
 
 type Stored = { id: number; topic: string; definition: string; data: string; changes: string | null };
 interface Chosen {
@@ -130,18 +133,53 @@ export function changeList(): ChangeList {
 }
 
 /** For the meanings that most languages of today have a word for: which old word the word of each
- *  language comes from, by its place in the list of the meaning. Language → meaning → origin. */
-export function everydayWords(count: number): Map<string, Map<number, number>> {
-	const isLiving = ([language]: WordRow) => !languages().get(language)![5];
-	const widespread = [...chosen()]
-		.map(([id, { words }]) => ({ id, words, languages: words.filter(isLiving).length }))
-		.sort((a, b) => b.languages - a.languages || a.id - b.id)
-		.slice(0, count);
-	const origins = new Map<string, Map<number, number>>();
-	for (const { id, words } of widespread)
-		for (const [language, , origin] of words)
-			if (origin >= 0) (origins.get(language) ?? origins.set(language, new Map()).get(language)!).set(id, origin);
-	return origins;
+ *  language comes from. */
+export const everyday = (): Everyday =>
+	once('everyday words', () => {
+		const isLiving = ([language]: WordRow) => !languages().get(language)![5];
+		const widespread = [...chosen()]
+			.map(([id, { words }]) => ({ id, words, languages: words.filter(isLiving).length }))
+			.sort((a, b) => b.languages - a.languages || a.id - b.id)
+			.slice(0, EVERYDAY);
+		const origins: Everyday = {};
+		widespread.forEach(({ words }, i) => {
+			for (const [language, , origin] of words) if (origin >= 0) (origins[language] ??= Array(EVERYDAY).fill(0))[i] = origin + 1;
+		});
+		return origins;
+	});
+/** The same without the languages that cannot be compared, for /languages/everyday.bin. */
+export const everydayFile = (): Buffer =>
+	packed(Object.fromEntries(Object.entries(everyday()).filter(([, origins]) => origins.filter(Boolean).length >= ENOUGH)));
+
+type MeantRow = { id: number; word: string; loan: boolean; guessed: boolean; old?: OriginRow };
+const byLanguage = () =>
+	once('meanings by language', () => {
+		const found = new Map<string, MeantRow[]>();
+		for (const [id, { origins, words }] of [...chosen()].sort((a, b) => a[0] - b[0]))
+			for (const [language, word, origin, known, loan] of words)
+				(found.get(language) ?? found.set(language, []).get(language)!).push({ id, word, loan: !!loan, guessed: known === 2, old: origins[origin] });
+		return found;
+	});
+/** The word of a language for each meaning, for /languages/…/meanings.bin. */
+export function languageMeanings(language: string): Buffer | null {
+	if (!languages().has(language)) return null;
+	const rows = byLanguage().get(language) ?? [];
+	const olds = new Map<string, number>();
+	const place = (old: OriginRow | undefined): number => {
+		if (!old) return 0;
+		const key = `${old[0]}\n${old[1]}`;
+		return olds.get(key) ?? olds.set(key, olds.size + 1).get(key)!;
+	};
+	const meanings: PackedMeanings = {
+		ids: rows.map(({ id }, i) => id - (rows[i - 1]?.id ?? 0)),
+		words: rows.map(({ word }) => word).join('\n'),
+		loans: rows.flatMap(({ loan }, i) => (loan ? [i] : [])),
+		guessed: rows.flatMap(({ guessed }, i) => (guessed ? [i] : [])),
+		olds: rows.map(({ old }) => place(old)),
+		oldIds: [...olds.keys()].map((key) => key.split('\n')[0]).join('\n'),
+		oldWords: [...olds.keys()].map((key) => key.split('\n')[1]).join('\n')
+	};
+	return packed(meanings);
 }
 
 /** The meanings of every word on their pages, by its loose spelling, in one part for each beginning. */
