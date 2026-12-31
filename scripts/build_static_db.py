@@ -742,20 +742,27 @@ def load_lemmas(
         "VALUES (?,?,?,?,?,?,?)",
         text_rows,
     )
+    # One pass over the citations and one over the words, instead of one for each source and language.
     con.execute(
-        'UPDATE "references" SET '
-        'lemma_count = (SELECT COUNT(*) FROM ('
-        ' SELECT lemma_rid FROM lemma_reference lr WHERE lr.reference_rid = "references".rowid'
-        ' UNION SELECT lemma_rid FROM lemma_text lt WHERE lt.reference_rid = "references".rowid'
-        ')), '
-        'unetymologised_count = (SELECT COUNT(*) FROM ('
-        ' SELECT lemma_rid FROM lemma_reference lr WHERE lr.reference_rid = "references".rowid'
-        ' UNION SELECT lemma_rid FROM lemma_text lt WHERE lt.reference_rid = "references".rowid'
-        ") cited JOIN lemmas l ON l.rowid = cited.lemma_rid WHERE l.relation = 'unlinked')"
+        """
+        CREATE TEMP TABLE reference_words AS
+        SELECT reference_rid AS rid, COUNT(*) AS words, SUM(l.relation IS 'unlinked') AS unlinked
+        FROM (SELECT reference_rid, lemma_rid FROM lemma_reference
+              UNION SELECT reference_rid, lemma_rid FROM lemma_text) cited
+        JOIN lemmas l ON l.rowid = cited.lemma_rid
+        WHERE reference_rid IS NOT NULL GROUP BY reference_rid
+        """
     )
-    con.execute(
-        "UPDATE languages SET lemma_count = "
-        "(SELECT COUNT(*) FROM lemmas WHERE lemmas.language_id = languages.id)"
+    for column, value in (("lemma_count", "words"), ("unetymologised_count", "unlinked")):
+        con.execute(
+            f'UPDATE "references" SET {column} = '
+            f'COALESCE((SELECT {value} FROM reference_words WHERE rid = "references".rowid), 0)'
+        )
+    con.execute("DROP TABLE reference_words")
+    words = dict(con.execute("SELECT language_id, COUNT(*) FROM lemmas GROUP BY language_id"))
+    con.executemany(
+        "UPDATE languages SET lemma_count = ? WHERE id = ?",
+        [(words.get(language, 0), language) for (language,) in con.execute("SELECT id FROM languages").fetchall()],
     )
     dialect_counts: dict[str, int] = defaultdict(int)
     dialect_entry_counts: dict[str, int] = defaultdict(int)

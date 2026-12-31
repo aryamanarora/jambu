@@ -1,8 +1,8 @@
 # Jambu (static)
 
 A static, **GitHub Pages–hostable** rebuild of the [Jambu](https://arxiv.org/abs/2306.02514)
-etymological dictionary of South Asian languages (34,473 entries / 370,095 reflexes / 1,090,736
-words / 607 languages / 831 references in version 41). No server, no Heroku — the browser runs
+etymological dictionary of South Asian languages (40,233 entries / 430,038 reflexes / 1,458,447
+words / 607 languages / 916 references in version 47). No server, no Heroku — the browser runs
 SQLite itself and fetches only the parts of the database that a page needs.
 
 ## How it works
@@ -13,8 +13,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
   (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a page would
   otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
-  cuts them into about 11,000 compressed blocks (71 MB in all for version 41), served as a few static
-  files that the browser reads in small ranges. 128 KB of it come with every visit; a word page
+  cuts them into about 16,500 compressed blocks (115 MB in all for version 47), served as a few static
+  files that the browser reads in small ranges. 153 KB of it come with every visit; a word page
   usually needs 150 to 250 KB more.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
   from those blocks. When a query touches one that is missing, it is fetched and the query runs
@@ -28,11 +28,11 @@ SQLite itself and fetches only the parts of the database that a page needs.
   it does. The changes stay in that browser, and the page can copy them in the form of those files.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
-    `/entries/[id]` (43k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (883),
-    `/concepts/[id]` (3,373) and `/texts/[id]` (812) — each carries its headword, gloss, `<title>`,
+    `/entries/[id]` (49k), `/languages/[id]` (3,122 with dialects), `/references/[id]` (916),
+    `/concepts/[id]` (3,431) and `/texts/[id]` (1,519) — each carries its headword, gloss, `<title>`,
     and meta so crawlers see content without JS. The page of a language reads all its words from one
     packed file of its own, `/languages/[id]/words.bin`, and searches them without the database.
-  - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
+  - **Client-rendered** from SQLite: the 1.4 million other `/entries/[id]`, language comparisons, and all
     filtered/sorted list views (served the `404.html` SPA fallback).
 
 ## Develop
@@ -44,7 +44,7 @@ npm run db:stage       # → .dbwork/site.db, checked against jambu.db → stati
 npm run dev
 ```
 
-`db:build` downloads about 350 MB and takes 5 minutes. To see the data of a checkout of the data
+`db:build` downloads about 520 MB and takes 5 minutes. To see the data of a checkout of the data
 repository in `../data` instead, run `npm run db:transform` in its place. Node 22.18 or newer,
 Python 3 and Git LFS are needed.
 
@@ -141,8 +141,8 @@ from that commit, so nothing has to be kept or uploaded. The earliest that still
 with the words of version 41: commits from before it lack the sound laws in `sound_laws/`, and those
 from before version 42 also `cldf/tags.csv`, the names of the tags.
 
-Two of the tables, 310 MB, are in Git LFS. GitHub's free plan includes 10 GB of LFS downloads a
-month for the whole data repository. A version with rebuilt tables uses up to 620 MB of it, half for
+Two of the tables, 440 MB, are in Git LFS. GitHub's free plan includes 10 GB of LFS downloads a
+month for the whole data repository. A version with rebuilt tables uses up to 880 MB of it, half for
 the pull request and half for `main`. A version that changes only other tables uses nothing, and
 neither does a change of the site or its build scripts, because the workflow keeps these two tables
 as well as the database. GitHub deletes both when no run has asked for them for a week, and the next
@@ -170,7 +170,7 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `scripts/meaning_words.py` — chooses the everyday word of each language for each meaning, and the
   older word that it comes from, for the maps of the meanings. Its header says how. It takes topics and
   definitions from `scripts/concepticon.tsv`, a copy of the list of Concepticon.
-- `scripts/meaning_changes.py` — finds how meanings turned into each other ('boy' into 'girl' in 53
+- `scripts/meaning_changes.py` — finds how meanings turned into each other ('boy' into 'girl' in 57
   languages), for the pages of the meanings and `/changes`. `scripts/same_meanings.tsv` lists the pairs of
   meanings that are too close to count as a change; both are open to correction.
 - `src/lib/sqlite.worker.ts` — the database thread: gets blocks from the device or the server.
@@ -203,13 +203,16 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 ## Notes
 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
-  words of db-v40, pages opened just as fast. The first search of all forms from the home page
-  reads the text of every form, so it does grow with the corpus.
-- The finished site is 0.85 GB with version 45 of the data. The word pages are more than half of that
-  and the pages of the meanings a fifth; each carries its words as one packed string
-  (`src/lib/meaning.ts`). What every page needs is one script (`vite.config.ts`): naming it as forty
-  small ones in the head of each page took 0.14 GB. GitHub officially supports 1 GB for a Pages site.
-  It published ours at 1.27 GB all the same, but it refuses sites over 10 GB and deployments that take
-  longer than 10 minutes.
+  words of db-v40, pages opened just as fast. The first search in the list of all words reads the text
+  of every one, so it does grow with the corpus: at 50 Mbit/s it takes 3.9 seconds with version 47 of
+  the data and took 3.1 with version 46.
+- The finished site is 0.86 GB with version 47 of the data. Nearly half of that are the word pages, and
+  a fifth the pages of the meanings, each of which carries its words as one packed string
+  (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.3 GB, if they
+  named forty small scripts and style sheets each, held the settings of the “More” menu and kept their
+  indentation. What a word page needs is therefore one script (`vite.config.ts`), the settings appear
+  once the page runs (`SiteNav.svelte`), and the indentation is taken out (`src/hooks.server.ts`).
+  GitHub officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
+  refuses sites over 10 GB and deployments that take longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).

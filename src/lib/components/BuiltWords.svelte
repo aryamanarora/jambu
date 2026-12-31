@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The words of the same language that are built from this one, those built from them below them.
 	import { base } from '$app/paths';
-	import { striptags } from '$lib/render';
+	import { openingMeaning, striptags } from '$lib/render';
 	import type { DerivedNode } from '$lib/query';
 	import FormWord from './FormWord.svelte';
 
@@ -17,15 +17,13 @@
 		let n = 0;
 		return words.filter((word) => (n += 1 + count(word.children)) <= SHOWN || word === words[0]);
 	});
-	/** the first meaning alone where an article begins with it */
-	const short = (gloss: string) => /['‘]([^'’]{1,60})['’]/.exec(striptags(gloss))?.[1] ?? striptags(gloss);
 </script>
 
 {#snippet line(word: DerivedNode)}
 	<div class="built">
 		<a href="{base}/entries/{word.id}">
 			<FormWord word={word.word} ocr={word.ocr} />
-			<span class="muted">{short(word.gloss)}</span>
+			<span class="muted">{openingMeaning(striptags(word.gloss))}</span>
 			{#if word.lang_count}<span class="n" title="in {word.lang_count} {word.lang_count === 1 ? 'language' : 'languages'} later">{word.lang_count}</span>{/if}
 		</a>
 		{#each word.children as child (child.id)}{@render line(child)}{/each}

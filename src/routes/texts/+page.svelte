@@ -97,7 +97,7 @@
 	<title>Texts — Jambu</title>
 	<meta
 		name="description"
-		content="The {texts.length} texts that the dictionaries in Jambu cite words from, from the R̥gveda to the 19th century, with their dates."
+		content="The {texts.length} texts that the dictionaries in Jambu cite words from, from the R̥gveda to the early 20th century, with their dates."
 	/>
 </svelte:head>
 
