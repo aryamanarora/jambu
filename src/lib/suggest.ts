@@ -17,6 +17,7 @@ import type { Reference } from './types';
 import { referenceLabel, referenceTitle } from './render';
 import { looseSpelling } from './spelling';
 import { spellings, yearsText } from './texts';
+import { meaningName } from './meaning';
 import { unicodeSearchFold } from './unicodeSearch';
 
 /** A page that a name leads to. */
@@ -73,12 +74,6 @@ function best<Item extends Named>(
 	found.sort((a, b) => b.fit + b.item.weight - (a.fit + a.item.weight));
 	return { rows: found.slice(0, limit).map((f) => f.item), count: found.length };
 }
-
-/** Meanings are named in capitals in the data, such as TASTE (SOMETHING) or MONDAY. */
-export const meaningName = (name: string): string =>
-	name.toLowerCase().replace(PROPER, (words) => words.replace(/\b[a-z]/g, (letter) => letter.toUpperCase()));
-const PROPER =
-	/\b(i|(mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|(sept|nov|dec)ember|october|christmas|buddha|orion|ursa major|jew|han chinese|americas)\b/g;
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
 	let answer: Promise<T> | undefined;

@@ -1,13 +1,16 @@
 <script lang="ts">
 	// The page of a meaning: a map with the word of every language in the colour of the older word that
-	// it comes from, those older words beside it, and every language with all its words below.
+	// it comes from, those older words beside it, and below how the meaning changed and every language
+	// with all its words. The map can show one change of meaning instead (?was= an old word).
+	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { BRANCHES, branchName, branchOf, COLOURS, groupColours } from '$lib/branches';
 	import { spelledLike, startsWord } from '$lib/match';
-	import { unpackMeaning, type MeaningLanguage, type MeaningWord, type Origin, type PackedMeaning } from '$lib/meaning';
-	import { meaningName } from '$lib/suggest';
+	import { changeOf, meaningName, unpackMeaning, type MeaningWord, type Origin, type PackedMeaning } from '$lib/meaning';
 	import AreaMap, { type MapMark } from './AreaMap.svelte';
 	import FieldSearch from './FieldSearch.svelte';
+	import MeaningChanges from './MeaningChanges.svelte';
 	import WordsCard from './WordsCard.svelte';
 
 	let { data }: { data: PackedMeaning } = $props();
@@ -32,6 +35,18 @@
 		everyOrigin = false;
 	});
 
+	// a finished page knows nothing of the address behind its question mark
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
+	/** the change of meaning that the map shows, and what became of its old words in each language */
+	const change = $derived.by(() => {
+		const was = mounted && page.url.searchParams.get('was');
+		return was ? changeOf(meaning.before, was) : undefined;
+	});
+	const changed = $derived(
+		new Map((change?.words ?? []).flatMap(({ now }, old) => now.map(({ language, word }) => [language, { word, old }] as const)).reverse())
+	);
+
 	const fits = $derived.by(() => {
 		const language = search.language.trim() && startsWord(search.language);
 		const word = search.word.trim() && spelledLike(search.word);
@@ -45,6 +60,10 @@
 	/** Words of one origin have its colour, and so have the areas of their languages. */
 	function colours(word: MeaningWord): { ink: string; fill?: string; quiet?: boolean } {
 		const unknown = word.origin < 0;
+		if (change) {
+			const now = fits(word) && changed.get(word.language.id);
+			return now ? groupColours(now.old) : { ink: '--muted', fill: unknown ? undefined : '--a0', quiet: true };
+		}
 		if (unknown || !fits(word) || (chosen !== null && word.origin !== chosen))
 			return { ink: '--muted', fill: unknown ? undefined : '--a0', quiet: true };
 		// one that has no colour of its own takes the first while it is shown alone
@@ -59,7 +78,9 @@
 			.map((word): Mark => {
 				const { id, long, lat, words, name } = word.language;
 				const size = words > 4000 ? 16 : words > 900 ? 15 : 14;
-				return { id, long: long!, lat: lat!, words, size, text: word.word, name, open: word.known === 'guessed', of: word, ...colours(word) };
+				const now = changed.get(id);
+				const open = !now && word.known === 'guessed';
+				return { id, long: long!, lat: lat!, words, size, text: now?.word ?? word.word, name, open, of: word, ...colours(word) };
 			})
 	);
 	const unknown = $derived(living.filter((word) => word.origin < 0).length);
@@ -122,9 +143,10 @@
 		<div class="map-spread">
 			<div class="map-plate">
 				<AreaMap {marks} label="Map of the words for ‘{name}’, coloured by their origin. All of them are listed below." bind:hot onpick={openAt}>
-					{#snippet tip({ of: word })}
-						{@const { before, origin } = story(word)}
-						<div><span class="word-text">{word.word}</span> {word.language.name}</div>
+					{#snippet tip({ of: word, text })}
+						{@const now = change && changed.get(word.language.id)}
+						{@const { before, origin } = now ? { before: 'From', origin: change.words[now.old] } : story(word)}
+						<div><span class="word-text">{text}</span> {word.language.name}</div>
 						<div class="muted">
 							{before}
 							{#if origin}<span class="word-text">{origin.word}</span>{#if origin.gloss}{' '}‘{origin.gloss}’{/if}{/if}
@@ -139,28 +161,45 @@
 			</div>
 
 			<div class="map-key">
-				<h2>Where the words come from</h2>
-				{#each listed as { origin, i } (i)}
-					<button class="row" aria-pressed={chosen === i} title={origin.gloss || undefined} onclick={() => (chosen = chosen === i ? null : i)}>
-						<i style:background="var({groupColours(i).fill})"></i>
-						<span class="text"><span class="word-text">{origin.word}</span>{#if origin.gloss}<span class="muted">{' '}‘{origin.gloss}’</span>{/if}</span>
-						<span class="n">{origin.languages}</span>
-					</button>
-					{#if chosen === i && origin.id}<a class="entry" href="{base}/entries/{origin.id}">Open its entry</a>{/if}
-				{/each}
-				{#if listed.length < today.length}
-					<button class="all" onclick={() => (everyOrigin = true)}>and {today.length - listed.length} more</button>
+				{#if change}
+					<h2>‘{change.name}’ became ‘{name}’</h2>
+					{#each change.words as old, i (old)}
+						<a class="row" href="{base}/entries/{old.id}">
+							<i style:background="var({groupColours(i).fill})"></i>
+							<span class="text"><span class="word-text">{old.word}</span><span class="muted">{' '}‘{old.gloss}’</span></span>
+							<span class="n">{old.now.length}</span>
+						</a>
+					{/each}
+					<a class="all" href="{base}/concepts/{meaning.id}">Show where all words come from</a>
+					<p class="note">The map shows the {change.languages} languages in which an old word for ‘{change.name}’ now means ‘{name}’.</p>
+				{:else}
+					<h2>Where the words come from</h2>
+					{#each listed as { origin, i } (i)}
+						<button class="row" aria-pressed={chosen === i} title={origin.gloss || undefined} onclick={() => (chosen = chosen === i ? null : i)}>
+							<i style:background="var({groupColours(i).fill})"></i>
+							<span class="text"><span class="word-text">{origin.word}</span>{#if origin.gloss}<span class="muted">{' '}‘{origin.gloss}’</span>{/if}</span>
+							<span class="n">{origin.languages}</span>
+						</button>
+						{#if chosen === i && origin.id}<a class="entry" href="{base}/entries/{origin.id}">Open its entry</a>{/if}
+					{/each}
+					{#if listed.length < today.length}
+						<button class="all" onclick={() => (everyOrigin = true)}>and {today.length - listed.length} more</button>
+					{/if}
+					{#if unknown}
+						<p class="row unknown"><i></i><span>Not known yet</span><span class="n">{unknown}</span></p>
+					{/if}
+					{#if chosen !== null}<button class="all" onclick={() => (chosen = null)}>Show all origins</button>{/if}
+					<p class="note">
+						Choose an origin to see it alone, or a language to see all its words. A hollow dot means that the origin is guessed from
+						the spelling.
+					</p>
 				{/if}
-				{#if unknown}
-					<p class="row unknown"><i></i><span>Not known yet</span><span class="n">{unknown}</span></p>
-				{/if}
-				{#if chosen !== null}<button class="all" onclick={() => (chosen = null)}>Show all origins</button>{/if}
-				<p class="note">
-					Choose an origin to see it alone, or a language to see all its words. A hollow dot means that the origin is guessed from
-					the spelling.
-				</p>
 			</div>
 		</div>
+	{/if}
+
+	{#if meaning.before.length || meaning.after.length}
+		{#key meaning.id}<MeaningChanges {name} before={meaning.before} after={meaning.after} />{/key}
 	{/if}
 
 	<section class="map-below">

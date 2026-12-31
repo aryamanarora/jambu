@@ -69,9 +69,14 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
   sync with `scripts/site_db.py`. Bump `PACK_FORMAT` (`src/lib/pack.ts`, `scripts/pack_site_db.mjs`)
   when pages that are still open could not read the new files.
 - It ends with `npm run db:meanings`, which writes `.dbwork/meanings.db` from `jambu.db`: for each
-  meaning, the everyday word of every language and the older word that it comes from. The header of
-  `scripts/meaning_words.py` says how they are chosen. Only the build reads that file
-  (`src/lib/server/meanings.ts`); the pages of the meanings carry their part of it.
+  meaning, the everyday word of every language and the older word that it comes from
+  (`scripts/meaning_words.py`), and how meanings turned into each other (`scripts/meaning_changes.py`).
+  The headers of the two scripts say how they choose. Only the build reads that file
+  (`src/lib/server/meanings.ts`); the pages of the meanings carry their part of it. A dev server keeps
+  it in memory, so restart it after a new `db:meanings`.
+- A false change of meaning on the site mostly has one of two causes. Two English words that say nearly
+  the same go into `scripts/same_meanings.tsv`; an English word with two meanings ('fly', 'ass') goes
+  into one of the tables at the top of `meaning_changes.py`.
 - **CI** builds the DB from the commit in `data-version.json` and keeps it until that file or a build
   script changes. So a data change only reaches prod after the tables in `cldf/` were rebuilt and
   committed in moli-mandala/data, and `data-version.json` names that commit. See "Which data is live"
@@ -173,6 +178,10 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`.
 - Time lines (`/texts` and its pages) are thin grey lines on an axis with round years, purple only for
   the text that is chosen. On a phone they scroll sideways below names that stay in place.
+- `MeaningChanges.svelte` draws how a meaning changed: bands as wide as the number of languages, from
+  what its words used to mean, through the meaning, to what its old words mean now. Only the chosen band
+  has a colour (`--band`). `src/lib/stream.ts` works out the bands. The address of a meaning names one
+  change by one of its old words (`/concepts/1646?was=5070`), and the map then shows that change alone.
 
 ## Changelog (required for every push)
 

@@ -13,6 +13,7 @@
 	const tabs = [
 		{ href: '/entries', label: 'Words' },
 		{ href: '/concepts', label: 'Meanings' },
+		{ href: '/changes', label: 'Changes', wide: true },
 		{ href: '/languages', label: 'Languages' },
 		{ href: '/laws', label: 'Sound laws', brief: 'Laws' },
 		{ href: '/texts', label: 'Texts', wide: true },
@@ -139,12 +140,12 @@
 		border: 0;
 		border-top: 1px solid var(--border);
 	}
-	@media (min-width: 861px) {
+	@media (min-width: 961px) {
 		.short {
 			display: none;
 		}
 	}
-	@media (max-width: 860px) {
+	@media (max-width: 960px) {
 		.wide {
 			display: none;
 		}

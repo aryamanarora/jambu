@@ -191,6 +191,14 @@ run('python3', script('build_static_db.py'), join(folder, 'compact.db'), '--cldf
 run('python3', script('site_db.py'), join(folder, 'compact.db'), join(folder, 'site.db'));
 run('node', script('pack_site_db.mjs'), join(folder, 'site.db'), join(folder, 'pack'));
 run('python3', script('meaning_words.py'), join(folder, 'compact.db'), join(folder, 'meanings.db'));
+run('python3', script('meaning_changes.py'), join(folder, 'compact.db'), join(folder, 'meanings.db'));
+// so few languages show no change of meaning, so here is one as the script writes it
+const changes = new Database(join(folder, 'meanings.db'));
+changes.prepare('INSERT INTO changes VALUES (?, ?)').run(
+	HOUSE,
+	JSON.stringify({ before: [[0, 'lair', 2, [['1', 'gr̥há', 'lair', [['P', 'gharu'], ['Tamil', 'kari']]]]]], after: [[HUT, '', 1, [['d1', '*ghar-', 'house', [['H', 'ghar']]]]]] })
+);
+changes.close();
 
 const { queries } = await openSite(join(folder, 'pack'));
 const list = (mode, params = {}, more = {}) => queries.fetchLemmaList({ mode, params, ...more });
@@ -358,6 +366,12 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 			['Hindi', 'ghar', 0, 'linked', [['makān', -1]]]
 		]
 	);
+	const said = (language, name, word) => ({ language, name, word });
+	assert.deepEqual(house.before, [
+		{ id: 0, name: 'lair', languages: 2, words: [{ id: '1', word: 'gr̥há', gloss: 'lair', now: [said('P', 'Punjabi', 'gharu'), said('Tamil', 'Tamil', 'kari')] }] }
+	]);
+	assert.deepEqual(house.after.map(({ id, name, words }) => [id, name, words[0].now]), [[HUT, 'hut', [said('H', 'Hindi', 'ghar')]]]);
+	assert.deepEqual(server.changeList(), { topics: ['The house'], changes: [['lair', HOUSE, 'house', 0, 2, '1']] });
 	assert.equal(server.meaning(1), null, 'a meaning that no word has');
 	assert.deepEqual(server.meaningList().meanings.map(([id, name, , , languages]) => [id, name, languages]), [[HOUSE, 'HOUSE', 2], [HUT, 'HUT', 1]]);
 	assert.deepEqual(server.meaningsBySpelling('gh'), { ghar: [HOUSE, 1], gharu: [HOUSE, 1, HUT, 1] });

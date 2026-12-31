@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Meaning from '$lib/components/Meaning.svelte';
-	import { meaningName } from '$lib/suggest';
+	import { meaningName } from '$lib/meaning';
 
 	let { data } = $props();
 	const name = $derived(meaningName(data.meaning.name));
