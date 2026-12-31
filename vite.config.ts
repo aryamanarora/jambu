@@ -35,13 +35,15 @@ export default defineConfig(({ command }) => {
 /**
  * Puts what every page needs into one script: the header with its search, Svelte and SvelteKit. Vite
  * would make some forty small ones of it and name them all in the head of each of the 60,000 pages,
- * which came to a tenth of the finished site.
+ * which came to a tenth of the finished site. Nine in ten pages show a word, so all that such a page
+ * needs is in there too; its thirty small scripts and style sheets took another tenth.
  */
 const oneScriptForAllPages = (): Plugin => ({
 	name: 'jambu-one-script-for-all-pages',
 	outputOptions(options) {
 		if (this.environment.name !== 'client') return null;
-		return { ...options, manualChunks: (id: string) => (id.endsWith('/src/routes/+layout.svelte') ? 'common' : undefined) };
+		const common = ['/src/routes/+layout.svelte', '/src/routes/entries/[entry]/+page.svelte'];
+		return { ...options, manualChunks: (id: string) => (common.some((file) => id.endsWith(file)) ? 'common' : undefined) };
 	}
 });
 

@@ -12,9 +12,10 @@ is not linked to an older one. So this script chooses:
   * Words of one origin are counted together. A word without a link joins a similar word of its own
     language, or else the origin of a similar word within 700 km. The second kind is marked as a
     guess; tried on words whose origin is known, it is right in 92 of 100 cases.
-  * Between words that come out close, the one whose origin more languages share goes first.
+  * Between words that come out close, the one whose origin more languages of the same family share
+    goes first.
 
-Checked against 538 everyday words of eleven large languages that were set by hand, 93 of 100 agree.
+Checked against 538 everyday words of eleven large languages that were set by hand, 92 of 100 agree.
 
     python3 scripts/meaning_words.py COMPACT.db MEANINGS.db
 
@@ -63,7 +64,7 @@ RELATION = 7
 SIMILAR = 0.8  # how alike two words of different languages have to be for the same origin
 FAR = 700  # km
 SAME_FAMILY = 0.82  # what a likeness between words of different families is worth
-SHARED = 0.12  # weight of an origin that many languages share, between words that come out close
+SHARED = 0.12  # weight of an origin that many languages of a family share, between words that come out close
 UNSURE = 0.6  # the same where the sources of a language say little
 
 ETYMOLOGICAL = {"CDIAL", "dedr", "dbia", "zoller2023", "zoller2005", "cheung2007ediv", "burrow-emeneau1972den2"}
@@ -662,9 +663,13 @@ class Chooser:
         # with little to go on, the origin that the neighbours share is the better bet
         shared = SHARED + UNSURE * max(0.0, 1 - sum(word["votes"] for word in words))
 
+        # A learned loan has relatives in most languages of the family that it comes from, which says
+        # nothing about how common it is here: Telugu lavaṇam 'salt' beside uppu.
+        kin = self.family[words[0]["language"]]
+
         def score(item: tuple[object, list[dict]]) -> float:
             key, group = item
-            return sum(word["votes"] for word in group) * (1 + shared * math.log2(1 + common.get(key, 0)))
+            return sum(word["votes"] for word in group) * (1 + shared * math.log2(1 + common[kin, key]))
 
         return sorted(groups.items(), key=lambda item: -score(item))
 
@@ -692,7 +697,8 @@ class Chooser:
         words = self.words_for(name, rids)
         self.guess(words)
         common = Counter(
-            origin for origin, _ in {(w["origin"], w["language"]) for w in words if w["origin"] and w["language"] in self.living}
+            (self.family[language], origin)
+            for origin, language in {(w["origin"], w["language"]) for w in words if w["origin"] and w["language"] in self.living}
         )  # fmt: skip
         single = {word["rough"] for word in words if " " not in word["word"]}
 
