@@ -227,6 +227,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr); /* a long name must not push the numbers out */
 		gap: 0.28rem;
 		font-size: 0.96rem;
 		min-width: 12rem;
