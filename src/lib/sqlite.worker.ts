@@ -27,7 +27,7 @@ self.onmessage = async (e: MessageEvent<InMsg>) => {
 			await deleteCached();
 			post({ type: 'done', id: msg.id });
 		} else if (msg.type === 'query') {
-			post({ type: 'result', id: msg.id, rows: runQuery(msg.sql, msg.params, msg.sets) });
+			post({ type: 'result', id: msg.id, rows: await runQuery(msg.sql, msg.params, msg.sets) });
 		}
 	} catch (err) {
 		post({ type: 'error', id: msg.id, error: err instanceof Error ? err.message : String(err) });

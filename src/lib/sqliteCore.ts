@@ -8,7 +8,7 @@
  */
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { decompress } from './vendor/fzstd.js';
-import { DB_LOCAL_BYTES, DB_VERSION, OPFS_DB_PATH } from './dbMeta';
+import { DB_DOWNLOAD_BYTES, DB_LOCAL_BYTES, DB_VERSION, OPFS_DB_PATH } from './dbMeta';
 import { makeVdeltaIn, makeVinIn } from './dbShared';
 import { unicodeSearchFold } from './unicodeSearch';
 
@@ -25,6 +25,7 @@ type Pool = {
 	getFileNames(): string[];
 	importDb(path: string, bytes: Uint8Array): void;
 	unlink(path: string): boolean;
+	pauseVfs(): unknown;
 	OpfsSAHPoolDb: new (path: string) => DbHandle;
 };
 type DbHandle = {
@@ -77,10 +78,14 @@ function registerFunctions(h: DbHandle): DbHandle {
 type Sqlite3 = any;
 
 let sqlite3: Sqlite3 = null;
-let pool: Pool | null = null;
+let pool: Pool | null = null; // null while the DB is in memory
+let poolsOpened = 0;
 let db: DbHandle | null = null;
 let loadingPromise: Promise<void> | null = null;
+let opening: Promise<boolean> | null = null; // the saved DB is being opened
 let loadedVersion: string | null = null;
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 export function isReady(): boolean {
 	return !!db;
@@ -91,57 +96,136 @@ async function ensureSqlite(): Promise<Sqlite3> {
 	return sqlite3;
 }
 
-async function ensurePool(): Promise<Pool> {
-	if (pool) return pool;
+/** Close the DB and the pool's files. Harmless if the browser has already closed the files. */
+function closeAll(): void {
+	const [oldDb, oldPool] = [db, pool];
+	db = null;
+	pool = null;
+	oldDb?.close();
+	oldPool?.pauseVfs();
+}
+
+/**
+ * Wait until nobody holds the pool's files: a page that was just reloaded or hidden can keep them a
+ * moment longer, and SQLite answers a file in use by deleting the whole pool, saved DB included.
+ */
+async function filesReleased(): Promise<void> {
+	const root: any = await navigator.storage.getDirectory();
+	const directory = await root.getDirectoryHandle(POOL_DIRECTORY, { create: true });
+	const files = await directory.getDirectoryHandle('.opaque', { create: true });
+	for (let tries = 1; ; tries++) {
+		try {
+			for await (const file of files.values()) (await file.createSyncAccessHandle()).close();
+			return;
+		} catch (err) {
+			if (tries === 30) throw err;
+			await sleep(100);
+		}
+	}
+}
+
+/**
+ * Open the OPFS pool with new file handles.
+ *
+ * Handles don't last. Safari closes all of a page's handles whenever its network process exits, which
+ * iOS can make it do in the background or when memory is short. The files are intact, but every later
+ * call throws "AccessHandle is closed" until they are opened again from the root directory (the
+ * pool's own unpauseVfs() reuses a directory handle that is just as dead). So use a pool right after
+ * opening it, and never open one ahead of a download.
+ */
+async function openPool(): Promise<Pool> {
+	closeAll();
 	const s = await ensureSqlite();
-	pool = (await s.installOpfsSAHPoolVfs({ name: POOL_NAME, directory: POOL_DIRECTORY, initialCapacity: 4 })) as Pool;
+	await filesReleased();
+	// SQLite returns the same pool for the same VFS name, so each new one needs its own.
+	const name = `${POOL_NAME}-${++poolsOpened}`;
+	pool = (await s.installOpfsSAHPoolVfs({ name, directory: POOL_DIRECTORY, initialCapacity: 4 })) as Pool;
 	return pool;
+}
+
+/** Use a new pool at once. If its files were closed even so, start over with another. */
+async function withPool<T>(use: (p: Pool) => T): Promise<T> {
+	try {
+		return use(await openPool());
+	} catch (err) {
+		console.warn('Jambu: opening the saved files again', err);
+		await sleep(500);
+		return use(await openPool());
+	}
+}
+
+/** Open the DB in the pool and read from it once, so that a damaged copy fails here, not in a query. */
+function openFrom(p: Pool): void {
+	db = registerFunctions(new p.OpfsSAHPoolDb(OPFS_DB_PATH));
+	db.exec({ sql: 'SELECT count(*) FROM sqlite_schema' });
+}
+
+/** Open the DB saved in OPFS, once for all who ask at the same time. False if there is none. */
+function openSaved(): Promise<boolean> {
+	return (opening ??= withPool((p) => {
+		if (!p.getFileNames().includes(OPFS_DB_PATH)) return false;
+		openFrom(p);
+		return true;
+	}).finally(() => (opening = null)));
 }
 
 /** Open the cached DB if it's already in OPFS (prod only). Returns whether the DB is now ready. */
 export async function openCached(): Promise<boolean> {
-	if (DEV) return !!db; // dev: nothing cached; ready only after an in-memory load
-	const p = await ensurePool();
-	if (!db && p.getFileNames().includes(OPFS_DB_PATH))
-		db = registerFunctions(new p.OpfsSAHPoolDb(OPFS_DB_PATH));
-	return !!db;
+	if (DEV || db) return !!db; // dev: nothing cached; ready only after an in-memory load
+	try {
+		if (await openSaved()) return true;
+	} catch (err) {
+		console.warn('Jambu: no saved database could be opened', err);
+	}
+	closeAll(); // hold no files while the database downloads
+	return false;
 }
 
-/** Fetch the packed DB artifact into one Uint8Array, reporting transferred bytes. */
+/**
+ * Fetch the packed DB artifact into one Uint8Array, reporting transferred bytes. Phones cut long
+ * downloads short (another app, a locked screen), so a broken one continues from where it stopped.
+ */
 async function fetchBytes(url: string, onProgress: (received: number) => void): Promise<Uint8Array> {
-	const resp = await fetch(url, DEV ? { cache: 'no-store' } : undefined);
-	if (!resp.ok || !resp.body) throw new Error(`download failed: HTTP ${resp.status}`);
-	const reader = resp.body.getReader();
-	const expected = Number(resp.headers.get('content-length'));
-	let bytes = Number.isSafeInteger(expected) && expected > 0 ? new Uint8Array(expected) : null;
-	const chunks: Uint8Array[] = [];
+	let bytes = new Uint8Array(0);
 	let received = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		if (bytes && received + value.length <= bytes.length) bytes.set(value, received);
-		else {
-			if (bytes) {
-				chunks.push(bytes.subarray(0, received));
-				bytes = null;
+	let modified: string | null = null;
+	for (let failures = 0; ; ) {
+		const start: number = modified ? received : 0;
+		try {
+			const resp: Response = await fetch(url, {
+				// OPFS is the cache. Keeping a second copy in the HTTP cache took WebKit's network process
+				// 190 MB more memory (measured on Linux), and iOS ends processes that use too much.
+				cache: 'no-store',
+				headers: start && modified ? { Range: `bytes=${start}-`, 'If-Range': modified } : {}
+			});
+			if (!resp.ok || !resp.body) throw new Error(`download failed: HTTP ${resp.status}`);
+			if (resp.status !== 206) {
+				// First request, or the file has changed since. Pages gzips it, so its length header is off;
+				// dev serves whatever was staged last.
+				const length = DEV && Number(resp.headers.get('content-length'));
+				bytes = new Uint8Array(length || DB_DOWNLOAD_BYTES);
+				received = 0;
+				modified = resp.headers.get('last-modified');
 			}
-			chunks.push(value);
+			const reader = resp.body.getReader();
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				if (received + value.length > bytes.length)
+					throw new Error(`download size mismatch: expected ${bytes.length} bytes, received more`);
+				bytes.set(value, received);
+				received += value.length;
+				onProgress(received);
+			}
+			if (received === bytes.length) return bytes;
+			throw new TypeError(`truncated download: expected ${bytes.length} bytes, received ${received}`);
+		} catch (err) {
+			// A broken connection rejects with a TypeError; trying again won't help against anything else.
+			failures = modified && received > start ? 0 : failures + 1;
+			if (!(err instanceof TypeError) || failures > 3) throw err;
+			await sleep(500 * 2 ** failures);
 		}
-		received += value.length;
-		onProgress(received);
 	}
-	if (bytes) {
-		if (received !== bytes.length)
-			throw new Error(`truncated download: expected ${bytes.length} bytes, received ${received}`);
-		return bytes;
-	}
-	const joined = new Uint8Array(received);
-	let offset = 0;
-	for (const chunk of chunks) {
-		joined.set(chunk, offset);
-		offset += chunk.length;
-	}
-	return joined;
 }
 
 /** Expand the transferred artifact and reject truncation or the wrong release asset early. */
@@ -165,6 +249,24 @@ async function fetchVersion(url: string): Promise<string> {
 	].join('|');
 }
 
+/** Open the unpacked DB in memory: always in dev, and in prod when it can't be saved. */
+async function openInMemory(bytes: Uint8Array): Promise<DbHandle> {
+	const s = await ensureSqlite();
+	const h = new s.oo1.DB();
+	const ptr = s.wasm.allocFromTypedArray(bytes);
+	h.checkRc(
+		s.capi.sqlite3_deserialize(
+			h.pointer,
+			'main',
+			ptr,
+			bytes.length,
+			bytes.length,
+			s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE
+		)
+	);
+	return registerFunctions(h as DbHandle);
+}
+
 /**
  * Load the DB and open it. In dev this deserialises the bytes into an in-memory DB (always the
  * current local file); in prod it imports into OPFS and opens from there. Concurrent calls share
@@ -176,32 +278,25 @@ export function load(url: string, onProgress: (received: number) => void): Promi
 	loadingPromise = (async () => {
 		const version = DEV ? await fetchVersion(url) : null;
 		if (db && version === loadedVersion) return;
-		const packed = await fetchBytes(url, onProgress);
-		const bytes = unpackDatabase(packed);
-		if (DEV) {
-			const s = await ensureSqlite();
-			const h = new s.oo1.DB();
-			const ptr = s.wasm.allocFromTypedArray(bytes);
-			h.checkRc(
-				s.capi.sqlite3_deserialize(
-					h.pointer,
-					'main',
-					ptr,
-					bytes.length,
-					bytes.length,
-					s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE
-				)
-			);
-			const previous = db;
-			db = registerFunctions(h as DbHandle);
-			loadedVersion = version;
-			previous?.close();
-		} else {
-			const p = await ensurePool();
-			for (const name of p.getFileNames()) if (name !== OPFS_DB_PATH) p.unlink(name);
-			p.importDb(OPFS_DB_PATH, bytes);
-			db = registerFunctions(new p.OpfsSAHPoolDb(OPFS_DB_PATH));
+		const bytes = unpackDatabase(await fetchBytes(url, onProgress));
+		if (!DEV) {
+			try {
+				await withPool((p) => {
+					for (const name of p.getFileNames()) if (name !== OPFS_DB_PATH) p.unlink(name);
+					p.importDb(OPFS_DB_PATH, bytes);
+					openFrom(p);
+				});
+				return;
+			} catch (err) {
+				// No room, or no OPFS at all (private browsing): works now, but isn't kept for the next visit.
+				console.warn('Jambu: the database could not be saved, so it stays in memory', err);
+				closeAll();
+			}
 		}
+		const previous = db;
+		db = await openInMemory(bytes);
+		loadedVersion = version;
+		previous?.close();
 	})();
 	return loadingPromise.finally(() => {
 		// Shared dev workers check freshness again whenever a new tab connects or reloads.
@@ -211,17 +306,17 @@ export function load(url: string, onProgress: (received: number) => void): Promi
 
 /** Close and remove the current database so the user can reclaim its OPFS storage. */
 export async function deleteCached(): Promise<void> {
-	db?.close();
-	db = null;
+	await opening?.catch(() => {});
+	const saved = !!pool;
+	closeAll();
 	loadingPromise = null;
 	loadedVersion = null;
-	if (DEV) return;
-	const p = await ensurePool();
-	if (p.getFileNames().includes(OPFS_DB_PATH)) p.unlink(OPFS_DB_PATH);
+	if (!saved) return;
+	await withPool((p) => p.unlink(OPFS_DB_PATH));
+	closeAll();
 }
 
-/** `sets` are `vin_in` candidate sets for this query only: [setId, members][]. */
-export function runQuery(
+function execute(
 	sql: string,
 	params: unknown[],
 	sets?: Array<[number, number[]]>
@@ -233,5 +328,25 @@ export function runQuery(
 		return db.exec({ sql, bind: params, rowMode: 'object', returnValue: 'resultRows' });
 	} finally {
 		setRegistry.clear();
+	}
+}
+
+/** Did a query fail because the browser closed the DB's files? SQLite makes that SQLITE_IOERR (10). */
+const filesClosed = (err: unknown) =>
+	err instanceof DOMException || ((err as { resultCode?: number }).resultCode ?? 0) % 256 === 10;
+
+/** `sets` are `vin_in` candidate sets for this query only: [setId, members][]. */
+export async function runQuery(
+	sql: string,
+	params: unknown[],
+	sets?: Array<[number, number[]]>
+): Promise<Record<string, unknown>[]> {
+	while (opening) await opening;
+	try {
+		return execute(sql, params, sets);
+	} catch (err) {
+		if (!pool || !filesClosed(err)) throw err;
+		await openSaved(); // with new file handles, see openPool
+		return execute(sql, params, sets);
 	}
 }

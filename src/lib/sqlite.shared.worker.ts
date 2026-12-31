@@ -26,7 +26,7 @@ async function handle(port: MessagePort, msg: InMsg) {
 			await deleteCached();
 			respond(port, { type: 'done', id: msg.id });
 		} else if (msg.type === 'query') {
-			respond(port, { type: 'result', id: msg.id, rows: runQuery(msg.sql, msg.params, msg.sets) });
+			respond(port, { type: 'result', id: msg.id, rows: await runQuery(msg.sql, msg.params, msg.sets) });
 		}
 	} catch (err) {
 		respond(port, {

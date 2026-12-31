@@ -20,6 +20,7 @@ test('same releases coordinate, distinct releases isolate messaging and storage'
 	for (const name of Object.keys(current)) assert.notEqual(current[name], old[name], name);
 	assert.match(coordination, /new BroadcastChannel\(CHANNEL\)/);
 	assert.match(coordination, /\.request\(LOCK,/);
-	assert.match(storage, /installOpfsSAHPoolVfs\(\{ name: POOL_NAME, directory: POOL_DIRECTORY,/);
+	assert.match(storage, /const name = `\$\{POOL_NAME\}-\$\{\+\+poolsOpened\}`;/);
+	assert.match(storage, /installOpfsSAHPoolVfs\(\{ name, directory: POOL_DIRECTORY,/);
 	assert.doesNotMatch(storage, /removeEntry|removeVfs/); // Do not delete another version's pool.
 });
