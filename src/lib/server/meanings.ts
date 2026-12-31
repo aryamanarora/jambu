@@ -129,6 +129,21 @@ export function changeList(): ChangeList {
 	return { topics: topics(), changes: changes.sort((a, b) => b[4] - a[4] || a[0].localeCompare(b[0])) };
 }
 
+/** For the meanings that most languages of today have a word for: which old word the word of each
+ *  language comes from, by its place in the list of the meaning. Language → meaning → origin. */
+export function everydayWords(count: number): Map<string, Map<number, number>> {
+	const isLiving = ([language]: WordRow) => !languages().get(language)![5];
+	const widespread = [...chosen()]
+		.map(([id, { words }]) => ({ id, words, languages: words.filter(isLiving).length }))
+		.sort((a, b) => b.languages - a.languages || a.id - b.id)
+		.slice(0, count);
+	const origins = new Map<string, Map<number, number>>();
+	for (const { id, words } of widespread)
+		for (const [language, , origin] of words)
+			if (origin >= 0) (origins.get(language) ?? origins.set(language, new Map()).get(language)!).set(id, origin);
+	return origins;
+}
+
 /** The meanings of every word on their pages, by its loose spelling, in one part for each beginning. */
 const spelled = () =>
 	once('meanings by spelling', () => {

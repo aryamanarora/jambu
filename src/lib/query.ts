@@ -509,6 +509,9 @@ export async function getWordsForMeaning(conceptId: number, languageId: string):
 	return lemmasByRids([...rids], { origins: true });
 }
 
+/** Words by their rows in the database, by which the packed word lists of the languages name them. */
+export const getWordsByRow = (rids: number[]): Promise<Lemma[]> => lemmasByRids(rids, { origins: true });
+
 // ---- filters ---------------------------------------------------------------
 
 type Mode = 'reflexes' | 'entries' | 'lexicon';

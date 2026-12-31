@@ -30,7 +30,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
     `/entries/[id]` (43k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (883),
     `/concepts/[id]` (3,373) and `/texts/[id]` (812) — each carries its headword, gloss, `<title>`,
-    and meta so crawlers see content without JS.
+    and meta so crawlers see content without JS. The page of a language reads all its words from one
+    packed file of its own, `/languages/[id]/words.bin`, and searches them without the database.
   - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
     filtered/sorted list views (served the `404.html` SPA fallback).
 
@@ -193,16 +194,21 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/areas.ts` — the land that each language gets on a map, and where its word stands.
 - `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
   what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
-  timeline that no dictionary cites from a text.
+  timeline that no dictionary cites from a text, and the languages on the timeline of `/languages`.
+- `src/lib/server/languages.ts` — collects what the page of a language shows: what its words come from,
+  the languages that share most old words with it, and the packed file of its words. `src/lib/language.ts`
+  unpacks and sorts them in the browser, and finds what became of each old sound.
 
 ## Notes
 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
   words of db-v40, pages opened just as fast. The first search of all forms from the home page
   reads the text of every form, so it does grow with the corpus.
-- The finished site is 0.82 GB with db-v41. The word pages are more than half of that and the pages
-  of the meanings a fifth; each carries its words as one packed string (`src/lib/meaning.ts`). GitHub
-  officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
-  refuses sites over 10 GB and deployments that take longer than 10 minutes.
+- The finished site is 0.85 GB with version 45 of the data. The word pages are more than half of that
+  and the pages of the meanings a fifth; each carries its words as one packed string
+  (`src/lib/meaning.ts`). What every page needs is one script (`vite.config.ts`): naming it as forty
+  small ones in the head of each page took 0.14 GB. GitHub officially supports 1 GB for a Pages site.
+  It published ours at 1.27 GB all the same, but it refuses sites over 10 GB and deployments that take
+  longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).

@@ -125,6 +125,13 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   `Timeline`, `Derivation` (by the sound laws), `FamilyMeanings`, `FamilyWords`, `BuiltWords`, `WordNotes`,
   `WordSources`. What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
   so that the letters of the headword, the map and the lists always agree.
+- **Page of a language.** `src/lib/server/languages.ts` collects it when the site is built. A small part is
+  written into the page, and all words are one packed file (`words.bin`, 18 MB for all languages
+  together). `LanguageView` (`src/lib/languageView.svelte.ts`) keeps what a visitor chooses, for the map,
+  the sounds and the list alike. Every search there has an address (`/languages/H?meaning=water`,
+  `?dialect=…`, `?sound=k&at=1&now=`), so a number that lists words is a link and not a button.
+- The table of old sounds counts old words, not records, and leaves out new endings: no -nā of a Hindi
+  verb, no -ā or -ī after a lost -a (`outcomesOf` in `src/lib/language.ts`).
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,
   variants, and loans. Rank≥2 alternate etymologies are excluded from the chain and surfaced
   as the "also proposed" line (`getAlternates`).
@@ -179,7 +186,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`.
 - Time lines (`/texts` and its pages) are thin grey lines on an axis with round years, purple only for
-  the text that is chosen. On a phone they scroll sideways below names that stay in place.
+  the text that is chosen. On a phone they scroll sideways below names that stay in place. Words and old
+  languages stand on one of their own (`Timeline.svelte`), where each keeps its name in sight along its line.
 - `MeaningChanges.svelte` draws how a meaning changed: bands as wide as the number of languages, from
   what its words used to mean, through the meaning, to what its old words mean now. Only the chosen band
   has a colour (`--band`). `src/lib/stream.ts` works out the bands. The address of a meaning names one

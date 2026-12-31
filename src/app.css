@@ -63,6 +63,10 @@
 	--t5: #665500;
 	--t6: #9c2236;
 	--band: #b886c7; /* the chosen one of several bands, which are --a1 */
+	--s1: #f4eff6; /* the more of something, the darker */
+	--s2: #e9d9ee;
+	--s3: #dabce4;
+	--s4: #c99bd7;
 
 	--font-serif: 'Jambu Serif', 'Charis SIL', Charter, Georgia, serif;
 	--font-phon: var(--font-serif);
@@ -112,6 +116,10 @@
 	--t5: #e0cf74;
 	--t6: #f7aeb7;
 	--band: #a46fb8;
+	--s1: #231d27;
+	--s2: #38283f;
+	--s3: #4f3459;
+	--s4: #6b4579;
 }
 
 *,
@@ -376,6 +384,24 @@ code {
 	color: var(--muted);
 	font-variant-numeric: lining-nums tabular-nums;
 }
+/* the things that the map can show, of which one is chosen */
+.map-key .choice {
+	margin: 0;
+}
+.map-key .choice button {
+	margin-right: 0.9rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	line-height: 26px;
+	cursor: pointer;
+}
+.map-key .choice button:hover,
+.map-key .choice button[aria-pressed='true'] {
+	color: var(--accent);
+}
 /* a part below the map */
 .map-below {
 	padding: 1.6rem var(--side) 0;
@@ -471,7 +497,7 @@ code {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
-		padding-top: 0;
+		padding-top: 0.5rem;
 	}
 	.map-head .facts {
 		order: 3;
@@ -487,6 +513,9 @@ code {
 	.map-key .row,
 	.map-key .all {
 		line-height: 32px;
+	}
+	.map-key .choice button {
+		line-height: 36px;
 	}
 	.index-columns {
 		columns: 1;

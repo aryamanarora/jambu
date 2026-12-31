@@ -6,7 +6,9 @@
 	import { BRANCHES, branchOf, FAMILIES, familyOf, groupColours } from '$lib/branches';
 	import AreaMap, { type Bounds, type MapMark } from '$lib/components/AreaMap.svelte';
 	import FieldSearch from '$lib/components/FieldSearch.svelte';
+	import Timeline, { type Dated } from '$lib/components/Timeline.svelte';
 	import { startsWord } from '$lib/match';
+	import { periodOf, SANSKRIT } from '$lib/periods';
 
 	let { data } = $props();
 
@@ -71,6 +73,17 @@
 		const fits = new Set(found);
 		return near ? marks.filter(({ of }) => fits.has(of)).map(({ id }) => id) : undefined;
 	});
+
+	/** The old languages with their years. Of some there are only a few words, from the remarks of a dictionary. */
+	const written = $derived(
+		FAMILIES.flatMap((family, i) =>
+			found.flatMap(({ id, name, time, words, family: its }): Dated[] => {
+				const years = id === 'Sk' ? SANSKRIT : periodOf(id);
+				if (its !== i || time !== 1 || !years || words < 15) return [];
+				return [{ from: years[0], to: years[1], name, words, group: family.name, href: `${base}/languages/${encodeURIComponent(id)}` }];
+			})
+		)
+	);
 
 	const groups = $derived(
 		[
@@ -191,12 +204,22 @@
 		</div>
 	</div>
 
+	{#if written.length}
+		<section class="map-below">
+			<header>
+				<h2>Old languages</h2>
+				<p class="muted">With the years in which each was written, which are rough, and the number of its words.</p>
+			</header>
+			<Timeline items={written} />
+		</section>
+	{/if}
+
 	<section class="map-below">
 		<header>
 			<h2>Every language</h2>
 			<p class="muted">With the number of words recorded.</p>
 		</header>
-		<div class="index-columns">
+		<div class="index-columns names">
 			{#each groups as { title, list } (title)}
 				<div>
 					<h3>{title} <span class="n">{list.length}</span></h3>
@@ -240,6 +263,20 @@
 		color: var(--ink);
 		line-height: 23px;
 	}
+	/* each group has its own columns, so that nobody has to read down the whole page and up again */
+	.names {
+		columns: auto;
+	}
+	.names > div {
+		columns: 180px auto;
+		column-gap: 36px;
+	}
+	.names .line {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	h3 {
+		column-span: all;
+	}
 	.line:hover,
 	.line:hover .n,
 	.line.hot,
@@ -247,8 +284,14 @@
 		color: var(--accent);
 	}
 	@media (max-width: 760px) {
-		.line {
-			line-height: 32px;
+		.names > div {
+			columns: 2;
+			column-gap: 24px;
+		}
+		.names .line {
+			gap: 8px;
+			padding: 5px 0;
+			line-height: 21px;
 		}
 	}
 </style>

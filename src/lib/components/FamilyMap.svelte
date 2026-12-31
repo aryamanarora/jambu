@@ -154,36 +154,21 @@
 			display: block;
 		}
 	}
-	.choice,
 	.sounds {
-		margin: 0;
-	}
-	.choice button,
-	.sounds button {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--muted);
-		font: inherit;
-		line-height: 26px;
-		cursor: pointer;
-	}
-	.choice button {
-		margin-right: 0.9rem;
+		margin: 0 0 0 -0.3em;
 	}
 	.sounds button {
 		min-width: 1.4em;
 		padding: 0 0.28em;
+		border: 0;
+		background: none;
 		color: var(--ink);
 		font-family: var(--font-serif);
 		font-size: 1.1rem;
+		line-height: 26px;
+		cursor: pointer;
 	}
-	.sounds {
-		margin-left: -0.3em;
-	}
-	.choice button:hover,
 	.sounds button:hover,
-	.choice button[aria-pressed='true'],
 	.sounds button[aria-pressed='true'] {
 		color: var(--accent);
 	}
@@ -191,12 +176,9 @@
 		line-height: inherit;
 	}
 	@media (max-width: 760px) {
-		.choice button,
-		.sounds button {
-			line-height: 36px;
-		}
 		.sounds button {
 			min-width: 2.1em;
+			line-height: 36px;
 		}
 	}
 </style>

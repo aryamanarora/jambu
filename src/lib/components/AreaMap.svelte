@@ -26,7 +26,7 @@
 	/** West, east, south and north. */
 	export type Bounds = [west: number, east: number, south: number, north: number];
 
-	const SOUTH_ASIA: Bounds = [60, 98, 5.4, 39.3];
+	export const SOUTH_ASIA: Bounds = [60, 98, 5.4, 39.3];
 	/** An area reaches no further than this from the place of its language. */
 	const REACH_KM = 260;
 	const CLOSEST = 5; // pixels a unit
@@ -102,7 +102,7 @@
 	const view = { scale: 0, left: 0, top: 0, whole: 0, width: 0, height: 0 };
 	let drawn: { mark: Mark; x: number; y: number }[] = [];
 	let labels: PlacedLabel<Text>[] = [];
-	type Text = { mark: Mark; x: number; y: number; text: string; size: number; quiet?: boolean; area?: Area };
+	type Text = { mark: Mark; x: number; y: number; text: string; size: number; quiet?: boolean; first?: boolean; area?: Area };
 
 	const order = $derived(
 		spreadOut(
@@ -310,6 +310,7 @@
 				text: mark.text.length > longest ? `${mark.text.slice(0, longest - 1).trimEnd()}…` : mark.text,
 				size: mark.size + (near ? 1 : 0) - (small ? 0.5 : 0),
 				quiet: mark.quiet && mark !== hotMark,
+				first: mark.id === own,
 				area: { ...area, shape: area.shape.map(screen), middle: screen(area.middle) }
 			}); // prettier-ignore
 		}

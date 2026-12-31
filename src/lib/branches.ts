@@ -76,6 +76,40 @@ export const branchOf = (clade: string): number => {
 /** Branch and family in one text, to search in. */
 export const branchName = (clade: string): string => `${BRANCHES[branchOf(clade)]?.name ?? ''} ${FAMILIES[familyOf(clade)].name}`;
 
+/** Clades with a short name in the data. */
+const LONG: Record<string, string> = {
+	OIA: 'Old Indo-Aryan',
+	MIA: 'Middle Indo-Aryan',
+	'Early NIA': 'Early New Indo-Aryan',
+	'W. Pahari': 'Western Pahari',
+	'C. Pahari': 'Central Pahari',
+	'E. Pahari': 'Eastern Pahari',
+	'W. Hindi': 'Western Hindi',
+	'E. Hindi': 'Eastern Hindi',
+	Eastern: 'Eastern Indo-Aryan',
+	Insular: 'Insular Indo-Aryan',
+	Migratory: 'Romani and Domari',
+	'S. Dravidian I': 'South Dravidian I',
+	'S. Dravidian II': 'South Dravidian II',
+	'C. Dravidian': 'Central Dravidian',
+	'N. Dravidian': 'North Dravidian',
+	Brahui: 'North Dravidian',
+	'Old Dravidian': 'Dravidian',
+	'SW Iranian': 'Southwestern Iranian',
+	'NW Iranian': 'Northwestern Iranian',
+	'E. Iranian': 'Eastern Iranian',
+	Pamir: 'Pamir languages'
+};
+/** What kind of language it is, in words: ‘Western Hindi, Indo-Aryan’. Nothing if its own name says
+ *  the same, or if all that is known is that it belongs to another family. */
+export function cladeTitle(clade: string, language = ''): string {
+	const family = FAMILIES[familyByClade.get(clade) ?? -1];
+	if (family === FAMILIES.at(-1)) return '';
+	let title = LONG[clade] ?? clade;
+	if (title === language) title = (family?.branches.length > 1 && BRANCHES[branchOf(clade)]?.name) || '';
+	return !title || !family || family.branches.length < 2 || title.includes(family.name) ? title : `${title}, ${family.name}`;
+}
+
 /** Colours of the nth group on a map: a pale one for the area and a dark one for the words. Only six
  *  can be told apart, so all the others are grey with black words. */
 export const COLOURS = 6;

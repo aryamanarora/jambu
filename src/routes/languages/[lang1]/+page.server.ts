@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { base } from '$app/paths';
-import { allDialectIds, allLanguageIds, getDialectLanguageId, getLanguageRow } from '$lib/server/db';
+import { allDialectIds, allLanguageIds, getDialectLanguageId } from '$lib/server/db';
+import { languagePage } from '$lib/server/languages';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
@@ -10,11 +11,11 @@ export function entries() {
 }
 
 export const load: PageServerLoad = ({ params }) => {
-	const language = getLanguageRow(params.lang1);
-	if (!language) {
+	const page = languagePage(params.lang1);
+	if (!page) {
 		const parent = getDialectLanguageId(params.lang1);
 		if (parent) throw redirect(308, `${base}/languages/${parent}`);
 		throw error(404, 'Language not found');
 	}
-	return { language };
+	return page;
 };
