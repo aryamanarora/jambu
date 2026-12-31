@@ -35,6 +35,7 @@
 	import { alignmentGrid, type AlignmentCell as Cell } from '$lib/alignmentGrid';
 	import ReflexDetail from '$lib/components/ReflexDetail.svelte';
 	import LangName from '$lib/components/LangName.svelte';
+	import LoanBadge from '$lib/components/LoanBadge.svelte';
 	import Tags from '$lib/components/Tags.svelte';
 	import MapView from '$lib/components/Map.svelte';
 	import { activePoint, mutedPoint, pieMarker } from '$lib/atlas';
@@ -779,7 +780,7 @@
 								>{:else if row.r.derivation === 'derived'}<span
 									class="derived-badge"
 									title="derivative — built on this etymon with an affix or extension">derivative</span
-								>{/if}</td
+								>{:else if !row.r.lemma.secondary}<LoanBadge lemma={row.r.lemma} />{/if}</td
 						>
 						{#if view === 'concept'}
 							<td class="c-concepts concept-cell">
