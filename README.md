@@ -1,9 +1,9 @@
 # Jambu (static)
 
 A static, **GitHub Pages–hostable** rebuild of the [Jambu](https://arxiv.org/abs/2306.02514)
-etymological dictionary of South Asian languages (31,037 entries / 294,100 reflexes / 409 base
-languages / 531 references in the 2026-09-10 build). No server, no Heroku — the browser runs SQLite
-itself and fetches only the parts of the database that a page needs.
+etymological dictionary of South Asian languages (34,473 entries / 370,336 reflexes / 1,075,419
+words / 607 languages / 830 references in version 41). No server, no Heroku — the browser runs
+SQLite itself and fetches only the parts of the database that a page needs.
 
 ## How it works
 
@@ -13,8 +13,8 @@ itself and fetches only the parts of the database that a page needs.
   (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a page would
   otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
-  cuts them into about 8,000 compressed blocks (53 MB in all for db-v40), served as a few static
-  files that the browser reads in small ranges. 117 KB of it come with every visit; a word page
+  cuts them into about 10,000 compressed blocks (65 MB in all for version 41), served as a few static
+  files that the browser reads in small ranges. 126 KB of it come with every visit; a word page
   usually needs 150 to 250 KB more.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
   from those blocks. When a query touches one that is missing, it is fetched and the query runs

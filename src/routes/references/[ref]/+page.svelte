@@ -230,6 +230,7 @@
 	.source { font-size: 1.05rem; overflow-wrap: anywhere; }
 	.meta { grid-area: meta; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.87rem; line-height: 1.3; }
 	.ref-drawers { margin-top: 2rem; }
+	.badge { border-radius: 0.6rem; } /* the note can be several lines long */
 	.reference-metadata { margin: 0.7rem 0 0; padding: 0.4rem 1.15rem; }
 	.prop { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
 	.prop:last-child { border-bottom: none; }
