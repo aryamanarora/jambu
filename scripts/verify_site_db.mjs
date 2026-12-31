@@ -69,6 +69,7 @@ const listed = [];
 const brief = new Array(count + 1); // rid → what links repeat of a word
 const redirected = new Set();
 const taggedLoans = new Set();
+const families = [];
 const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [value]);
 {
 	const rows = each(now, `SELECT ${site.LEM_COLUMNS} FROM lem ORDER BY rid`);
@@ -97,6 +98,7 @@ const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [v
 		// a source's list leaves out retired entries that only point elsewhere
 		if (link === null) for (const source of new Set(citations.map(([source]) => source))) append(wordsOfSource, source, rid);
 		if (flags & site.FLAG_ENTRY && link === null) listed.push(rid);
+		families.push(origin !== null ? ridOf[origin] : flags & site.FLAG_ENTRY ? rid : 0);
 		if (link !== null) redirected.add(rid);
 		if (tagset !== null && oldTagset.get(tagset).some((tag) => tag === 'loanword' || tag.startsWith('loan:'))) taggedLoans.add(rid);
 	}
@@ -345,6 +347,7 @@ report('cited texts');
 	compare(wordsOfLanguage, 'lang_lex', (rid) => rid);
 	compare(wordsOfSource, 'ref_lex', (rid) => newRef.get(rid));
 	compare(new Map([[0, listed]]), 'entry_lex', (owner) => owner);
+	same(families, all(now, 'SELECT data FROM families ORDER BY part').flatMap(([data]) => site.readFamilies(data)), () => 'families');
 	for (const [text, name] of [['gloss', 'gloss'], ['notes', 'note']]) {
 		const rows = new Map();
 		for (const [rid, value] of each(now, `SELECT rid, ${text} FROM lem_gloss WHERE ${text} != '' ORDER BY rid`))

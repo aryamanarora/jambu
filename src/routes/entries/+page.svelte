@@ -5,6 +5,7 @@
 	import { addressedSearch } from '$lib/addressedSearch.svelte';
 	import FieldSearch from '$lib/components/FieldSearch.svelte';
 	import HeadwordMap from '$lib/components/HeadwordMap.svelte';
+	import ListAndMap from '$lib/components/ListAndMap.svelte';
 	import QueryError from '$lib/components/QueryError.svelte';
 	import SortedBy from '$lib/components/SortedBy.svelte';
 	import WordColumns from '$lib/components/WordColumns.svelte';
@@ -39,8 +40,6 @@
 		const keys = [...new Set([key(first), key(last)])];
 		return view.order === 'languages' ? `in ${keys.join(' to ')} ${keys[0] === '1' ? 'language' : 'languages'}` : keys.join(' – ');
 	}
-	/** on a phone there is room for one of them */
-	let shows = $state<'list' | 'map'>('list');
 </script>
 
 <svelte:head>
@@ -68,107 +67,57 @@
 	</div>
 {/snippet}
 
-<div class="page-strip">
-	<FieldSearch
-		label="Search the headwords"
-		bind:values={() => view.search, find}
-		fields={[
-			{ key: 'word', label: 'Headword', hint: 'grāma' },
-			{ key: 'meaning', label: 'Meaning', hint: 'village' },
-			{ key: 'descendant', label: 'Descendant', hint: 'gaanv, in any language' },
-			{ key: 'in', label: 'Lives on in', hint: 'Khowar, or Dardic', more: true },
-			{ key: 'language', label: 'Language', choices: [any, ...data.languages.map(({ id, name }) => ({ value: id, text: name }))], more: true },
-			{ key: 'earliest', label: 'Earliest text', choices: [any, ...EARLIEST.map((text) => ({ value: text, text }))], more: true },
-			{ key: 'kind', label: 'Kind', choices: [any, ...Object.entries(KINDS).map(([value, { name }]) => ({ value, text: name }))], more: true }
-		]}
-	/>
-</div>
+<ListAndMap>
+	{#snippet search()}
+		<FieldSearch
+			label="Search the headwords"
+			bind:values={() => view.search, find}
+			fields={[
+				{ key: 'word', label: 'Headword', hint: 'grāma' },
+				{ key: 'meaning', label: 'Meaning', hint: 'village' },
+				{ key: 'descendant', label: 'Descendant', hint: 'gaanv, in any language' },
+				{ key: 'in', label: 'Lives on in', hint: 'Khowar, or Dardic', more: true },
+				{ key: 'language', label: 'Language', choices: [any, ...data.languages.map(({ id, name }) => ({ value: id, text: name }))], more: true },
+				{ key: 'earliest', label: 'Earliest text', choices: [any, ...EARLIEST.map((text) => ({ value: text, text }))], more: true },
+				{ key: 'kind', label: 'Kind', choices: [any, ...Object.entries(KINDS).map(([value, { name }]) => ({ value, text: name }))], more: true }
+			]}
+		/>
+	{/snippet}
+	{#snippet head()}
+		<h1>Words</h1>
+		<p class="muted">{view.searching && view.all ? `${number(view.found.length)} of ` : ''}{number(data.total)} headwords</p>
+	{/snippet}
+	{#snippet about()}
+		<p class="muted">
+			The number says in how many languages a word lives on. A meaning in brackets is that of its descendants.{#if !view.search.language}{' '}Words
+				without a language are Old Indo-Aryan.{/if}
+		</p>
+		<SortedBy orders={ORDERS} order={view.order} onchoose={(order) => Object.assign(view, { order, letter: '', blocks: 1 })} />
+	{/snippet}
 
-<article class:map={shows === 'map'}>
-	<div class="list" data-sveltekit-preload-data="tap">
-		<header>
-			<h1>Words</h1>
-			<p class="facts">
-				{view.searching && view.all ? `${number(view.found.length)} of ${number(data.total)}` : number(data.total)} headwords
-			</p>
-			<p class="choice" role="group" aria-label="What is shown">
-				<button aria-pressed={shows === 'list'} onclick={() => (shows = 'list')}>List</button>
-				<button aria-pressed={shows === 'map'} onclick={() => (shows = 'map')}>Map</button>
-			</p>
-			<p class="muted about">
-				The number says in how many languages a word lives on. A meaning in brackets is that of its descendants.{#if !view.search.language}{' '}Words
-					without a language are Old Indo-Aryan.{/if}
-			</p>
-			<SortedBy orders={ORDERS} order={view.order} onchoose={(order) => Object.assign(view, { order, letter: '', blocks: 1 })} />
-		</header>
-		{#if view.failure}
-			<QueryError error={view.failure} />
-		{:else if view.waiting && !view.found.length}
-			<p class="muted waiting" aria-busy="true">Searching…</p>
-		{:else}
-			<div class="words" class:waiting={view.waiting} onpointerleave={() => (view.pointed = null)} role="presentation">
-				<WordColumns
-					list={view}
-					{line}
-					size={60}
-					narrowest={320}
-					guide={view.closest ? undefined : guide}
-					guideIsWord={view.order === 'word'}
-				/>
-			</div>
-		{/if}
-	</div>
-	<aside><HeadwordMap {view} onfind={find} /></aside>
-</article>
+	{#if view.failure}
+		<QueryError error={view.failure} />
+	{:else if view.waiting && !view.found.length}
+		<p class="muted waiting" aria-busy="true">Searching…</p>
+	{:else}
+		<div class:waiting={view.waiting} onpointerleave={() => (view.pointed = null)} role="presentation">
+			<WordColumns
+				list={view}
+				{line}
+				size={60}
+				narrowest={320}
+				guide={view.closest ? undefined : guide}
+				guideIsWord={view.order === 'word'}
+			/>
+		</div>
+	{/if}
+
+	{#snippet map()}<HeadwordMap {view} onfind={find} />{/snippet}
+</ListAndMap>
 
 <style>
-	article {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) clamp(380px, 40vw, 760px);
-		align-items: start;
-		gap: 0 2.25rem;
-		padding: 0 var(--side);
-	}
-	.list {
-		padding-bottom: 4rem;
-	}
 	p {
 		margin: 0;
-	}
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0 0.9rem;
-		padding: 0.9rem 0 0.4rem;
-	}
-	h1 {
-		margin: 0;
-	}
-	.facts {
-		color: var(--muted);
-	}
-	.about {
-		flex-basis: 100%;
-	}
-	header :global(.sorted-by) {
-		margin-left: 0;
-	}
-	.choice {
-		display: none;
-		margin-left: auto;
-	}
-	.choice button {
-		margin-left: 0.9rem;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--muted);
-		font: inherit;
-		line-height: 36px;
-	}
-	.choice [aria-pressed='true'] {
-		color: var(--accent);
 	}
 	.waiting {
 		min-height: 60dvh;
@@ -182,36 +131,5 @@
 	}
 	.line.pointed .n {
 		color: var(--accent);
-	}
-	aside {
-		position: sticky;
-		top: calc(var(--bar) + var(--strip));
-		display: flex;
-		flex-direction: column;
-		height: calc(100dvh - var(--bar) - var(--strip));
-		padding-top: 1.1rem;
-	}
-	@media (max-width: 960px) {
-		article {
-			display: block;
-		}
-		.choice {
-			display: block;
-		}
-		aside,
-		.map .list > :not(header),
-		.map .about,
-		.map header :global(.sorted-by) {
-			display: none;
-		}
-		.map .list {
-			padding: 0;
-		}
-		.map aside {
-			position: static;
-			display: flex;
-			height: auto;
-			padding-top: 0;
-		}
 	}
 </style>

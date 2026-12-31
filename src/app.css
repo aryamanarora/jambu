@@ -669,10 +669,10 @@ table.data td p {
 	margin: 0;
 }
 mark.search-match {
-	padding: 0 0.06em;
-	border-radius: 0.14em;
-	background: color-mix(in srgb, var(--berry) 20%, var(--surface));
+	background: none;
 	color: inherit;
+	text-decoration: underline 1px var(--accent);
+	text-underline-offset: 0.22em;
 }
 .lang-cell {
 	border-left: 3px solid var(--clade-empty);

@@ -20,6 +20,7 @@ import {
 	idCandidates,
 	idSlot,
 	readDeltas,
+	readFamilies,
 	readVarints,
 	ID_CHUNK,
 	LIST_PART,
@@ -79,8 +80,6 @@ export type From = 'lem' | 'heads' | 'alignment';
 export interface Selection {
 	from: From;
 	where: Filter;
-	/** The rows that satisfy the first of these come first, then those of the second, and so on. */
-	first?: Filter[];
 	order?: Order;
 	offset?: number;
 	limit?: number;
@@ -105,7 +104,12 @@ type SourceName = From | 'gloss_words' | 'note_words' | 'align_pair';
 
 /** Where each source keeps its columns: its first table unless listed here. */
 const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
-	lem: { main: 'lem_core', word: 'lem_word', phonemic: 'lem_word', gloss: 'lem_gloss', notes: 'lem_gloss', locs: 'lem_gloss' },
+	lem: {
+		main: 'lem_core',
+		...{ word: 'lem_word', phonemic: 'lem_word' },
+		...{ gloss: 'lem_gloss', notes: 'lem_gloss', locs: 'lem_gloss' },
+		native: 'lem_native'
+	},
 	heads: { main: 'heads', notes: 'heads_more', phonemic: 'heads_more' },
 	alignment: { main: 'alignment' },
 	align_pair: { main: 'align_pair' },
@@ -114,12 +118,12 @@ const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
 };
 /** Columns of `lem` with a list of all their words, and the table of the rows that have each. */
 const INDEXES = { gloss: ['gloss_words', 'gloss_lex'], notes: ['note_words', 'note_lex'] } as const;
-const TEXTS = ['word', 'phonemic', 'gloss', 'notes', 'variant_forms', 'parent_words', 'comparison_words'];
+const TEXTS = ['word', 'phonemic', 'native', 'gloss', 'notes', 'variant_forms', 'parent_words', 'comparison_words'];
 /** Tables with rows for single words, and how far apart the keys of neighbouring words are. */
 const WORD_TABLES = new Map([
 	...[
-		...['lem_core', 'lem_word', 'lem_gloss', 'far_origins', 'heads', 'heads_more', 'alignment', 'form_concepts'],
-		'attestations'
+		...['lem_core', 'lem_word', 'lem_gloss', 'lem_native', 'far_origins', 'heads', 'heads_more', 'alignment'],
+		...['form_concepts', 'attestations']
 	].map((name) => [name, 1] as const),
 	...['texts', 'edges', 'edges_down', 'comparisons', 'compared'].map((name) => [name, SLOTS] as const)
 ]);
@@ -407,8 +411,8 @@ export class Engine {
 	async select(selection: Selection): Promise<{ count: number; rids: Int32Array }> {
 		this.active++;
 		try {
-			const { from, where, first, order, offset = 0, limit = Infinity } = selection;
-			const rids = await this.matches(from, where, first);
+			const { from, where, order, offset = 0, limit = Infinity } = selection;
+			const rids = await this.matches(from, where);
 			const end = Math.min(rids.length, offset + limit);
 			if (!order) return { count: rids.length, rids: rids.slice(offset, end) };
 			const source = await this.source(from);
@@ -420,12 +424,10 @@ export class Engine {
 	}
 
 	/** The rows that match, of the last searches without looking again. */
-	private matches(from: From, where: Filter, first: Filter[] = []): Promise<Int32Array> {
-		const key = JSON.stringify([from, where, first]);
+	private matches(from: From, where: Filter): Promise<Int32Array> {
+		const key = JSON.stringify([from, where]);
 		let rows = this.results.get(key);
 		if (rows) this.results.delete(key);
-		else if (first.length)
-			rows = Promise.all([this.source(from), this.matches(from, where)]).then(([source, rids]) => source.ranked(rids, first));
 		else rows = this.source(from).then(async (source) => source.rowsIn(await source.evaluate(where, null)));
 		this.results.set(key, rows);
 		rows.catch(() => this.results.delete(key));
@@ -460,7 +462,7 @@ export class Engine {
 		this.active++;
 		try {
 			const [source, rids] = await Promise.all([this.source(from), this.matches(from, where)]);
-			return { rids, ...(await source.columns(rids, numbers, lists)) };
+			return { rids: rids.slice(), ...(await source.columns(rids, numbers, lists)) };
 		} finally {
 			this.release();
 		}
@@ -568,6 +570,12 @@ export class Engine {
 		));
 	}
 
+	/** The family of every word, by position; -1 for none. */
+	async families(): Promise<Int32Array> {
+		const rows = await this.query('SELECT data FROM families ORDER BY part');
+		return Int32Array.from(rows.flatMap((row) => readFamilies(row.data as Uint8Array)), (rid) => rid || NONE);
+	}
+
 	/** Rows of `heads` that satisfy a filter, as descendants' origins. */
 	async childrenOf(where: Filter): Promise<number[]> {
 		const heads = await this.source('heads');
@@ -584,6 +592,14 @@ export class Engine {
 	async rowsOfPlainBlock(table: string, from: number, to: number): Promise<Row[]> {
 		return this.query(`SELECT rowid AS rid, * FROM ${table} WHERE rowid BETWEEN ? AND ? ORDER BY rowid`, [from, to]);
 	}
+}
+
+/** Buffers in an answer that can be handed over to another thread instead of copied. The engine keeps
+ *  none of what it answers with. */
+export function buffersOf(value: unknown, depth = 0): ArrayBuffer[] {
+	if (value instanceof Int32Array || value instanceof Uint32Array) return [value.buffer as ArrayBuffer];
+	if (depth > 3 || !value || typeof value !== 'object' || Array.isArray(value)) return [];
+	return Object.values(value).flatMap((v) => buffersOf(v, depth + 1));
 }
 
 type Cell = number | string | Uint8Array | null;
@@ -733,11 +749,12 @@ class Source {
 		}
 	}
 
-	/** One number per row, -1 for NULL. */
+	/** One number per row, -1 for NULL. The words also have their `family` for one (site_db.py). */
 	private number(column: string): Promise<Int32Array> {
 		let values = this.numbers.get(column);
 		if (!values) {
 			values = (async () => {
+				if (column === 'family') return this.engine.families();
 				const table = this.table(column);
 				const out = new Int32Array(this.size).fill(NONE);
 				await this.eachBlock(table, [...table.blocks.keys()], (block, rows, positions) => {
@@ -939,19 +956,6 @@ class Source {
 			}
 		}
 		return mask;
-	}
-
-	/** These rows with those before the others that satisfy one of the filters, the first of them first. */
-	async ranked(rids: Int32Array, first: Filter[]): Promise<Int32Array> {
-		const within = this.marked(rids);
-		const masks = await Promise.all(first.map((filter) => this.evaluate(filter, within)));
-		const groups: number[][] = Array.from({ length: first.length + 1 }, () => []);
-		for (const rid of rids) {
-			const at = this.position(rid);
-			const rank = masks.findIndex((mask) => mask[at]);
-			groups[rank < 0 ? first.length : rank].push(rid);
-		}
-		return Int32Array.from(groups.flat());
 	}
 
 	/** Every descendant listed by the marked headwords. */

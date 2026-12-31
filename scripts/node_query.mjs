@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { build } from 'esbuild';
-import { Engine } from '../src/lib/engine.ts';
+import { buffersOf, Engine } from '../src/lib/engine.ts';
 import { Pack, volumeFile } from '../src/lib/pack.ts';
 
 /**
@@ -33,9 +33,9 @@ export async function openEngine(folder, { store = null, onRead = () => {} } = {
 
 /** Takes the place of src/lib/db.svelte.ts: the engine is in this process instead of a worker. */
 const DATABASE = `
-	let engine;
-	export const connect = (to) => { engine = to; };
-	const ask = (method) => async (...args) => structuredClone(await engine[method](...structuredClone(args)));
+	let engine, handOver;
+	export const connect = (...to) => { [engine, handOver] = to; };
+	const ask = (method) => async (...args) => handOver(await engine[method](...structuredClone(args)));
 	export const query = ask('query');
 	export const queryOne = async (...args) => (await query(...args))[0] ?? null;
 	export const select = ask('select');
@@ -79,6 +79,7 @@ export async function openSite(folder, { also = [], ...options } = {}) {
 	const code = `${outputFiles[0].text}\n// ${Math.random()}`;
 	const { connect, ...queries } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 	const engine = await openEngine(folder, options);
-	connect(engine);
+	// as the browser hands them from the database's thread to the page
+	connect(engine, (result) => structuredClone(result, { transfer: buffersOf(result) }));
 	return { queries, engine };
 }

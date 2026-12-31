@@ -1,0 +1,164 @@
+/**
+ * wordsView.svelte.ts — what is chosen on the page of all words, and on that of a source, which has the
+ * same list. The words come from the database a hundred at a time. Which languages, sources and old
+ * words the found ones belong to is counted after the first of them are on the page.
+ */
+import { base } from '$app/paths';
+import type { Searched } from './addressedSearch.svelte';
+import { once } from './once';
+import { pageFile } from './pageFiles';
+import { findWords, tallyWords, type ConceptPick } from './query';
+import type { LanguageListRow, Lemma } from './types';
+import { fieldsFrom, fieldsQuery } from './urlParams';
+import { NO_SEARCH, type Counted, type WordOrder, type WordSearch, type WordTally } from './wordSearch';
+
+/** What the finished page has in it. */
+export interface WordsPage {
+	/** where the page is */
+	path: string;
+	/** the source whose words are listed; without it all words are */
+	of?: string;
+	total: number;
+	/** the row of the database with which the list of all words begins */
+	start?: number;
+	/** how many words each language has here; without it, how many it has at all */
+	languages?: Counted[];
+	/** the largest sources, and how many there are */
+	sources: Counted[];
+	sourceCount: number;
+}
+interface Answer {
+	count: number;
+	rows: Lemma[];
+	/** the meaning with a page of its own that was typed */
+	meaning?: ConceptPick;
+}
+
+const SIZE = 100;
+/** The last answers, for a reader who comes back. */
+const answers = new Map<string, Answer>();
+const tallies = new Map<string, WordTally>();
+function keep<T>(all: Map<string, T>, key: string, one: T): T {
+	all.delete(key);
+	all.set(key, one);
+	if (all.size > 8) all.delete(all.keys().next().value!);
+	return one;
+}
+const everyLanguage = once(() => pageFile<LanguageListRow[]>('languages/list.json'));
+
+export class WordsView implements Searched<WordSearch, Place> {
+	readonly page: WordsPage;
+	languages = $state.raw<LanguageListRow[]>([]);
+	search = $state.raw<WordSearch>(NO_SEARCH);
+	order = $state<WordOrder>('origin');
+	/** the last answer that came, and what it answers */
+	#answer = $state.raw<{ to: string; answer: Answer } | null>(null);
+	#tally = $state.raw<{ to: string; tally: WordTally } | null>(null);
+	failure = $state.raw<unknown>(null);
+	/** more words of the same list are on their way */
+	growing = $state(false);
+
+	constructor(page: WordsPage) {
+		this.page = page;
+	}
+	async load() {
+		this.languages = await everyLanguage().catch(() => []); // the map stays empty then
+	}
+
+	searching = $derived(Object.values(this.search).some((typed) => typed.trim()));
+	#searched = $derived.by(() => JSON.stringify([this.page.of, this.search]));
+	#asked = $derived(`${this.#searched} ${this.order}`);
+
+	/** What was found, or, while the next answer is on its way, what was found before. */
+	answer = $derived(this.#answer?.answer ?? null);
+	waiting = $derived(this.#answer?.to !== this.#asked);
+	/** What the found words have in common, or else those of the last search. */
+	tally = $derived(this.searching ? (this.#tally?.tally ?? null) : null);
+	counting = $derived(this.searching && this.#tally?.to !== this.#searched);
+
+	/** The languages and sources with the most of these words. */
+	byLanguage = $derived.by((): Counted[] => {
+		if (this.searching) return this.tally?.languages ?? [];
+		return this.page.languages ?? this.languages.map(([id, name, , , , words]) => ({ id, name, words })).sort((a, b) => b.words - a.words);
+	});
+	bySource = $derived.by(() => (this.searching ? (this.tally?.sources ?? []) : this.page.sources));
+	sourceCount = $derived.by(() => (this.searching ? this.bySource.length : this.page.sourceCount));
+
+	get complete() {
+		return !this.waiting;
+	}
+	/** Shows what is asked for, from the top of the list. */
+	ask(search: WordSearch) {
+		this.search = search;
+		this.#fetch(SIZE, 180);
+	}
+	sort(order: WordOrder) {
+		this.order = order;
+		this.#fetch();
+	}
+	again() {
+		this.#fetch();
+	}
+
+	#pause: ReturnType<typeof setTimeout> | undefined;
+	/** So many words of the list, once the reader has stopped typing for this long. */
+	#fetch(size = SIZE, pause = 0) {
+		clearTimeout(this.#pause);
+		this.failure = null;
+		const [asked, searched, search] = [this.#asked, this.#searched, this.search];
+		const [answer, tally] = [answers.get(asked), tallies.get(searched)];
+		if (tally) this.#tally = { to: searched, tally };
+		if (answer && answer.rows.length >= Math.min(size, answer.count)) {
+			this.#answer = { to: asked, answer };
+			if (tally || !this.searching) return;
+		}
+		this.#pause = setTimeout(async () => {
+			const { of, start } = this.page;
+			try {
+				const answer = await findWords(search, { of, start, order: this.order, offset: 0, limit: size });
+				if (asked !== this.#asked) return;
+				this.#answer = { to: asked, answer: keep(answers, asked, answer) };
+				if (tally || !this.searching) return;
+				const counted = keep(tallies, searched, await tallyWords(search, of));
+				if (searched === this.#searched) this.#tally = { to: searched, tally: counted };
+			} catch (error) {
+				if (asked === this.#asked) this.failure = error;
+			}
+		}, pause);
+	}
+	async more() {
+		const [asked, search, answer] = [this.#asked, this.search, this.answer!];
+		const { of, start } = this.page;
+		this.growing = true;
+		try {
+			const { rows } = await findWords(search, { of, start, order: this.order, offset: answer.rows.length, limit: SIZE });
+			if (asked !== this.#asked) return;
+			this.#answer = { to: asked, answer: keep(answers, asked, { ...answer, rows: [...answer.rows, ...rows] }) };
+		} catch (error) {
+			this.failure = error;
+		} finally {
+			this.growing = false;
+		}
+	}
+
+	// ---- the address ------------------------------------------------------------------
+
+	address() {
+		return `${base}${this.page.path}${fieldsQuery(this.search)}`;
+	}
+	read(address: URLSearchParams) {
+		const search = fieldsFrom(address, NO_SEARCH);
+		if (!this.answer || JSON.stringify(search) !== JSON.stringify(this.search)) {
+			this.search = search;
+			this.#fetch();
+		}
+	}
+	place() {
+		return { search: this.search, order: this.order, size: this.answer?.rows.length ?? SIZE, y: Math.round(scrollY) };
+	}
+	back({ search, order, size }: Place) {
+		[this.search, this.order] = [search, order];
+		this.#fetch(size);
+	}
+}
+export type Place = ReturnType<WordsView['place']>;

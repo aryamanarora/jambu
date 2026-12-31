@@ -11,6 +11,7 @@ import { once } from './once';
 import { packedFile, pageFile } from './pageFiles';
 import { headwordsOf, type LaterWord } from './query';
 import type { LanguageListRow } from './types';
+import { fieldsFrom, fieldsQuery } from './urlParams';
 
 const NOTHING = { word: '', meaning: '', descendant: '', language: '', in: '', earliest: '', kind: '' };
 export type HeadwordSearch = typeof NOTHING;
@@ -167,16 +168,11 @@ export class HeadwordView implements Searched<HeadwordSearch, Place> {
 
 	// ---- the address ------------------------------------------------------------------
 
-	/** The address of a search on this page. */
-	link(search: Partial<HeadwordSearch>): string {
-		const query = new URLSearchParams(Object.entries(search).filter(([, value]) => value.trim())).toString();
-		return `${base}/entries${query && `?${query}`}`;
-	}
 	address() {
-		return this.link(this.search);
+		return `${base}/entries${fieldsQuery(this.search)}`;
 	}
 	read(address: URLSearchParams) {
-		const search = Object.fromEntries(Object.keys(NOTHING).map((key) => [key, address.get(key) ?? ''])) as HeadwordSearch;
+		const search = fieldsFrom(address, NOTHING);
 		if (JSON.stringify(search) !== JSON.stringify(this.search)) this.ask(search);
 	}
 	place() {

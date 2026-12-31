@@ -1,5 +1,14 @@
 import type { ListParams } from './types';
 
+/** The query string for what is typed in the fields of a search; nothing for one without anything. */
+export function fieldsQuery(search: Record<string, string>): string {
+	const query = new URLSearchParams(Object.entries(search).filter(([, value]) => value.trim())).toString();
+	return query && `?${query}`;
+}
+/** What an address has for the fields that `empty` names. */
+export const fieldsFrom = <Search extends Record<string, string>>(address: URLSearchParams, empty: Search): Search =>
+	Object.fromEntries(Object.keys(empty).map((key) => [key, address.get(key) ?? ''])) as Search;
+
 /** Read the list filter/sort/page state out of a URL's query string. */
 export function paramsFromUrl(sp: URLSearchParams): ListParams {
 	const g = (k: string) => sp.get(k) ?? undefined;

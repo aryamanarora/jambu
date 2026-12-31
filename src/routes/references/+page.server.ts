@@ -1,8 +1,6 @@
-import { allReferences, allReferenceCladeDistributions } from '$lib/server/db';
+import { sourcesPage } from '$lib/server/sources';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
 
-export const load: PageServerLoad = () => {
-	return { references: allReferences(), cladeDistributions: allReferenceCladeDistributions() };
-};
+export const load: PageServerLoad = () => sourcesPage();

@@ -20,6 +20,7 @@ import {
 } from './language';
 import { glossedLike, spelledLike, startsWord } from './match';
 import { packedFile } from './pageFiles';
+import { fieldsFrom, fieldsQuery } from './urlParams';
 
 const NOTHING = { word: '', meaning: '', older: '', kind: '', dialect: '', source: '' };
 export type LanguageSearch = typeof NOTHING;
@@ -149,16 +150,15 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	/** The address of a search on this page, or of the whole page. */
 	link(search: Partial<LanguageSearch> = {}, change: SoundChange | null = null): string {
 		const { sound = '', at, now = '' } = change ?? {};
-		const asked = Object.entries({ ...search, sound, at: at ? String(at) : '', now }).filter(([, value]) => value.trim());
-		const query = new URLSearchParams(asked).toString();
-		return `${base}/languages/${encodeURIComponent(this.page.language.id)}${query && `?${query}`}`;
+		const query = fieldsQuery({ ...search, sound, at: at ? String(at) : '', now });
+		return `${base}/languages/${encodeURIComponent(this.page.language.id)}${query}`;
 	}
 	address() {
 		return this.link(this.search, this.change);
 	}
 	read(address: URLSearchParams) {
 		const given = (key: string) => address.get(key) ?? '';
-		const search = Object.fromEntries(Object.keys(NOTHING).map((key) => [key, given(key)])) as LanguageSearch;
+		const search = fieldsFrom(address, NOTHING);
 		const change = given('sound') ? { sound: given('sound'), at: Number(given('at')), now: given('now') } : null;
 		if (JSON.stringify([search, change]) !== JSON.stringify([this.search, this.change])) this.ask(search, change);
 	}

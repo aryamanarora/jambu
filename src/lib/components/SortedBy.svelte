@@ -1,5 +1,5 @@
 <script lang="ts" generics="Order extends string">
-	// Chooses what a list of words is sorted by.
+	// Chooses what a list is sorted by.
 	let {
 		orders,
 		order,
@@ -11,7 +11,7 @@
 	} = $props();
 </script>
 
-<p class="sorted-by" role="group" aria-label="Sort the words">
+<p class="sorted-by" role="group" aria-label="Sort the list">
 	<span class="muted">Sorted by</span>
 	{#each orders as [key, name] (key)}<button aria-pressed={order === key} onclick={() => onchoose(key)}>{name}</button>{/each}
 </p>

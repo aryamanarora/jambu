@@ -20,7 +20,7 @@
  *    finds all the rows it needs in one step instead of one by one.
  */
 import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select, tally } from './db.svelte';
-import type { Filter, From, Order } from './engine';
+import type { Columns, Filter, From, Order } from './engine';
 import { CLADE_ORDER } from './clades';
 import { once } from './once';
 import { namedLanguages } from './branches';
@@ -794,7 +794,11 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
  *  those that are spelled like the whole of it. */
 function spelled(typed: string): { like: Filter; same?: Filter } {
 	const spellings = typedSpellings(typed);
-	if (!spellings.length) return { like: contains('word', typed, true) };
+	if (!spellings.length) {
+		// digits, a sign such as ə, or the script of a language, in which no mark may be left out
+		const own = (at?: 'whole'): Filter => ({ text: 'native', contains: typed.normalize('NFC'), fold: false, at });
+		return /\p{L}/u.test(typed) ? { like: { any: [contains('word', typed, true), own()] }, same: own('whole') } : { like: contains('word', typed, true) };
+	}
 	const spelt = (at: 'start' | 'whole'): Filter => ({
 		any: spellings.map((spelling) => ({ text: 'word', contains: spelling, fold: 'loose', at }))
 	});
@@ -851,10 +855,12 @@ async function linkedAs(link: Link): Promise<Filter> {
 	return link === 'borrowed' ? { any: [relation(REL_BORROWED), loans] } : { all: [relation(REL_REFLEX), { not: loans }] };
 }
 
-/** What a search asks of the words, of all or of those from one source, and which of the words that
- *  fit come first because they fit best. */
-async function asked(search: WordSearch, of?: string): Promise<{ where: Filter; first: Filter[]; meaning?: ConceptPick }> {
-	const typed = Object.fromEntries(Object.entries(search).map(([key, text]) => [key, text.trim()])) as WordSearch;
+const trimmed = (search: WordSearch) =>
+	Object.fromEntries(Object.entries(search).map(([key, text]) => [key, text.trim()])) as WordSearch;
+
+/** What a search asks of the words, of all or of those from one source, and what those that fit it
+ *  best have besides. */
+async function asked(typed: WordSearch, of?: string): Promise<{ where: Filter; best: Filter[]; meaning?: ConceptPick }> {
 	const all: Filter[] = [NOT_REDIRECT];
 	const best: Filter[] = [];
 	if (of) all.push({ listed: 'ref_lex', owners: await referencesWhere(({ id }) => id === of) });
@@ -862,30 +868,60 @@ async function asked(search: WordSearch, of?: string): Promise<{ where: Filter; 
 		const { like, same } = spelled(typed.word);
 		// gaon, too, is a way to write gā̃o
 		const nasal = /^(.*[aeiou])n$/i.exec(typed.word)?.[1];
-		const other = same && nasal && !(await select({ from: 'lem', where: same, limit: 0 })).count && spelled(nasal).same;
+		const other = same && nasal && (await select({ from: 'lem', where: same, limit: 0 })).count < 10 && spelled(nasal).same;
 		all.push(other ? { any: [like, other] } : like);
-		if (same) best.push(other || same);
+		if (same) best.push(other ? { any: [same, other] } : same);
 	}
-	const meaning = typed.meaning ? await meaningNamed(typed.meaning) : undefined;
-	if (typed.meaning) all.push({ text: 'gloss', contains: typed.meaning, fold: true, at: 'word' });
-	if (meaning) {
-		const row = await queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [meaning.id]);
-		best.push({ rows: readDeltas(row?.data) });
+	const meaning = typed.meaning || typed.any ? await meaningNamed(typed.meaning || typed.any) : undefined;
+	const meant = meaning && (await queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [meaning.id]));
+	if (typed.meaning) {
+		all.push({ text: 'gloss', contains: typed.meaning, fold: true, at: 'word' });
+		if (meant) best.push({ rows: readDeltas(meant.data) });
+	}
+	if (typed.any) {
+		const { like, same } = spelled(typed.any);
+		all.push({ any: [like, await globalSearch(typed.any, 'reflexes', true)] });
+		best.push({ any: [...(same ? [same] : []), { rows: readDeltas(meant?.data) }] });
 	}
 	all.push(
 		...(await Promise.all([
 			typed.language ? spokenIn(typed.language) : null,
 			typed.from ? comesFrom(typed.from) : null,
 			typed.kind ? linkedAs(typed.kind as Link) : null,
-			typed.source ? recordedBy(typed.source) : null,
-			typed.any ? globalSearch(typed.any, 'reflexes', true) : null
+			typed.source ? recordedBy(typed.source) : null
 		])).filter((filter) => filter !== null)
 	);
 	if (typed.note) {
 		const fits = startsWord(typed.note);
 		all.push({ any: [{ text: 'notes', contains: typed.note, fold: true, at: 'word' }, await tagsWhere((tag) => fits(tagLabel(tag)))] });
 	}
-	return { where: { all }, first: best.length > 1 ? [{ all: best }, ...best] : best, meaning };
+	return { where: { all }, best, meaning };
+}
+
+/** So many words at most are put in order by their families. */
+const MOST_IN_FAMILIES = 50_000;
+/**
+ * The found words, those from one older word together behind it. The older words with the most words
+ * that fit best come first, then the words that fit best and have no known origin, and then the rest
+ * in the same way.
+ */
+function byFamily({ rids, numbers: { family } }: Columns, best: Set<number>): number[] {
+	const size = new Map<number, { best: number; words: number }>();
+	rids.forEach((rid, i) => {
+		const n = size.get(family[i]) ?? { best: 0, words: 0 };
+		n.words++;
+		if (best.has(rid)) n.best++;
+		size.set(family[i], n);
+	});
+	const keys = Array.from(rids, (rid, i) => {
+		const fits = best.has(rid);
+		const own = family[i] === rid ? 0 : fits ? 1 : 2;
+		if (family[i] < 0) return [fits ? 1 : 3, 0, 0, 0, own, rid];
+		const n = size.get(family[i])!;
+		return [n.best ? 0 : 2, -n.best, -n.words, family[i], own, rid];
+	});
+	keys.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4] || a[5] - b[5]);
+	return keys.map((key) => key[5]);
 }
 
 /** The words that fit a search, all of them or those from one source, some rows at a time. All
@@ -895,15 +931,24 @@ export async function findWords(
 	{ of, order, start = 1, offset, limit }: { of?: string; order: WordOrder; start?: number; offset: number; limit: number }
 ): Promise<{ count: number; rows: Lemma[]; meaning?: ConceptPick }> {
 	await loadLanguages();
-	const searching = Object.values(search).some((typed) => typed.trim());
+	const typed = trimmed(search);
+	const searching = Object.values(typed).some(Boolean);
 	let count: number;
 	let rids: number[];
 	let meaning: ConceptPick | undefined;
 	if (searching || order !== 'origin') {
-		const { where, first, ...more } = await asked(search, of);
+		const { where, best, ...more } = await asked(typed, of);
+		meaning = more.meaning;
 		const sort = { word: 'asc-word', meaning: 'asc-gloss', language: 'asc-lang', origin: '' }[order];
-		const found = await select({ from: 'lem', where, order: sortOrder({ sort }), first: sort ? [] : first, offset, limit });
-		[count, rids, meaning] = [found.count, [...found.rids], more.meaning];
+		const found = await select({ from: 'lem', where, order: sortOrder({ sort }), offset, limit });
+		[count, rids] = [found.count, [...found.rids]];
+		if (order === 'origin' && (typed.word || typed.meaning || typed.from || typed.any) && count <= MOST_IN_FAMILIES) {
+			const [words, fitBest] = await Promise.all([
+				pluck('lem', where, ['family']),
+				best.length ? select({ from: 'lem', where: { all: [where, ...best] } }) : null
+			]);
+			rids = byFamily(words, new Set(fitBest?.rids)).slice(offset, offset + limit);
+		}
 	} else if (of) {
 		const [table, owner, total] = await storedList({ mode: 'reflexes', referenceId: of, params: {} });
 		[count, rids] = [total, await listPage(table, owner, offset, limit)];
@@ -916,15 +961,15 @@ export async function findWords(
 
 /** What the words that fit a search have in common. */
 export async function tallyWords(search: WordSearch, of?: string): Promise<WordTally> {
-	const { where } = await asked(search, of);
+	const { where } = await asked(trimmed(search), of);
 	const [languages, sources, { numbers }] = await Promise.all([
 		tally(where, 'lang_lex'),
 		tally(where, 'ref_lex'),
-		pluck('lem', where, ['origin_rid']),
+		pluck('lem', where, ['family']),
 		references.all()
 	]);
 	const count = new Map<number, number>();
-	for (const rid of numbers.origin_rid) if (rid > 0) count.set(rid, (count.get(rid) ?? 0) + 1);
+	for (const rid of numbers.family) if (rid > 0) count.set(rid, (count.get(rid) ?? 0) + 1);
 	const origins = [...count].sort(([a, m], [b, n]) => n - m || a - b).slice(0, 8);
 	const known = await linkedWords(origins.map(([rid]) => rid));
 	return {

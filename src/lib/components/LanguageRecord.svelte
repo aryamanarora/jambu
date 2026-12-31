@@ -121,7 +121,7 @@
 		Code in Jambu: {language.id}{#if language.glottocode}. Glottolog: <a href={glottolog(language.glottocode)} rel="noreferrer"
 				>{language.glottocode}</a
 			>{/if}{#if place(language)}. Coordinates: {place(language)}{/if}.
-		<a href="{base}/reflexes?origin_lang={encodeURIComponent(language.id)}">All its words as a table</a>
+		<a href="{base}/reflexes?language={encodeURIComponent(language.name)}">All its words as a table</a>
 	</p>
 </footer>
 
