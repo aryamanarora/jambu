@@ -8,10 +8,10 @@ itself and fetches only the parts of the database that a page needs.
 ## How it works
 
 - **Data**: the source CLDF lives in [`moli-mandala/data`](https://github.com/moli-mandala/data).
-  The compiled database is published as a compressed GitHub release asset, `jambu.db.zst`, on
-  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI unpacks it and lays it out for
-  the site (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a
-  page would otherwise have to search the whole corpus for.
+  `data-version.json` names the commit of it that the site shows. CI compiles the tables of that
+  commit into a database (`scripts/build_static_db.py`) and lays it out for the site
+  (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a page would
+  otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
   cuts them into about 8,000 compressed blocks (53 MB in all for db-v40), served as a few static
   files that the browser reads in small ranges. 117 KB of it come with every visit; a word page
@@ -31,14 +31,14 @@ itself and fetches only the parts of the database that a page needs.
 
 ```bash
 npm install
-npm run db:transform   # ../data/cldf → .dbwork/jambu.db
+npm run db:build       # the data that is live now → .dbwork/jambu.db
 npm run db:stage       # → .dbwork/site.db, checked against jambu.db → static/db/
 npm run dev
 ```
 
-Without the data repository, start from a published database: download `jambu.db.zst` from a
-release into `.dbwork/`, then run `npm run db:unpack` in place of `db:transform`. Node 22.18 or
-newer and Python 3 are needed, and nothing else.
+`db:build` downloads about 350 MB and takes 5 minutes. To see the data of a checkout of the data
+repository in `../data` instead, run `npm run db:transform` in its place. Node 22.18 or newer,
+Python 3 and Git LFS are needed.
 
 For a fast production build while iterating, cap prerendering:
 
@@ -102,8 +102,9 @@ published aggregates against their underlying rows and the example-table require
 
 ## Deploy
 
-Push to `main` — `.github/workflows/deploy.yml` downloads the release DB, unpacks and verifies it,
-runs `db:stage`, the checks and the full build, and deploys the pages with the packed database.
+Push to `main` — `.github/workflows/deploy.yml` gets the database, runs `db:stage`, the checks and
+the full build, and deploys the pages with the packed database. It builds the database with
+`db:build` when the data or its build scripts have changed, and otherwise uses the one it kept.
 Pull requests run the same steps with a sample of the pages and deploy nothing.
 **Before first deploy**, set the two env vars at the top of that workflow:
 
@@ -111,6 +112,29 @@ Pull requests run the same steps with a sample of the pages and deploy nothing.
 - `SITE_URL` — your absolute origin (used for `sitemap.xml`).
 
 Also enable **Settings → Pages → Source: GitHub Actions**.
+
+### Which data is live
+
+`data-version.json` decides it:
+
+- `commit` is a commit of [`moli-mandala/data`](https://github.com/moli-mandala/data). The site is
+  built from the tables in its `cldf/` folder as they are there. Sources that were added after the
+  tables were last rebuilt are not in them.
+- `version` is the number that “Dictionary data” in the site's “More” menu shows. Count it up with
+  every new commit.
+
+**To put new data live**, change both in a pull request, along with the changelog of the About page.
+The check of that pull request builds the database and takes about 5 minutes longer than usual.
+Merging it deploys the site with the new data.
+
+**To go back to an earlier version**, revert that pull request (the *Revert* button on its page) and
+merge the revert, or write an earlier commit and number into the file. The database is built again
+from that commit, so nothing has to be kept or uploaded.
+
+Two of the tables, 310 MB, are in Git LFS. GitHub's free plan includes 10 GB of LFS downloads a
+month for the whole data repository. Each new version uses 620 MB of it, half for the pull request
+and half for `main`. Other changes to the site use nothing, unless no run has asked for the kept
+database for a week. GitHub deletes it then, and the next run builds it again.
 
 ### Google Analytics
 
@@ -127,7 +151,7 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 
 - `scripts/build_static_db.py` — dictionary-codes citations, tags, article prose,
   alignments/correspondences, compacts indexes, writes precomputed `meta` counts, and `VACUUM`s.
-- `scripts/pack_db.mjs` / `unpack_db.mjs` — compress that database for a release and restore it.
+- `scripts/build_db.sh` — fetches the tables that `data-version.json` names and runs that script.
 - `scripts/site_db.py` — lays it out for the site; its header documents every table.
   `scripts/verify_site_db.mjs` compares each value with the original on every `db:stage`.
 - `scripts/pack_site_db.mjs` — cuts the site database into the files in `static/db/`.
@@ -138,8 +162,8 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/server/db.ts` — build-time `better-sqlite3` access to the site database for prerendering.
 - `src/routes/**` — the pages.
 - `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only.
-  `scripts/cut_fonts.py` and `scripts/cut_text_font.py` make the cuts; run them again when a database
-  release brings new letters.
+  `scripts/cut_fonts.py` and `scripts/cut_text_font.py` make the cuts; run them again when new data
+  brings new letters.
 - `src/lib/coast.json` — the coast on the front page, cut out of Natural Earth by `scripts/coast.py`.
 
 ## Notes

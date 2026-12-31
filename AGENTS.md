@@ -40,10 +40,15 @@ tables are laid out for reading in pieces: the header of `scripts/site_db.py` do
 ## The DB, end to end
 
 ```
-../data/cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/site.db  --(pack_site_db.mjs)-->  static/db/
-                   npm run db:transform                              npm run db:stage
-                                            .dbwork/jambu.db  --(npm run db:release)-->  .dbwork/jambu.db.zst, for a GitHub release
+cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/site.db  --(pack_site_db.mjs)-->  static/db/
+           npm run db:build                                  npm run db:stage
+        or npm run db:transform
 ```
+
+- `npm run db:build` fetches the tables of the commit of moli-mandala/data that `data-version.json`
+  names into `.dbwork/data` and compiles them. This is the data that is live, and what CI runs.
+  310 MB of it come from Git LFS, whose downloads are limited to 10 GB a month for all users of the
+  data repository together, so keep `.dbwork/data` instead of fetching it again.
 
 - `npm run db:transform` = `python3 scripts/build_static_db.py .dbwork/jambu.db --cldf ../data/cldf`.
   It reads the sibling data repo's `cldf/` **directly** (the README's mention of a `.dbwork/data.db`
@@ -63,10 +68,10 @@ tables are laid out for reading in pieces: the header of `scripts/site_db.py` do
   names the current files and is baked into the build. The codecs in `src/lib/dbCodec.ts` MUST stay in
   sync with `scripts/site_db.py`. Bump `PACK_FORMAT` (`src/lib/pack.ts`, `scripts/pack_site_db.mjs`)
   when pages that are still open could not read the new files.
-- In **CI** the DB is NOT built — `jambu.db.zst` is downloaded from a release asset (`STATIC_DB_URL` in
-  `.github/workflows/deploy.yml`), unpacked and staged. So a data change only reaches prod after you
-  rebuild `jambu.db` and upload the packed file to a release. A change to the site's layout of the
-  database needs no new release. See "Shipping" below.
+- **CI** builds the DB from the commit in `data-version.json` and keeps it until that file or a build
+  script changes. So a data change only reaches prod after the tables in `cldf/` were rebuilt and
+  committed in moli-mandala/data, and `data-version.json` names that commit. See "Which data is live"
+  in `README.md`, also for going back to an earlier version.
 
 ### Dev DB gotcha: stale connection after a rebuild
 The Vite dev server pins a `better-sqlite3` handle to the DB's inode. `db:stage` replaces the file

@@ -1,7 +1,8 @@
+import { version } from '../../data-version.json';
 import type { PackInfo } from './pack';
 
-/** The data release this site is built for, as shown in the menu (scripts/db-release.json). */
-export const DB_VERSION = '40';
+/** The version of the data that this site shows, as named in the menu. */
+export const DB_VERSION = version;
 
 declare const __JAMBU_PACK__: PackInfo | null;
 /** Its packed files, from static/db/pack.json by way of vite.config.ts; null while developing. */
