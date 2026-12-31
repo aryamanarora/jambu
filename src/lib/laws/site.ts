@@ -9,7 +9,7 @@ import { family } from './classes';
 import { columnsOf, type Column } from './derive';
 import { fromFiles, type FileSource } from './files';
 import { Lab } from './lab';
-import type { Head, Word } from './language';
+import { newWord, type Head, type Word } from './language';
 import { lawsOf, parseFile, type Family, type LawFile } from './laws';
 import { Inventory } from './segments';
 import { FAMILIES } from './source';
@@ -48,44 +48,53 @@ export type Derivation = {
 	langs: { id: string; name: string }[];
 	/** the reader has changed laws of this family */
 	changed: boolean;
+	/** one word stands for the old one in each language, because the others are mostly other spellings of it */
+	once?: boolean;
 };
 
 /** What the laws make of a word in the dictionary: as an old word, and as a descendant of one. */
 export async function derivationsOf(id: string): Promise<Derivation[]> {
 	const lemma = await getLemma(id);
 	if (!lemma) return [];
-	const from = lemma.relation === 'reflex' ? lemma.origin_lemma : null;
 	const found = await Promise.all(sources.map(async (source) => {
 		if (source.old === lemma.language_id) return derivation(source, lemma);
-		if (!from || source.old !== from.language_id || !source.languages.some((l) => l.id === lemma.language_id)) return null;
-		const old = await getLemma(from.id);
-		return old && derivation(source, old, lemma.id);
+		if (!source.languages.some((l) => l.id === lemma.language_id)) return null;
+		let from: Lemma | null | undefined = lemma;
+		do from = from.relation === 'reflex' && from.origin_lemma ? await getLemma(from.origin_lemma.id) : null;
+		while (from && source.through?.includes(from.language_id));
+		return from?.language_id === source.old ? derivation(source, from, lemma.id) : null;
 	}));
 	return found.filter((d): d is Derivation => !!d);
 }
 
+/** The words that an old word is inherited in, also by way of a language in between. */
+async function descendants(id: string, through: string[] = []): Promise<Lemma[]> {
+	const { langGroups } = await getEntryReflexes(id);
+	const words = langGroups.flatMap(([, lemmas]) => lemmas).filter((l) => l.relation === 'reflex' && !l.secondary);
+	return [words, ...(await Promise.all(words.filter((l) => through.includes(l.language_id)).map((l) => descendants(l.id, through))))].flat();
+}
+
 /** One old word in every language of its family; null if it has no test words, or if the one asked for is none. */
 async function derivation(source: FileSource, old: Lemma, form = ''): Promise<Derivation | null> {
-	const head = headOf(entryOf(old), source.spell);
+	const head = source.read ? (await source.heads()).find((h) => h.id === old.id) : headOf(entryOf(old), source.spell);
 	if (!head) return null;
-	const [{ langGroups }, text, given, saved] = await Promise.all([getEntryReflexes(old.id), source.laws(), source.given(), source.saved()]);
+	const [lemmas, text, given, saved] = await Promise.all([descendants(old.id, source.through), source.laws(), source.given(), source.saved()]);
 	const fam = family(new Inventory({ diphthongs: source.diphthongs }));
 	const file = patch(parseFile(text, fam), saved.laws, fam);
 	const cols: Column[] = [];
 	const langs: Derivation['langs'] = [];
 	let asked = '';
-	for (const { id, name, make, skip } of source.languages) {
+	for (const { id, name, make, ...from } of source.languages) {
 		const language = make(id, name, fam);
-		const lemmas = langGroups.find(([l]) => l.id === id)?.[1] ?? [];
-		const all = lemmas.filter((l) => l.relation === 'reflex' && !l.secondary).map((l) => wordOf(entryOf(l), head, language, skip)).filter((w): w is Word => !!w);
+		const all = lemmas.filter((l) => l.language_id === id).map((l) => wordOf(entryOf(l), head, language, from)).filter((w): w is Word => !!w);
 		for (const w of all) w.given = saved.notes[w.id] ?? given.get(w.id);
-		const mine = all.find((w) => w.id === form)?.form;
+		const mine = all.find((w) => w.id === form);
 		const words = merge(all);
 		if (!words.length) continue;
-		if (mine) asked = words.find((w) => w.form === mine)!.id;
+		if (mine) asked = words.find((w) => newWord(w) === newWord(mine))!.id;
 		cols.push(...columnsOf(new Lab(language, lawsOf(file, id)), words));
 		langs.push({ id, name });
 	}
 	if (!cols.length || (form && !asked)) return null;
-	return { cols, head, fam, file, from: source.from, form: asked, langs, changed: saved.laws.length > 0 };
+	return { cols, head, fam, file, from: source.from, form: asked, langs, changed: saved.laws.length > 0, once: source.once };
 }

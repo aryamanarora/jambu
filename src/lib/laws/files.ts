@@ -18,20 +18,25 @@ const row = (...cells: Row): Row => {
 	while (cells.length && !cells[cells.length - 1]) cells.pop();
 	return cells;
 };
-export const packHead = (h: Head) => row(h.id, h.form, h.source, h.gloss, +h.stem, +!!h.star);
+export const packHead = (h: Head) => row(h.id, h.form, h.source, h.gloss, +h.stem, +!!h.star, (h.next ?? []).map((v) => v || '0').join(' '));
 export const packWord = (w: Word, at: Map<Head, number>) =>
-	row(w.id, at.get(w.head)!, w.form, w.source, w.gloss, w.note, w.ref, +!!w.crossed, ...(w.given ? [w.given.kind, w.given.note, w.given.by, w.given.date] : []));
+	row(w.id, at.get(w.head)!, w.form, w.whole ?? w.source, w.gloss, w.note, w.ref, +!!w.crossed, ...(w.given ? [w.given.kind, w.given.note, w.given.by, w.given.date] : []));
 export const packGiven = (id: string, n: Note) => row(id, n.kind, n.note, n.by, n.date);
 
 const text = (x: string | number | undefined) => String(x ?? '');
-const readHead = ([id, form, source, gloss, stem, star]: Row): Head =>
-	({ id: text(id), form: text(form), source: text(source), gloss: text(gloss), stem: !!stem, star: !!star });
-const readWord = ([id, head, form, source, gloss, note, ref, crossed, kind, why, by, date]: Row, old: Head[]): Word => ({
-	id: text(id), head: old[head as number], form: text(form), source: text(source), gloss: text(gloss), note: text(note), ref: text(ref), crossed: !!crossed,
+/** Where only roots are compared, the vowels that may follow the root stand with an old word, and the whole word in place of its spelling. */
+function readHead([id, form, source, gloss, stem, star, after]: Row, roots?: boolean): Head {
+	const head: Head = { id: text(id), form: text(form), source: text(source), gloss: text(gloss), stem: !!stem, star: !!star };
+	if (!roots) return head;
+	const next = text(after).split(' ').filter(Boolean).map((v) => (v === '0' ? '' : v));
+	return { ...head, next, root: next[0] ? head.form.slice(0, -next[0].length) : head.form };
+}
+const readWord = ([id, head, form, source, gloss, note, ref, crossed, kind, why, by, date]: Row, old: Head[], roots?: boolean): Word => ({
+	id: text(id), head: old[head as number], form: text(form), ...(roots ? { whole: text(source), source: '' } : { source: text(source) }), gloss: text(gloss), note: text(note), ref: text(ref), crossed: !!crossed,
 	...(kind || why ? { given: { kind: text(kind), note: text(why), by: text(by), date: text(date) } } : {})
 });
 
-export type FileSource = FamilyInfo & LabSource & { given(): Promise<Map<string, Note>> };
+export type FileSource = FamilyInfo & LabSource & { heads(): Promise<Head[]>; given(): Promise<Map<string, Note>> };
 
 /** A family whose files `get` fetches by name. Every file is read once and kept. */
 export function fromFiles(info: FamilyInfo, get: (file: string) => Promise<Response>, keep: Keeper, href: LabSource['href']): FileSource {
@@ -45,16 +50,17 @@ export function fromFiles(info: FamilyInfo, get: (file: string) => Promise<Respo
 		return got.get(name) as Promise<T>;
 	};
 	const rows = async (file: string): Promise<Row[]> => (await get(file)).json();
-	const old = () => once('old', async () => (await rows('old.json')).map(readHead));
+	const heads = () => once('old', async () => (await rows('old.json')).map((r) => readHead(r, info.roots)));
 	return {
 		...info,
 		...keep,
 		href,
+		heads,
 		laws: () => once('laws', async () => (await get('laws.txt')).text()),
 		given: () => once('given', async () => new Map((await rows('given.json')).map(([id, kind, note, by, date]) => [text(id), { kind: text(kind), note: text(note), by: text(by), date: text(date) }]))),
 		words: (lang) => once(lang, async () => {
-			const [heads, words] = await Promise.all([old(), rows(lang + '.json')]);
-			return words.map((r) => readWord(r, heads));
+			const [old, words] = await Promise.all([heads(), rows(lang + '.json')]);
+			return words.map((r) => readWord(r, old, info.roots));
 		}),
 		reasons: (lang) => once(lang + '-why', async () => (await get(lang + '-why.json')).json())
 	};

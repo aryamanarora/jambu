@@ -3,7 +3,7 @@
 import type { Law } from './laws.ts';
 import { applyLaw } from './laws.ts';
 import { distance } from './explain.ts';
-import type { Language, Reading, Word } from './language.ts';
+import type { Built, Language, Reading, Word } from './language.ts';
 import { ID, type Inventory } from './segments.ts';
 
 export type Result = {
@@ -89,6 +89,10 @@ export class Lab {
 	/** The suffix with which the word would be regular, if there is one. */
 	suffixed(w: Word): Reading | null {
 		return this.lang.others(w).find((r) => equal(this.outcome(r.basis.form).out, r.target)) ?? null;
+	}
+	/** What the build or the spelling of a word says about why it does not come out right. */
+	because(w: Word, r: Result): Built | null {
+		return this.lang.because(w, r.out, r.reading.target, (form) => this.outcome(form).out);
 	}
 	/** Each step of a word: the law and the form after it. */
 	steps(form: string): { law: Law | null; form: number[] }[] {

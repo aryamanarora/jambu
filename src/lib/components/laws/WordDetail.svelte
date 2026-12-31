@@ -4,7 +4,7 @@
 	import { reveal, type LabState, type Row } from '$lib/laws/labState.svelte';
 	import { path, type Step } from '$lib/laws/explain';
 	import type { Law } from '$lib/laws/laws';
-	import { newWord, oldWord, setOf } from '$lib/laws/language';
+	import { headword, newWord, setOf } from '$lib/laws/language';
 	import { brief, kindNames, reasons } from '$lib/laws/verdict';
 	import Reason from './Reason.svelte';
 	import Family from './Family.svelte';
@@ -52,7 +52,7 @@
 		reveal(law.id);
 	}
 	const plain = (s: string) => s.replace(/^\*|-$/g, '');
-	const standard = $derived(!w.head.about && w.head.source && plain(w.head.source) !== w.head.form ? w.head.source : '');
+	const standard = $derived(!w.head.about && !lab.source.roots && w.head.source && plain(w.head.source) !== w.head.form ? w.head.source : '');
 </script>
 
 <div class="detail">
@@ -79,14 +79,14 @@
 	{/if}
 	<p class="about">
 		{#if w.head.about}<span>{w.head.about}</span>{/if}
-		{#if w.head.gloss}<span><span class="word-text">{oldWord(w.head)}</span> ‘{w.head.gloss}’{#if w.gloss && w.gloss !== w.head.gloss}, <span class="word-text">{newWord(w)}</span> ‘{w.gloss}’{:else if w.whole}, <span class="word-text">{w.whole}</span>{/if}</span>{/if}
+		{#if w.head.gloss}<span><span class="word-text">{headword(w.head)}</span> ‘{w.head.gloss}’{#if w.gloss && w.gloss !== w.head.gloss}, <span class="word-text">{newWord(w)}</span> ‘{w.gloss}’{:else if w.whole}, <span class="word-text">{w.whole}</span>{/if}</span>{/if}
 		{#if w.note}<span>The dictionary adds: {w.note}</span>{/if}
-		{#if standard}<span>The source writes the old word <span class="word-text">{standard}</span>.</span>{/if}
+		{#if standard}<span>The dictionary has the old word as <span class="word-text">{standard}</span>.</span>{/if}
 		{#if w.source}<span>{w.ref.includes(', ') ? 'Its sources write' : 'The source writes'} the word <span class="word-text">{w.source}</span>.</span>{/if}
 		{#if w.ref}<span>{w.ref.includes(', ') ? 'Sources' : 'Source'}: {w.ref}</span>{/if}
 		<span class="acts">
 			<button type="button" class="plain" aria-expanded={family} onclick={() => (family = !family)}>{family ? 'Hide the other languages' : 'In all languages'}</button>
-			{#if lab.source.href && !w.head.fresh}<a href={lab.source.href(setOf(w.head))}>Page of <span class="word-text">{oldWord(w.head)}</span></a>{/if}
+			{#if lab.source.href && !w.head.fresh}<a href={lab.source.href(setOf(w.head))}>Page of <span class="word-text">{headword(w.head)}</span></a>{/if}
 		</span>
 	</p>
 	{#if rest.length}

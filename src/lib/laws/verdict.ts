@@ -1,7 +1,7 @@
 // From an explanation to a verdict: which kind of exception a word is, in words.
 import { distance, explain, pack, unpack, type Diff, type Slots, type Why } from './explain.ts';
 import type { Lab, Result } from './lab.ts';
-import type { Reading, Word } from './language.ts';
+import type { Language, Reading, Word } from './language.ts';
 import type { Inventory } from './segments.ts';
 import { ID } from './segments.ts';
 
@@ -25,6 +25,7 @@ export type Verdict = {
 	ending: boolean; // the stem is regular, only the end of the word is another
 	crossed: boolean; // the dictionary says that it was mixed with another word
 	suffix: Reading | null; // it is regular if the old word had this suffix
+	built: string; // a reason that lies in how the word is built or written
 };
 
 /** How well a word stands for its old word: regular ones first, then those with a reason, last those that belong elsewhere. */
@@ -43,12 +44,17 @@ export function otherEnding(out: number[], target: number[], inv: Inventory): bo
 	return target.length - n <= 3 && target.length > n - 1;
 }
 
-export function judge(why: Why, target: number[], inv: Inventory, crossed = false): Verdict {
-	const v: Verdict = { kind: '', why, ending: false, crossed: false, suffix: null };
+const NOTHING = { kind: '', ending: false, crossed: false, suffix: null, built: '' };
+/** A verdict that no law has a part in; the word stays as the laws give it. */
+const apart = (kind: string, out: number[], more: Partial<Verdict>): Verdict => ({ ...NOTHING, kind, why: { devs: [], rest: [], out }, ...more });
+const suffixed = (lab: Lab, suffix: Reading) => apart('affix', lab.outcome(suffix.basis.form).out, { suffix });
+
+export function judge(why: Why, target: number[], lang: Language, crossed = false): Verdict {
+	const v: Verdict = { ...NOTHING, why };
 	if (!why.rest.length) {
 		const kinds = why.devs.map((d) => (d.how === 'odd' ? d.law.kind : (d.named?.kind ?? d.law.fails?.kind)) || '');
 		if (!kinds.includes('')) return { ...v, kind: [...new Set(kinds)].join('+') };
-	} else if (!why.devs.length && otherEnding(why.out, target, inv)) return { ...v, kind: 'affix', ending: true };
+	} else if (!why.devs.length && !lang.roots && otherEnding(why.out, target, lang.fam.inv)) return { ...v, kind: 'affix', ending: true };
 	return crossed ? { ...v, kind: 'analogy', crossed: true } : v;
 }
 
@@ -59,27 +65,35 @@ export function account(lab: Lab, s: Slots, word: Word, r: Result): Verdict {
 	const form = inv.cut(reading.basis.form);
 	const fold = (o: number[]) => lab.lang.fold(o);
 	const one = explain(s, form, reading.target, lab.lang.fam, fold, false);
-	if (!one.rest.length) return judge(one, reading.target, inv, word.crossed);
+	const plain = one.rest.length ? null : judge(one, reading.target, lab.lang, word.crossed);
+	if (plain?.kind) return plain;
+	const built = lab.because(word, r);
+	if (built || plain) return built ? apart(built[0], r.out, { built: built[1] }) : plain!;
 	const suffix = lab.suffixed(word);
-	if (suffix) return { kind: 'affix', why: { devs: [], rest: [], out: lab.outcome(suffix.basis.form).out }, ending: false, crossed: false, suffix };
-	return judge(explain(s, form, reading.target, lab.lang.fam, fold), reading.target, inv, word.crossed);
+	if (suffix) return suffixed(lab, suffix);
+	return judge(explain(s, form, reading.target, lab.lang.fam, fold), reading.target, lab.lang, word.crossed);
 }
 /** The same in short, to be kept in a file, and back again. */
-export const packVerdict = (v: Verdict) => (v.suffix ? '~' + v.suffix.basis.label : pack(v.why));
+export const packVerdict = (v: Verdict) => (v.suffix ? '~' + v.suffix.basis.label : v.built ? '=' : pack(v.why));
 export function unpackVerdict(text: string, lab: Lab, s: Slots, word: Word, r: Result): Verdict | null {
 	const { inv } = lab.lang.fam;
 	if (text[0] === '~') {
 		const suffix = lab.lang.others(word).find((x) => '~' + x.basis.label === text);
-		return suffix ? { kind: 'affix', why: { devs: [], rest: [], out: lab.outcome(suffix.basis.form).out }, ending: false, crossed: false, suffix } : null;
+		return suffix ? suffixed(lab, suffix) : null;
+	}
+	if (text === '=') {
+		const built = lab.because(word, r);
+		return built && apart(built[0], r.out, { built: built[1] });
 	}
 	const why = unpack(text, s, inv.cut(r.reading.basis.form), r.reading.target, lab.lang.fam, (o) => lab.lang.fold(o));
-	return why && judge(why, r.reading.target, inv, word.crossed);
+	return why && judge(why, r.reading.target, lab.lang, word.crossed);
 }
 
 export const changeName = (d: Diff, inv: Inventory) => (d.from.map((x) => inv.names[x]).join(' ') || '∅') + ' > ' + (d.to.map((x) => inv.names[x]).join(' ') || '∅');
 
 /** What is odd about a word, one line for each deviation. */
 export function reasons(v: Verdict, inv: Inventory): string[] {
+	if (v.built) return [v.built];
 	if (v.crossed) return ['mixed with another word, says the dictionary'];
 	if (v.suffix) return [`regular with the suffix ${v.suffix.basis.label}`];
 	if (v.ending) return ['the stem is regular, the ending is another'];

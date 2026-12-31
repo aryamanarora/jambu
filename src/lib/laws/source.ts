@@ -1,6 +1,8 @@
 // The languages the lab can test, by family, and what a reader has to know about each family.
+import { DRAVIDIAN } from './dravidian.ts';
 import { MiddleIndoAryan, NewIndoAryan } from './language.ts';
 import type { LabSource } from './labState.svelte.ts';
+import { MUNDA } from './munda.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
@@ -8,6 +10,10 @@ export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'keys' |
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
+	/** the file beside the laws that says how each old word is read, where its spelling does not tell */
+	read?: string;
+	/** languages between the old one and the tested ones: what descends from their words descends from the old word above them */
+	through?: string[];
 };
 
 export const INDO_ARYAN: FamilyInfo = {
@@ -38,4 +44,4 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, quantity: false, letters: [[/[śṣ]/g, 's']] }) }
 	]
 };
-export const FAMILIES = [INDO_ARYAN];
+export const FAMILIES = [INDO_ARYAN, DRAVIDIAN, MUNDA];

@@ -1,9 +1,9 @@
 <script lang="ts">
 	// How one old word became the words of several languages: a row for every law, a column for every
-	// language. Languages share a cell as long as they share their history. More languages than fit
-	// side by side get a line each instead.
-	import { linesOf, sideBySide, type Column } from '$lib/laws/derive';
-	import { newWord, oldWord, type Head } from '$lib/laws/language';
+	// language. Languages share a cell as long as they share their history. Where that would not be clear
+	// (see inLines), each language gets a line instead.
+	import { inLines, linesOf, sideBySide, type Column } from '$lib/laws/derive';
+	import { headword, newWord, type Head } from '$lib/laws/language';
 	import { slots } from '$lib/laws/explain';
 	import { lawsOf, oddOf, type Family, type LawFile } from '$lib/laws/laws';
 	import { account, kindNames, reasons } from '$lib/laws/verdict';
@@ -23,8 +23,10 @@
 		const mine = cols.filter((c) => c.lang === l);
 		return mine.find((c) => c.form === chosen[l]) ?? mine.find((c) => form && c.words.some((w) => w.word.id === form)) ?? mine[0];
 	})));
-	const others = $derived(cols.filter((c) => !shown.includes(c)));
-	const oneByOne = $derived(langs.length > 12 ? langs.map((l) => shown.find((c) => c.lang === l)!) : []);
+	const oneByOne = $derived(inLines(head, langs.length) ? langs.flatMap((l) => cols.filter((c) => c.lang === l)) : []);
+	const others = $derived(oneByOne.length ? [] : cols.filter((c) => !shown.includes(c)));
+	/** The laws that changed the word, without those that only end the comparison after the root. */
+	const told = (c: Column) => [...c.steps.keys()].filter((law) => law.stage !== 'cut');
 	const lines = $derived(linesOf(shown, file.laws, fam.inv));
 	const why = (c: Column, i: number) => {
 		const { word, r } = c.words[i];
@@ -37,20 +39,21 @@
 
 {#snippet attested(c: Column)}
 	{#each c.words as { word, r }, i (word.id)}{#if i < few || full[c.lang] || word.id === form}
-		<span class="word" class:asked={word.id === form}><span class="word-text">{newWord(word)}</span> {#if r.ok}<span class="ok">✓</span>{:else}<small>{why(c, i)}</small>{/if}</span>
+		<span class="word" class:asked={word.id === form}><span class="word-text">{newWord(word)}</span> {#if r.ok}<span class="ok">✓</span>{:else}<small>{why(c, i)}</small>{/if}</span>{' '}
 	{/if}{/each}{#if c.words.length > few && !full[c.lang]}<button type="button" class="more" onclick={() => (full = { ...full, [c.lang]: true })}>{c.words.length - few} more</button>{/if}
 {/snippet}
 
 {#if oneByOne.length}
 	<table class="lines">
-		<thead><tr><th scope="col">{from} <span class="word-text">{oldWord(head)}</span></th><th scope="col">by the laws</th><th scope="col">attested</th><th scope="col">laws that changed it</th></tr></thead>
+		<thead><tr><th scope="col">{from} <span class="word-text">{headword(head)}</span></th><th scope="col">by the laws</th><th scope="col">attested</th><th scope="col">laws that changed it</th></tr></thead>
 		<tbody>
-			{#each oneByOne as c (c.lang)}
+			{#each oneByOne as c, i (c)}
+				{@const laws = told(c)}
 				<tr>
-					<th scope="row">{c.name}</th>
+					<th scope="row">{c.lang === oneByOne[i - 1]?.lang ? '' : c.name}</th>
 					<td class="word-text">{spell(c.out)}{c.words[0].word.whole ? '-' : ''}</td>
 					<td>{@render attested(c)}</td>
-					<td class="muted" class:none={!c.steps.size}>{#each c.steps.keys() as law, i (law.id)}{i ? '; ' : ''}{law.name}{:else}none{/each}</td>
+					<td class="muted" class:none={!laws.length}>{#each laws as law, i (law.id)}{i ? '; ' : ''}{#if lawHref}<a href={lawHref(c.lang, law.id)}>{law.name}</a>{:else}{law.name}{/if}{:else}none{/each}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -79,7 +82,7 @@
 </div>
 {/if}
 {#if others.length}
-	<p class="others"><span class="muted">Also from a longer or other form of <span class="word-text">{oldWord(head)}</span>:</span>
+	<p class="others"><span class="muted">Also from a longer or other form of <span class="word-text">{headword(head)}</span>:</span>
 		{#each others as c}<button type="button" onclick={() => (chosen = { ...chosen, [c.lang]: c.form })}>{c.name} <span class="word-text">{c.words.map((w) => newWord(w.word)).slice(0, 3).join(', ')}</span>{c.words.length > 3 ? ' …' : ''} <span class="muted">&lt; <span class="word-text">{c.form}</span></span></button>{/each}
 	</p>
 {/if}
@@ -106,6 +109,8 @@
 	.lines { width: 100%; }
 	.lines th, .lines td { min-width: 0; padding: 0.2rem 1rem 0.2rem 0; border-left: 0; line-height: 1.3; }
 	.lines tbody tr { border-top: 1px solid var(--border); }
+	.lines td a:not(:hover) { color: inherit; }
+	.lines .word { display: inline; margin-right: 0.7rem; }
 	.lines .word small { display: inline; }
 	@media (min-width: 641px) {
 		.lines thead th { white-space: nowrap; }

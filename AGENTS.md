@@ -108,12 +108,15 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   What is irregular belongs after `%irregular` or into `exceptions.csv`, in the folder `sound_laws/` of
   the data repository. Outcomes are computed and never stored.
 - `jambu.db` carries the files of that folder in its table `law_files`. After each `db:stage`, npm runs
-  `scripts/build_laws.mjs` (26 seconds), which makes `static/laws/<family>-<hash>/` from them. To try a
+  `scripts/build_laws.mjs` (half a minute), which makes `static/laws/<family>-<hash>/` from them. To try a
   changed law of a data checkout on all words, run
   `node scripts/build_laws.mjs ../data/sound_laws .dbwork/site.db static/laws`.
 - A new family or language goes into `src/lib/laws/source.ts`, with the same names as in the data. For a modern
   Indo-Aryan language it says how the dictionaries write its verbs. Which old ending a noun continues follows
-  from the laws, so no list of endings is needed.
+  from the laws, so no list of endings is needed. A family appears on the site when the data has its file of laws.
+- Where a family needs more than that, it has a file of its own: `dravidian.ts` cuts words to their roots, the
+  only part that is compared there, and `munda.ts` brings the spellings of its sources into one. Both also say
+  which suffix or spelling keeps a word from coming out right (`because`).
 
 ## Page model invariants
 

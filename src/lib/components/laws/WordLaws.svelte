@@ -1,5 +1,7 @@
 <script lang="ts">
 	// The part of a word's page about sound laws: how they lead from an old word to its descendants.
+	import { inLines } from '$lib/laws/derive';
+	import { oldWord } from '$lib/laws/language';
 	import { derivationsOf, lawHref } from '$lib/laws/site';
 	import DerivationTable from './DerivationTable.svelte';
 
@@ -7,11 +9,12 @@
 </script>
 
 {#await derivationsOf(word) then found}
-	{#each found as { cols, head, fam, file, from, form, langs, changed } (from)}
+	{#each found as { cols, head, fam, file, from, form, langs, changed, once } (from)}
 		<section>
 			<h2>By the sound laws</h2>
-			<DerivationTable {cols} {head} {fam} {file} {from} {form} few={3} {lawHref} />
+			<DerivationTable {cols} {head} {fam} {file} {from} {form} few={once && !inLines(head, langs.length) ? 1 : 3} {lawHref} />
 			<p>
+				{#if head.root !== undefined}Only the root is compared, <span class="word-text">{oldWord(head, head.root)}-</span>, because endings differ from word to word.{/if}
 				{#if changed}With the laws as you have changed them.{/if}
 				All laws and words of {#each langs as { id, name }, i (id)}{i ? (i === langs.length - 1 ? ' and ' : ', ') : ''}<a href={lawHref(id)}>{name}</a>{/each}
 			</p>

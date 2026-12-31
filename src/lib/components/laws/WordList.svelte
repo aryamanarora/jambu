@@ -2,7 +2,7 @@
 	// The words of the language with what the laws give for them. A search with single fields stands
 	// apart above the list; a row unfolds into its derivation, step by step.
 	import { NOFILTER, type Field, type LabState, type Status } from '$lib/laws/labState.svelte';
-	import { afterRoot, oldWord } from '$lib/laws/language';
+	import { afterRoot, headword, oldWord } from '$lib/laws/language';
 	import { KINDS, brief, kindNames, reasons } from '$lib/laws/verdict';
 	import WordDetail from './WordDetail.svelte';
 
@@ -49,10 +49,12 @@
 			{@const v = (void lab.tick, lab.look(row))}
 			{@const note = lab.noteOf(row)}
 			{@const status = lab.status(row)}
-			{@const end = afterRoot(w)}
+			{@const end = w.whole ? afterRoot(w.whole, w.form) : ''}
+			{@const old = headword(w.head)}
+			{@const rest = w.head.root === undefined ? '' : afterRoot(old, w.head.root)}
 			<div class="item" class:open={lab.word === w.id}>
 				<button type="button" class="row" aria-expanded={lab.word === w.id} onclick={() => (lab.word = lab.word === w.id ? '' : w.id)}>
-					<span class="old"><span class="word-text">{oldWord(w.head)}</span>{#if row.r.reading.basis.label}<span class="suffix">{' '}{suffix(row.r.reading.basis.label)}</span>{/if}
+					<span class="old"><span class="word-text">{rest ? old.slice(0, -rest.length) : old}<span class="end">{rest}</span></span>{#if rest === null}<span class="suffix">{' '}read as <span class="word-text">{oldWord(w.head, w.head.root)}-</span></span>{/if}{#if row.r.reading.basis.label}<span class="suffix">{' '}{suffix(row.r.reading.basis.label)}</span>{/if}
 						{#if w.head.fresh || w.head.proposed}<span class="suffix">{w.head.fresh ? 'new set' : 'proposed'}</span>{/if}
 						{#if w.head.gloss}<span class="muted">‘{brief(w.head.gloss)}’</span>{/if}</span>
 					<span class="out word-text" class:same={row.r.ok}>{lab.inv.spell(row.r.out)}{lab.source.roots ? '-' : ''}</span>
