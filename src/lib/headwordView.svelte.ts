@@ -4,9 +4,9 @@
  */
 import { base } from '$app/paths';
 import type { Searched } from './addressedSearch.svelte';
-import { branchName } from './branches';
+import { namedLanguages } from './branches';
 import { EARLIEST, ordered, unpackHeadwords, type Headword, type HeadwordOrder, type Headwords, type HeadwordsPage, type PackedHeadwords } from './headwords';
-import { glossedLike, spelledLike, startsWord } from './match';
+import { glossedLike, spelledLike } from './match';
 import { once } from './once';
 import { packedFile, pageFile } from './pageFiles';
 import { headwordsOf, type LaterWord } from './query';
@@ -66,19 +66,15 @@ export class HeadwordView implements Searched<HeadwordSearch, Place> {
 	waiting = $derived(this.searching && (!this.all || (!!this.search.descendant.trim() && this.#later?.typed !== this.search.descendant.trim())));
 	#ordered = $derived(this.all && ordered(this.all.words, this.order));
 
-	/** The languages that the typed name means, as places in the list: one of exactly this name, or else
-	 *  all whose name, branch or family begins with it. */
+	/** The languages that the typed name means, as places in the list. */
 	within = $derived.by((): Set<number> | null => {
 		const typed = this.search.in.trim();
 		if (!typed || !this.all) return null;
-		const names = this.all.below.map((id) => {
+		const names = this.all.below.map((id, place) => {
 			const [, name, clade] = this.languages.get(id)!;
-			return { name, whole: `${name} ${branchName(clade)}` };
+			return { name, clade, place };
 		});
-		const exact = names.findIndex(({ name }) => name.toLowerCase() === typed.toLowerCase());
-		if (exact >= 0) return new Set([exact]);
-		const fits = startsWord(typed);
-		return new Set(names.flatMap(({ whole }, place) => (fits(whole) ? [place] : [])));
+		return new Set(namedLanguages(typed, names).map(({ place }) => place));
 	});
 
 	/** What was found, and how many of the words that fit all else are of each language and from each text. */

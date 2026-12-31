@@ -2,6 +2,8 @@
  * branches.ts — the families of languages in the order of the map colours, and their branches in the
  * order in which lists show them. A branch is made of the clades of the data (clades.ts).
  */
+import { startsWord } from './match.ts';
+
 export interface Branch {
 	name: string;
 	clades: string[];
@@ -75,6 +77,18 @@ export const branchOf = (clade: string): number => {
 
 /** Branch and family in one text, to search in. */
 export const branchName = (clade: string): string => `${BRANCHES[branchOf(clade)]?.name ?? ''} ${FAMILIES[familyOf(clade)].name}`;
+
+/** What else a language is called. */
+const ALSO: Record<string, string> = { 'Indo-Aryan': 'Sanskrit' };
+/** Which languages of a list a typed name means: those of exactly this name, or else all whose name,
+ *  branch or family begins with it. */
+export function namedLanguages<Language extends { name: string; clade: string }>(typed: string, languages: Language[]): Language[] {
+	const wanted = typed.trim().toLowerCase();
+	const exact = languages.filter(({ name }) => [name, ALSO[name]].some((one) => one?.toLowerCase() === wanted));
+	if (exact.length) return exact;
+	const fits = startsWord(typed);
+	return languages.filter(({ name, clade }) => fits(`${name} ${ALSO[name] ?? ''} ${branchName(clade)}`));
+}
 
 /** Clades with a short name in the data. */
 const LONG: Record<string, string> = {

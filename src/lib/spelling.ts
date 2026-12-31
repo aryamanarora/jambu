@@ -16,22 +16,24 @@ const TYPED = new Map(
 	}).flatMap(([typed, letters]) => [...letters].map((letter) => [letter, typed] as const))
 );
 
+/** Also takes many words at once, with a NUL behind each, which is much faster than one by one. */
 export function looseSpelling(word: string): string {
-	const plain = word
+	return word
 		.toLowerCase()
 		.normalize('NFD')
 		.replace(/[\u0300-\u036f]/g, '')
-		.replace(/[^a-z ]|[wqxf]/g, (letter) => TYPED.get(letter) ?? '')
+		.replace(/[^a-z \0]|[wqxf]/g, (letter) => TYPED.get(letter) ?? '')
 		// long vowels and doubled consonants count as single ones, ch and chh as c, sh as s
 		.replace(/a+/g, 'a')
 		.replace(/ee|i+/g, 'i')
 		.replace(/oo|u+/g, 'u')
 		.replace(/chh?/g, 'c')
 		.replace(/sh/g, 's')
-		.replace(/([b-df-hj-np-tv-z])\1/g, '$1');
-	// n or m before another consonant is often how a nasal vowel is written
-	const loose = plain.length > 3 ? plain.replace(/[nm](?=[b-df-hj-km-np-tv-z])/g, '') : plain;
-	return loose.trim();
+		.replace(/([b-df-hj-np-tv-z])\1/g, '$1')
+		// n or m before another consonant is often how a nasal vowel is written
+		.replace(/[^\0]{4,}/g, (plain) => plain.replace(/[nm](?=[b-df-hj-km-np-tv-z])/g, ''))
+		.replace(/ *\0 */g, '\0')
+		.trim();
 }
 
 /** The spellings by which to look up what somebody typed. ʦ and ʣ count as c and z, but many people

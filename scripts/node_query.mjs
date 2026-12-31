@@ -39,6 +39,7 @@ const DATABASE = `
 	export const query = ask('query');
 	export const queryOne = async (...args) => (await query(...args))[0] ?? null;
 	export const select = ask('select');
+	export const tally = ask('tally');
 	export const pluck = ask('pluck');
 	export const cells = ask('cells');
 	export const publicIds = ask('ids');

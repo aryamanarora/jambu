@@ -122,6 +122,9 @@ export async function queryOne<T = Record<string, unknown>>(
 /** How many rows match, and one page of them (or all of them without a limit). */
 export const select = (selection: Selection) => call<{ count: number; rids: Int32Array }>('select', selection);
 
+/** How many of the matching words each language or source has: its row, and their number, most first. */
+export const tally = (where: Filter, table: 'lang_lex' | 'ref_lex') => call<[owner: number, words: number][]>('tally', where, table);
+
 /** The given columns of every matching row. */
 export const pluck = (from: From, where: Filter, numbers: string[], lists: string[] = []) =>
 	call<Columns>('pluck', from, where, numbers, lists);
