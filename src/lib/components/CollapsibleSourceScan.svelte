@@ -38,76 +38,40 @@
 	});
 </script>
 
-<div class="source-scan-shell" class:clipped class:expanded>
-	<div
-		bind:this={frame}
-		class="source-scan-frame"
-		class:expanded
-		id={scanId}
-	>
+<div>
+	<div bind:this={frame} class="frame" class:expanded id={scanId}>
 		{@html safe(content)}
 	</div>
-	{#if clipped && !expanded}<div class="source-scan-fade" aria-hidden="true"></div>{/if}
+	{#if clipped && !expanded}<div class="fade" aria-hidden="true"></div>{/if}
 	{#if clipped}
-		<button
-			type="button"
-			class="source-scan-toggle"
-			onclick={toggle}
-			aria-expanded={expanded}
-			aria-controls={scanId}
+		<button type="button" onclick={toggle} aria-expanded={expanded} aria-controls={scanId}
+			>{expanded ? 'Show less of the scan' : 'Show the whole scan'}</button
 		>
-			<span class="source-scan-state">{expanded ? 'Full KEWA scan' : 'KEWA scan clipped'}</span>
-			<span>{expanded ? 'Collapse image ↑' : 'Show full image ↓'}</span>
-		</button>
 	{/if}
 </div>
 
 <style>
-	.source-scan-shell {
-		position: relative;
-	}
-	.source-scan-frame {
+	.frame {
 		max-height: 24rem;
 		overflow: hidden;
 	}
-	.source-scan-frame.expanded {
+	.frame.expanded {
 		max-height: none;
-		overflow: visible;
 	}
-	.source-scan-fade {
+	.fade {
 		position: relative;
 		height: 5rem;
 		margin-top: -5rem;
-		background: linear-gradient(to bottom, transparent, var(--surface-2));
+		background: linear-gradient(to bottom, transparent, var(--paper));
 		pointer-events: none;
 	}
-	.source-scan-toggle {
-		position: relative;
-		display: flex;
-		width: 100%;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.48rem 0.65rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		background: var(--surface);
-		color: var(--plum-2);
-		font-family: var(--font-text);
-		font-size: 0.92rem;
-		font-weight: 600;
+	button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font: inherit;
 		cursor: pointer;
-	}
-	.source-scan-toggle:hover,
-	.source-scan-toggle:focus-visible {
-		background: var(--surface-2);
-		outline: none;
-	}
-	.source-scan-state {
-		color: var(--muted);
-		font-size: 0.87rem;
-		font-variant: small-caps;
-		letter-spacing: 0.05em;
 	}
 	:global(.source-scan) {
 		margin: 0;
@@ -116,7 +80,6 @@
 		display: block;
 		max-width: 100%;
 		height: auto;
-		border-radius: 3px;
 		background: #fff;
 	}
 </style>

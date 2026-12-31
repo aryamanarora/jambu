@@ -33,3 +33,10 @@ export function looseSpelling(word: string): string {
 	const loose = plain.length > 3 ? plain.replace(/[nm](?=[b-df-hj-km-np-tv-z])/g, '') : plain;
 	return loose.trim();
 }
+
+/** The spellings by which to look up what somebody typed. ʦ and ʣ count as c and z, but many people
+ *  write ts and dz for them: tsovrang is Pashto ʦovrang. */
+export function typedSpellings(typed: string): string[] {
+	const own = looseSpelling(typed);
+	return own ? [...new Set([own, own.replace(/ts/g, 'c').replace(/dz/g, 'z')])] : [];
+}

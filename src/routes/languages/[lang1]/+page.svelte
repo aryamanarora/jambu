@@ -88,7 +88,7 @@
 	// the full width for the table
 	let sideOpen = $state(true);
 	onMount(() => {
-		sideOpen = window.matchMedia('(min-width: 1001px)').matches;
+		sideOpen = window.matchMedia('(min-width: 1350px)').matches;
 		return () => clearTimeout(hoverTimer);
 	});
 	let dialectSearch = $state('');

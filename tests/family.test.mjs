@@ -1,0 +1,105 @@
+/** What the page of a word says about the words that come from it. */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { devanagari } from '../src/lib/devanagari.ts';
+import { around, bestFirst, cutWord, familyFrom, liveliest, outcome, sensesOf } from '../src/lib/family.ts';
+import { spelledLike } from '../src/lib/match.ts';
+import { dated } from '../src/lib/periods.ts';
+import { typedSpellings } from '../src/lib/spelling.ts';
+
+const EAT = { id: 1, name: 'EAT' };
+const BITE = { id: 2, name: 'BITE' };
+let count = 0;
+/** A word, as the page gets it: its sounds are pairs of the old one and the new one. */
+const reflex = (language, word, gloss, { concepts = [], sounds = [], sources = ['x'], ...lemma } = {}) => ({
+	lemma: {
+		id: `f${++count}`, word, gloss, relation: 'reflex', tags: '', references: sources.map((id) => ({ id })),
+		language_id: language, language: { id: language, name: language, map_marker: /^Old/.test(language) ? '<polygon/>' : '<circle/>' }, ...lemma
+	},
+	derivation: null,
+	concepts,
+	segs: sounds.map(([etymonSeg, reflexSeg], pos) => ({ pos, etymonIdx: pos, etymonSeg, reflexSeg, change: etymonSeg === reflexSeg ? 'kept' : '' }))
+}); // prettier-ignore
+const family = (gloss, reflexes, sounds = '') =>
+	familyFrom(gloss, { etymon: [...sounds].map((seg, idx) => ({ idx, seg })), reflexes, derivatives: [] });
+
+test('a gloss is taken apart into its meanings', () => {
+	assert.deepEqual(sensesOf('1. hand; 2) the arm (upper)'), ['hand', 'arm']);
+	assert.deepEqual(sensesOf('to eat, to be eaten or bite'), ['eat', 'eaten', 'bite']);
+	assert.deepEqual(sensesOf('dog (cf. another word'), ['dog'], 'a bracket that never closes');
+	assert.deepEqual(sensesOf('id.'), [], 'the same as the word before is no meaning');
+	assert.deepEqual(sensesOf('in Konḍa, etc.'), [], 'nor is a remark');
+	assert.deepEqual(sensesOf('pl. of gannā'), []);
+});
+
+test('glosses that say the same count as one meaning, under the name that they use most', () => {
+	const { words, oldSense } = family('eats', [
+		reflex('Hindi', 'kʰānā', 'to eat', { concepts: [EAT] }),
+		reflex('Marathi', 'kʰāṇẽ', 'eats', { concepts: [EAT] }),
+		reflex('Sindhi', 'kʰāiṇu', 'he ate', { concepts: [EAT] }),
+		reflex('Nepali', 'kʰānu', 'to bite, to eat', { concepts: [EAT, BITE] }),
+		reflex('Odia', 'kʰāibā', 'to bite', { concepts: [BITE] }),
+		reflex('Shina', 'kʰoĩ', '')
+	]);
+	assert.deepEqual(words.map(({ sense }) => sense?.name ?? null), ['eat', 'eat', 'eat', 'eat', 'bite', null]);
+	assert.equal(oldSense, words[0].sense);
+	assert.equal(oldSense.concept, 1);
+});
+
+test('an inherited word with the old meaning stands for its language', () => {
+	const { words, oldSense } = family('village', [
+		reflex('Hindi', 'grām', 'village', { relation: 'borrowed' }),
+		reflex('Hindi', 'gavaī', 'rustic'),
+		reflex('Hindi', 'gāũ', 'village'),
+		reflex('Hindi', 'gā̃v', 'village', { sources: ['x', 'y'] })
+	]);
+	assert.deepEqual(bestFirst(words, oldSense).map(({ word }) => word), ['gā̃v', 'gāũ', 'gavaī', 'grām']);
+	assert.deepEqual(words.map(({ kind }) => kind), ['loan', 'inherited', 'inherited', 'inherited']);
+});
+
+test('a word is cut into its sounds with the accents that are printed on it', () => {
+	assert.deepEqual(cutWord('grā́ma', ['g', 'r', 'ā', 'm', 'a']), ['g', 'r', 'ā́', 'm', 'a']);
+	assert.deepEqual(cutWord('kʰā́dati', ['kʰ', 'ā', 'd', 'a', 't', 'i']), ['kʰ', 'ā́', 'd', 'a', 't', 'i']);
+	assert.deepEqual(cutWord('aj̈[ga]', ['a', 'j', 'g', 'a']), ['a', 'j̈', '[g', 'a]']);
+	assert.equal(cutWord('grāma', ['g', 'r', 'o', 'm', 'a']), null, 'these are not its sounds');
+	assert.equal(cutWord('grāma', ['g', 'r', 'ā', 'm']), null, 'one is missing');
+});
+
+test('what became of a sound is told, and shown inside the word', () => {
+	const sounds = (new_) => [...'gama'].map((old, i) => [old, new_[i]]);
+	const { sounds: heads, words } = family('village', [
+		reflex('Hindi', 'gāv', 'village', { sounds: sounds(['g', 'ā', 'v', '']) }),
+		reflex('Bihari', 'gāu', 'village', { sounds: sounds(['g', 'ā', 'u', '']) }),
+		reflex('Awadhi', 'gāv', 'village', { sounds: sounds(['g', 'ā', 'v', '']) }),
+		reflex('Bengali', 'gāu', 'village', { sounds: sounds(['g', 'ā', 'u', '']) }),
+		reflex('Sindhi', 'gā', 'village')
+	], 'gama[');
+	assert.deepEqual(heads.map(({ seg }) => seg), [...'gama'], 'a bracket is no sound');
+	assert.deepEqual(words.map((word) => outcome(word, 2)), ['v', 'u', 'v', 'u', undefined]);
+	assert.equal(outcome(words[0], 3), '');
+	assert.deepEqual(around(words[0], 2), ['gā', 'v', '']);
+	assert.equal(around(words[0], 3), null, 'nothing is left of it');
+	assert.equal(liveliest({ sounds: heads, words }), 2);
+}); // prettier-ignore
+
+test('Sanskrit words are spelled in Devanagari', () => {
+	const written = { grā́ma: 'ग्राम', hásta: 'हस्त', áśva: 'अश्व', 'r̥ṣi': 'ऋषि', 'vr̥kṣá': 'वृक्ष', dʰūmá: 'धूम', 'aṁśú': 'अंशु', 'vāk-': 'वाक्' };
+	for (const [word, letters] of Object.entries(written)) assert.equal(devanagari(word), letters);
+	assert.equal(devanagari('ʦovṛang'), null);
+});
+
+test('old words have the time of their language or of their first texts', () => {
+	assert.deepEqual(dated({ language_id: 'Indo-Aryan', tags: 'masc RV Early-Vedic' }, 'Indo-Aryan'), { name: 'Rigveda', from: -1500, to: -1000 });
+	assert.equal(dated({ language_id: 'Pa' }, 'Pali').name, 'Pali');
+	assert.equal(dated({ language_id: 'Indo-Aryan', tags: 'masc' }, 'Indo-Aryan'), null, 'no text is named');
+	assert.equal(dated({ language_id: 'H' }, 'Hindi'), null);
+});
+
+test('ts and dz are found as they are typed and as the letters ʦ and ʣ', () => {
+	assert.deepEqual(typedSpellings('batsa'), ['batsa', 'baca']);
+	assert.deepEqual(typedSpellings('gaanv'), ['gav']);
+	assert.deepEqual(typedSpellings('?'), []);
+	assert.equal(spelledLike('tsovrang')('ʦovṛang'), 2);
+	assert.equal(spelledLike('batsa')('batsa'), 3);
+	assert.equal(spelledLike('tsovrang')('sovrang'), 0);
+});

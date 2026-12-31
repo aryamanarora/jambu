@@ -48,6 +48,7 @@
 	/* maps: up to six groups have a pale colour for their areas (a) and a dark one for their words (t);
 	   a0 is the area of any other group */
 	--coast: #aaa3ae;
+	--river: #d9dde8;
 	--a0: #f0eef2;
 	--a1: #ead3f1;
 	--a2: #bfe6ce;
@@ -95,6 +96,7 @@
 	--tag-source: #d9a94e;
 	--tag-era: #b79ae0;
 	--coast: #756c7b;
+	--river: #2f3442;
 	--a0: #28232c;
 	--a1: #57396a;
 	--a2: #1d5540;
@@ -398,6 +400,43 @@ code {
 .index-columns h3 {
 	break-after: avoid;
 }
+/* a language, and its words */
+.index-columns .line {
+	display: grid;
+	grid-template-columns: 105px minmax(0, 1fr);
+	align-items: start;
+	gap: 14px;
+	break-inside: avoid;
+	line-height: 23px;
+}
+.index-columns .line > a {
+	color: var(--muted);
+}
+.index-columns .line > a:hover,
+.index-columns .line.hot > a {
+	color: var(--accent);
+}
+.index-columns .line button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.index-columns .line button:hover > .word-text {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+.index-columns .line .quiet,
+.map-below .loan {
+	color: var(--muted);
+}
+.map-below .loan {
+	margin-right: 0.15em;
+}
 
 @media (min-width: 1500px) {
 	.map-spread {
@@ -449,6 +488,10 @@ code {
 	}
 	.index-columns {
 		columns: 1;
+	}
+	.index-columns .line {
+		grid-template-columns: 112px minmax(0, 1fr);
+		padding: 3px 0;
 	}
 }
 

@@ -57,7 +57,14 @@ export const changelog: ChangelogEntry[] = [
 			"The languages are one map as well, from Iran to Vietnam. Families and branches beside it filter it, and it can be searched by language, by dialect or place, and by time.",
 			"The meanings and the languages have a search of their own, apart from the rest of the page, with one field for each part of an entry: the meaning, a word for it in any language, its topic. The list of all meanings now stands beside each of them.",
 			"Words that are no headwords themselves but live on in other languages, about 7,100 of them, always have a ready-made page now, such as the numbered parts of Turner’s articles. They open faster, and search engines can find them.",
-			"“Concepts” are called “Meanings” now."
+			"“Concepts” are called “Meanings” now.",
+			"The page of a word begins with a map as well: the word of each language stands in the land around it, in the colour of what it means today. Choose a letter of the old word to see what became of that sound in every language instead. The map can show the dialects too.",
+			"A timeline shows when the old languages wrote the word down, from the Rigveda to Old Hindi. It has room for every word, and on a phone it scrolls sideways.",
+			"All meanings of a word’s descendants are listed with examples, and lead to the other words for the same meaning.",
+			"The descendants of a word stand below, by branch, and can be searched by language, word, meaning or source, each in a field of its own. Choose a word to see its source, its notes and its sounds beside those of the old word. “Sound by sound” sets all of them out in a table.",
+			"A word that nothing comes from shows its relatives instead: the words that other languages have from the same origin, with its own language marked on the map.",
+			"The maps show the great rivers, and the names of the languages where there is room for them.",
+			"The search finds words with ʦ and ʣ, as in Pashto, Marathi and Burushaski, when they are typed with ts and dz: tsovrang finds ʦovṛang."
 		],
 		ingested: {
 			languages: [

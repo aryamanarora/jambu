@@ -54,7 +54,7 @@
 	let searchParams = $state(new URLSearchParams());
 	let hoverTimer: ReturnType<typeof setTimeout>;
 	onMount(() => {
-		sideOpen = window.matchMedia('(min-width: 1001px)').matches;
+		sideOpen = window.matchMedia('(min-width: 1350px)').matches;
 		return () => clearTimeout(hoverTimer);
 	});
 	$effect(() => { searchParams = new URLSearchParams(page.url.searchParams); });
