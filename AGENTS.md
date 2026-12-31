@@ -140,6 +140,17 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   old word (`correspondences`), and counted once for each old word.
 - The origin of a word for a meaning is often only a guess from a similar word nearby, right in 92 of 100
   cases. Say so where it decides something: the page of two languages marks such words with “?”.
+- **Isoglosses.** `/isoglosses` gives alike colours to alike languages, or groups of them, and compares
+  them in one of three ways: by what became of the old sounds in them (a packed file for each old
+  language), by the origins of their everyday words (one for all languages), or by the old words that live
+  on in them, with Aryaman's coupling model (`src/lib/coupling.ts`, in the browser). `IsoglossView`
+  (`src/lib/isoglossView.svelte.ts`) keeps what is chosen, for the large map, the small maps, the table of
+  sounds and the lists alike.
+- Two languages are compared by sounds old word by old word, and what nearly all languages have counts
+  little (`likeSounds`). To count the sounds that have the same usual outcome in both looks simpler, but
+  then a language with a short word list comes out close to all others with one.
+- The small maps begin with the clearest lines: neighbours mostly have the same, any two languages often
+  do not (`clearest`).
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
   those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
   view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
@@ -205,10 +216,14 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
 - A page with a list has a map beside it that stays in sight, and on a phone the choice between the two
   (`ListAndMap.svelte`). Lists are either short lines in columns (`WordColumns.svelte`: headwords, the
   words of a language) or a table in which the parts of the entries stand below each other
-  (`WordTable.svelte`). What a list is sorted by is chosen in `SortedBy.svelte`.
+  (`WordTable.svelte`). What a list is sorted by is chosen in `SortedBy.svelte`. The sounds of an old
+  language stand as in its grammar, with what became of each (`SoundGrid.svelte`).
 - `AreaMap.svelte` draws the maps of the meanings and of the languages: a pale area for each language
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
-  same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
+  same as text. No more than six groups get a colour (`groupColours`); the rest are grey. A dark line
+  stands only where neighbours differ in what the map shows (`border`), and what a whole region has stands
+  once in the middle of it, in large letters (`regions`). `SmallMap.svelte` shows the same areas and lines
+  without words, for many maps in a row, with a legend below each. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`. `CountMap.svelte` puts
   a number for each language on it, with darker land for higher ones. The map of a source moves in on its
   main languages (`focus`), and their neighbours are light dots with small names (`aside`). The map of

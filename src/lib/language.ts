@@ -288,6 +288,12 @@ export interface Sound {
 	/** at the start, in the middle and at the end of old words, as far as there are any */
 	places: ({ total: number; outcomes: Outcome[] } | null)[];
 }
+/** An old sound with its place in the word, 0 at the start, 1 in the middle, 2 at the end: k-, -k- or -k. */
+export const placedName = (sound: string, at: number): string => `${at ? '-' : ''}${sound}${at < 2 ? '-' : ''}`;
+export const readPlaced = (name: string): { sound: string; at: number } => ({
+	sound: name.replace(/^-|-$/g, ''),
+	at: name.startsWith('-') ? (name.endsWith('-') ? 1 : 2) : 0
+});
 
 /** There are a few hundred sounds in all, but each is in thousands of words. */
 function remembered<T>(work: (sound: string) => T): (sound: string) => T {
@@ -424,9 +430,10 @@ export function placedSounds(words: LexiconWord[], living: boolean): Map<Lexicon
 /** Fewer old sounds make no table. */
 export const ENOUGH_SOUNDS = 7;
 /** What became of every old sound in these words, those in most old words first. */
-export function soundsOf(words: LexiconWord[], living: boolean): Sound[] {
+export const soundsOf = (words: LexiconWord[], living: boolean): Sound[] => soundsIn(placedSounds(words, living));
+export function soundsIn(words: Map<LexiconWord, PlacedSound[]>): Sound[] {
 	const sounds = new Map<string, Map<string, { old: Set<OlderWord>; words: LexiconWord[] }>[]>();
-	for (const [word, placed] of placedSounds(words, living))
+	for (const [word, placed] of words)
 		for (const { name, at, to } of placed) {
 			const places = sounds.get(name) ?? sounds.set(name, [new Map(), new Map(), new Map()]).get(name)!;
 			const outcome = places[at].get(to) ?? places[at].set(to, { old: new Set(), words: [] }).get(to)!;

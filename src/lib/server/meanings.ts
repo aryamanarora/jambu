@@ -132,24 +132,32 @@ export function changeList(): ChangeList {
 	return { topics: topics(), changes: changes.sort((a, b) => b[4] - a[4] || a[0].localeCompare(b[0])) };
 }
 
-/** For the meanings that most languages of today have a word for: which old word the word of each
- *  language comes from. */
-export const everyday = (): Everyday =>
-	once('everyday words', () => {
+/** The meanings that most languages of today have a word for. */
+const widespread = () =>
+	once('widespread meanings', () => {
 		const isLiving = ([language]: WordRow) => !languages().get(language)![5];
-		const widespread = [...chosen()]
-			.map(([id, { words }]) => ({ id, words, languages: words.filter(isLiving).length }))
+		return [...chosen()]
+			.map(([id, { words, origins }]) => ({ id, words, origins, languages: words.filter(isLiving).length }))
 			.sort((a, b) => b.languages - a.languages || a.id - b.id)
 			.slice(0, EVERYDAY);
+	});
+/** For each of them, which old word the word of each language comes from. */
+export const everyday = (): Everyday =>
+	once('everyday words', () => {
 		const origins: Everyday = {};
-		widespread.forEach(({ words }, i) => {
+		widespread().forEach(({ words }, i) => {
 			for (const [language, , origin] of words) if (origin >= 0) (origins[language] ??= Array(EVERYDAY).fill(0))[i] = origin + 1;
 		});
 		return origins;
 	});
-/** The same without the languages that cannot be compared, for /languages/everyday.bin. */
-export const everydayFile = (): Buffer =>
-	packed(Object.fromEntries(Object.entries(everyday()).filter(([, origins]) => origins.filter(Boolean).length >= ENOUGH)));
+/** The same without the languages that cannot be compared. */
+export const comparedByWords = (): Everyday =>
+	Object.fromEntries(Object.entries(everyday()).filter(([, origins]) => origins.filter(Boolean).length >= ENOUGH));
+/** For /languages/everyday.bin. */
+export const everydayFile = (): Buffer => packed(comparedByWords());
+/** The meanings themselves, with the old words that the numbers stand for. */
+export const everydayMeanings = () =>
+	widespread().map(({ id, origins }) => ({ id: String(id), name: names().get(id)!, origins: origins.map(([id, word]) => ({ id, word })) }));
 
 type MeantRow = { id: number; word: string; loan: boolean; guessed: boolean; old?: OriginRow };
 const byLanguage = () =>

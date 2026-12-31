@@ -101,6 +101,19 @@ for (let i = 0; i < 1600; i++) {
 	}
 	if (i % 3 === 0) word(`${id}_u`, 'P', `${spell(2)}-u${i}`, pick(MEANINGS), { Status: 'unlinked' });
 }
+// Two dozen old words in five languages, in some of which ṭ and n became other sounds.
+const OLD_SOUNDS = ['k', 'p', 't', 'm'].flatMap((first) => ['ṭ', 'n', 'l'].flatMap((middle) => ['a', 'ā'].map((vowel) => [first, vowel, middle, 'a'])));
+const VILLAGES = { V1: {}, V2: { ṭ: 'ṛ' }, V3: { ṭ: 'ṛ' }, V4: { ṭ: 'ṛ', n: 'ṇ' }, V5: {} };
+const villageSounds = [];
+OLD_SOUNDS.forEach((sounds, i) => {
+	word(`o${i}`, 'Indo-Aryan', sounds.join(''), `thing no. ${i} (rare), or another`, entry);
+	for (const [language, changes] of Object.entries(VILLAGES)) {
+		const now = sounds.map((sound, k) => (k === 3 ? '' : (changes[sound] ?? sound)));
+		word(`o${i}_${language}`, language, now.join(''), `thing no. ${i}`);
+		link(`o${i}_${language}`, `o${i}`, 'reflex');
+		sounds.forEach((sound, Pos) => villageSounds.push({ Form_ID: `o${i}_${language}`, Origin_ID: `o${i}`, Pos, Etymon_Idx: Pos, Etymon_Seg: sound, Reflex_Seg: now[Pos], Prev_Seg: '#', Next_Seg: '#' }));
+	}
+});
 // Texts longer than a page of the database: their blocks stay as SQLite wrote them.
 const LONG = Array.from({ length: 5000 }, () => spell(3)).join(' ');
 word('long', 'Indo-Aryan', 'dīrghatama', `long story: ${LONG}`, { ...entry, Description: `${LONG} at last` });
@@ -131,7 +144,8 @@ table('languages', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade'
 	{ ID: 'H', Name: 'Hindi', Latitude: 28.7, Longitude: 77.1, Clade: 'W. Hindi' },
 	{ ID: 'P', Name: 'Punjabi', Latitude: 30, Longitude: 75.7, Clade: 'Punjabic' },
 	{ ID: 'Pk', Name: 'Prakrit', Clade: 'MIA' },
-	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' }
+	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' },
+	...Object.keys(VILLAGES).map((ID, i) => ({ ID, Name: `Village ${i + 1}`, Latitude: 28 + i, Longitude: 80, Clade: 'E. Hindi' }))
 ]);
 table('dialects', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
 	{ ID: 'ludh', Tag: 'dialect:P:ludh:Ludhiana', Language_ID: 'P', Source_Language_ID: 'ludh', Name: 'Ludhiana', Latitude: 30.9, Longitude: 75.9, Clade: 'Punjabic' }
@@ -161,7 +175,8 @@ const steps = [['gr̥', 'gha', 'lenition'], ['h', 'r', 'cons'], ['á', '', 'loss
 table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'], [
 	...['h_house', 'h_variant', 'p_house'].flatMap((Form_ID) =>
 		steps.map(([Etymon_Seg, Reflex_Seg, Change], Pos) => ({ Form_ID, Origin_ID: '1', Pos, Etymon_Idx: Pos, Etymon_Seg, Reflex_Seg, Change, Prev_Seg: '#', Next_Seg: '#' }))
-	)
+	),
+	...villageSounds
 ]);
 // Texts, each with the words that are cited from it. A word names its texts in the order of their
 // dates, by the year by which each was surely written, and those without a date last.
@@ -226,8 +241,8 @@ const server = await (async () => {
 	const { outputFiles } = await build({
 		stdin: {
 			contents:
-				['db', 'headwords', 'languages', 'meanings', 'sources', 'words'].map((name) => `export * from './${name}'; `).join('') +
-				"export { unpackHeadwords } from '$lib/headwords'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
+				['db', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'words'].map((name) => `export * from './${name}'; `).join('') +
+				"export { unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
 		bundle: true,
@@ -425,6 +440,18 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.equal(server.languageMeanings('no such language'), null);
 	assert.deepEqual(JSON.parse(inflateRawSync(server.everydayFile()).toString()), {}, 'no language has enough everyday words here');
 	assert.equal(server.everyday().P[0], 1);
+
+	// all languages with each other, by what became of the old sounds
+	assert.deepEqual(server.comparisonNames, ['everyday', 'Indo-Aryan', 'PDr', 'PMu']);
+	const compared = (name) => server.unpackComparison(JSON.parse(inflateRawSync(server.comparisonFile(name)).toString()));
+	const { languages, like, features } = compared('Indo-Aryan');
+	assert.deepEqual(languages, Object.keys(VILLAGES), 'of the others too few sounds are known');
+	assert.deepEqual(like[1].map((percent) => percent === 100), [false, true, true, false, false]);
+	const { outcomes, cells, examples } = features.find(({ name }) => name === '-ṭ-');
+	assert.deepEqual(cells.map(({ to }) => outcomes[to[0][0]].word), ['ṭ', 'ṛ', 'ṛ', 'ṛ', 'ṭ']);
+	assert.deepEqual(examples[0], { id: 'o0', word: 'kaṭa', gloss: 'thing no. 0' });
+	assert.deepEqual([compared('PDr').languages, compared('everyday').languages], [[], []]);
+	assert.equal(server.comparisonFile('no such comparison'), null);
 
 	// the texts: all that are cited, by date, and the page of one
 	const texts = server.textList();
@@ -724,7 +751,7 @@ test('the alignments of many words are those of each', async () => {
 		assert.deepEqual(sounds(all, i), sounds(await engine.alignments([rid]), 0));
 		aligned += sounds(all, i).length;
 	}
-	assert.equal(aligned, 3 * steps.length);
+	assert.equal(aligned, 3 * steps.length + villageSounds.length);
 });
 
 test('pages about a word read little of the database', async () => {

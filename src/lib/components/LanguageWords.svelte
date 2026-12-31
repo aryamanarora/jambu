@@ -2,7 +2,7 @@
 	// All words of a language as in a dictionary, in columns: the word, its meaning, and the older word
 	// that it comes from.
 	import { base } from '$app/paths';
-	import type { LexiconWord, Order, Placed, Row } from '$lib/language';
+	import { placedName, type LexiconWord, type Order, type Placed, type Row } from '$lib/language';
 	import type { LanguageView } from '$lib/languageView.svelte';
 	import { getWordsByRow } from '$lib/query';
 	import type { Lemma } from '$lib/types';
@@ -64,7 +64,7 @@
 		<h2>{view.searching && view.lexicon ? `${view.count.toLocaleString('en')} of ${count(view.total, 'word')}` : 'Words'}</h2>
 		{#if change}
 			<p>
-				in which {old} <span class="word-text">{change.at ? '-' : ''}{change.sound}{change.at < 2 ? '-' : ''}</span>
+				in which {old} <span class="word-text">{placedName(change.sound, change.at)}</span>
 				{#if change.now}became <span class="word-text">{change.now}</span>{:else}was lost{/if}
 			</p>
 		{/if}

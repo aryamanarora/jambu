@@ -102,6 +102,13 @@ export const headwordFile = (): Buffer => file('headword file', collect().packed
 /** Their rows in the database, for /entries/rows.bin: a search for later words finds these. */
 export const headwordRows = (): Buffer => file('headword rows', collect().rids);
 
+/** What each headword means, by its id: as its dictionary has it, or as the words that come from it do. */
+export const headwordMeanings = () =>
+	once('headword meanings', () => {
+		const glosses = collect().packed.glosses.split('\n');
+		return new Map(collect().packed.ids.split('\n').map((id, i) => [id, glosses[i]]));
+	});
+
 export function headwordsPage(): HeadwordsPage {
 	const { languages, packed } = collect();
 	const { words } = unpackHeadwords(packed);

@@ -17,6 +17,13 @@ export function project(long: number, lat: number): [x: number, y: number] {
 	return [((long + 180) / 360) * WORLD - LEFT, y * WORLD - TOP];
 }
 
+/** West, east, south and north. */
+export type Bounds = [west: number, east: number, south: number, north: number];
+export const corners = ([west, east, south, north]: Bounds): [left: number, top: number, right: number, bottom: number] => [
+	...project(west, north),
+	...project(east, south)
+];
+
 /** How many units a kilometre is on a map at this latitude. */
 export const unitsPerKm = (lat: number) => WORLD / 40075 / Math.cos((lat * Math.PI) / 180);
 

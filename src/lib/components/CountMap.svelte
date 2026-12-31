@@ -2,8 +2,9 @@
 	// A map with a number for each language: the higher it is, the darker the land around the language.
 	import { BRANCHES, branchOf } from '$lib/branches';
 	import { roundSteps, stepNames } from '$lib/language';
+	import type { Bounds } from '$lib/coast';
 	import type { LanguageListRow } from '$lib/types';
-	import AreaMap, { type Bounds, type MapMark } from './AreaMap.svelte';
+	import AreaMap, { type MapMark } from './AreaMap.svelte';
 
 	let {
 		languages,

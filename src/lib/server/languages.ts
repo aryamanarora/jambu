@@ -445,6 +445,8 @@ function textsOf(rids: number[]): LanguageText[] {
 
 /** All words of a language, for /languages/…/words.bin. */
 export const languageWords = (id: string): Buffer | null => (ridOf(id) ? collect(id).file : null);
+/** The languages that show what became of enough sounds of this old one. */
+export const heirsWithSounds = (old: string): string[] => everyLanguage().flatMap(([id]) => (collect(id).old?.id === old ? [id] : []));
 
 // ---- other languages --------------------------------------------------------------
 

@@ -49,6 +49,98 @@ export function areasOf(sites: Site[]): Area[] {
 	});
 }
 
+export interface Border {
+	/** the places of the two areas in the list */
+	between: [a: number, b: number];
+	from: Point;
+	to: Point;
+}
+/** The lines where two areas meet: every point of them is as near to one place as to the other. */
+export function bordersOf(areas: Area[]): Border[] {
+	return areas.flatMap((area, a) =>
+		area.shape.flatMap((to, i): Border[] => {
+			const from = area.shape.at(i - 1)!;
+			const [x, y] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+			const away = Math.hypot(x - area.x, y - area.y);
+			const b = areas.findIndex((other, b) => b > a && Math.abs(Math.hypot(x - other.x, y - other.y) - away) < 1e-6);
+			return b < 0 ? [] : [{ between: [a, b], from, to }];
+		})
+	);
+}
+
+/** The smallest box with all of these areas in it. */
+export function boxAround(areas: Area[]): Box {
+	const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
+	for (const { shape } of areas)
+		for (const [x, y] of shape) {
+			box[0] = Math.min(box[0], x);
+			box[1] = Math.min(box[1], y);
+			box[2] = Math.max(box[2], x);
+			box[3] = Math.max(box[3], y);
+		}
+	return box;
+}
+
+/** The part of a map that these areas need, but never less than a good part of all that it can show;
+ *  nothing, if they need nearly the whole. A few that lie far from all the others do not count. */
+export function partWith(areas: Area[], all: Box, limits: { width: number; height: number }): Box | null {
+	if (!areas.length) return null;
+	const [least, most] = [0.26, 0.75];
+	const side = (axis: 0 | 1): [number, number] => {
+		const values = areas.map(({ shape }) => shape.map((point) => point[axis]));
+		const aside = areas.length > 12 ? Math.min(2, Math.floor(areas.length * 0.02)) : 0;
+		const lows = values.map((value) => Math.min(...value)).sort((a, b) => a - b);
+		const highs = values.map((value) => Math.max(...value)).sort((a, b) => b - a);
+		let [from, to] = [lows[aside] - 8, highs[aside] + 8];
+		const missing = (all[axis + 2] - all[axis]) * least - (to - from);
+		if (missing > 0) [from, to] = [from - missing / 2, to + missing / 2];
+		return [Math.max(0, from), Math.min(axis ? limits.height : limits.width, to)];
+	};
+	const [[x1, x2], [y1, y2]] = [side(0), side(1)];
+	return x2 - x1 > (all[2] - all[0]) * most || y2 - y1 > (all[3] - all[1]) * most ? null : [x1, y1, x2, y2];
+}
+
+export interface Region {
+	/** what all its areas have */
+	value: number;
+	/** their places in the list */
+	areas: number[];
+	/** where there is room for a word about it, away from its edges */
+	middle: Point;
+}
+/** Neighbours that have the same are one region; the largest regions come first. */
+export function regionsOf(areas: Area[], borders: Border[], values: number[]): Region[] {
+	const leads = [...areas.keys()];
+	const find = (i: number): number => (leads[i] === i ? i : (leads[i] = find(leads[i])));
+	const edges: { a: number; b: number; line: Border }[] = [];
+	for (const line of borders) {
+		const [a, b] = line.between;
+		if (values[a] === values[b]) leads[find(a)] = find(b);
+		else edges.push({ a, b, line });
+	}
+	const regions = new Map<number, number[]>();
+	for (const i of areas.keys()) (regions.get(find(i)) ?? regions.set(find(i), []).get(find(i))!).push(i);
+	return [...regions]
+		.map(([lead, own]): Region => {
+			const [x, y] = [0, 1].map((axis) => own.reduce((sum, i) => sum + areas[i].middle[axis], 0) / own.length);
+			const around = edges.filter(({ a, b }) => find(a) === lead || find(b) === lead).map(({ line }) => line);
+			const room = ([px, py]: Point) => {
+				const free = Math.min(ROOMY, ...around.map(({ from, to }) => distanceTo([px, py], from, to)));
+				return free - 0.3 * Math.hypot(px - x, py - y);
+			};
+			const middles = own.map((i) => areas[i].middle).sort((a, b) => room(b) - room(a));
+			return { value: values[own[0]], areas: own, middle: middles[0] };
+		})
+		.sort((a, b) => b.areas.length - a.areas.length);
+}
+/** This far from the edge there is room for any word. */
+const ROOMY = 60;
+function distanceTo([x, y]: Point, from: Point, to: Point): number {
+	const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+	const along = Math.max(0, Math.min(1, ((x - from[0]) * dx + (y - from[1]) * dy) / (dx * dx + dy * dy || 1)));
+	return Math.hypot(x - from[0] - along * dx, y - from[1] - along * dy);
+}
+
 /** Languages recorded at the very same place share it: they are set a little apart, along a spiral. */
 function moveApart(sites: Site[]): Site[] {
 	const seen = new Map<string, number>();

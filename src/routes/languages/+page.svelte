@@ -4,7 +4,8 @@
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { BRANCHES, branchOf, FAMILIES, familyOf, groupColours } from '$lib/branches';
-	import AreaMap, { type Bounds, type MapMark } from '$lib/components/AreaMap.svelte';
+	import type { Bounds } from '$lib/coast';
+	import AreaMap, { type MapMark } from '$lib/components/AreaMap.svelte';
 	import FieldSearch from '$lib/components/FieldSearch.svelte';
 	import Timeline, { type Dated } from '$lib/components/Timeline.svelte';
 	import { startsWord } from '$lib/match';

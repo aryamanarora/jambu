@@ -13,7 +13,8 @@
 		size: number;
 		/** colour of the text and the dot, as a variable of app.css */
 		ink: string;
-		/** colour of the area; without one its land stays white */
+		/** Colour of the area, as a variable of app.css or as it is, perhaps see-through. Without one its land
+		 *  stays white. */
 		fill?: string;
 		/** grey text that gives way to the rest */
 		quiet?: boolean;
@@ -25,34 +26,20 @@
 		parts?: [before: string, middle: string, after: string] | null;
 		accent?: string;
 	}
-	/** West, east, south and north. */
-	export type Bounds = [west: number, east: number, south: number, north: number];
+	/** A word for a whole region of the map, which stands in the middle of it, above the names in it. */
+	export interface RegionWord {
+		/** the place, in the units of coast.ts */
+		at: Point;
+		text: string;
+		size: number;
+		ink: string;
+	}
 
 	export const SOUTH_ASIA: Bounds = [60, 98, 5.4, 39.3];
-	/** An area reaches no further than this from the place of its language. */
-	const REACH_KM = 260;
 	const CLOSEST = 5; // pixels a unit
 	/** With so many languages in sight, their names stand below their words. */
 	const FEW = 24;
 	const NAME_SIZE = 12.5;
-
-	/** The areas of the last sets of languages, which stay the same whatever their colours are. */
-	const cut = new Map<string, Area[]>();
-	function areasFor(marks: MapMark[]): Area[] {
-		const key = marks.map((mark) => mark.id).join();
-		let areas = cut.get(key);
-		if (!areas) {
-			areas = areasOf(
-				marks.map(({ long, lat }) => {
-					const [x, y] = project(long, lat);
-					return { x, y, reach: REACH_KM * unitsPerKm(lat) };
-				})
-			);
-			cut.set(key, areas);
-			if (cut.size > 12) cut.delete(cut.keys().next().value!);
-		}
-		return areas;
-	}
 </script>
 
 <script lang="ts" generics="Mark extends MapMark">
@@ -60,8 +47,9 @@
 	// word in it. Words that find no room are dots, and appear when the map is enlarged. The page
 	// around it lists the same as text, because a canvas says nothing to a screen reader.
 	import { onMount, type Snippet } from 'svelte';
-	import { areasOf, holds, NARROW, placeLabels, spreadOut, type Area, type Box, type PlacedLabel } from '$lib/areas';
-	import { land, project, REGION, rivers, unitsPerKm } from '$lib/coast';
+	import { holds, NARROW, partWith, placeLabels, spreadOut, type Area, type Box, type PlacedLabel, type Point } from '$lib/areas';
+	import { corners, land, project, REGION, rivers, type Bounds } from '$lib/coast';
+	import { areasFor, linesFor, outline, paintLand, pens, type LineBetween } from '$lib/mapPaint';
 
 	let {
 		marks,
@@ -71,6 +59,8 @@
 		region = SOUTH_ASIA,
 		focus,
 		own,
+		border,
+		regions = [],
 		hot = $bindable(null),
 		onpick
 	}: {
@@ -87,6 +77,9 @@
 		/** the language that the page is about, with a line around its area, or both of them, each with
 		 *  a line in the colour of its text */
 		own?: string | string[];
+		border?: LineBetween<Mark>;
+		/** those with the most room first */
+		regions?: RegionWord[];
 		/** the language that is pointed at, here or in a list beside the map */
 		hot?: string | null;
 		/** a click, or a second tap, at this point of the map */
@@ -119,6 +112,7 @@
 		const list = areasFor(marks);
 		return new Map(marks.map((mark, i) => [mark.id, list[i]]));
 	});
+	const lines = $derived(border ? linesFor(marks, border) : []);
 	const hotMark = $derived(marks.find((mark) => mark.id === hot) ?? null);
 	const isOwn = ({ id }: Mark) => (typeof own === 'string' ? id === own : !!own?.includes(id));
 
@@ -142,7 +136,7 @@
 		frame = requestAnimationFrame(draw);
 	}
 	$effect(() => {
-		void [marks, hot, own, ready];
+		void [marks, hot, own, lines, regions, ready];
 		soon();
 	});
 	let shown = '';
@@ -175,7 +169,8 @@
 	/** Everything that the page is about. */
 	function home() {
 		const { width, height } = view;
-		const part = around();
+		// the part with the languages in focus
+		const part = partWith(marks.filter((mark) => focus?.includes(mark.id)).map((mark) => areas.get(mark.id)!), corners(region), REGION);
 		const [x1, y1, x2, y2] = part ?? corners(region);
 		view.movedIn = !!part;
 		view.scale = Math.max(Math.min(width / (x2 - x1), height / (y2 - y1)), width / REGION.width, height / REGION.height);
@@ -183,29 +178,6 @@
 		view.left = width / 2 - ((x1 + x2) / 2) * view.scale;
 		view.top = height / 2 - ((y1 + y2) / 2) * view.scale;
 		keepIn();
-	}
-	function corners([west, east, south, north]: Bounds): Box {
-		return [...project(west, north), ...project(east, south)];
-	}
-	/** The part with the languages in focus, never closer than a fair-sized region. */
-	function around(): Box | null {
-		const shapes = marks.filter((mark) => focus?.includes(mark.id)).map((mark) => areas.get(mark.id)!.shape);
-		if (!shapes.length) return null;
-		const all = corners(region);
-		const least = 0.26;
-		const side = (axis: 0 | 1): [number, number] => {
-			const values = shapes.map((shape) => shape.map((point) => point[axis]));
-			const cutOff = shapes.length > 12 ? Math.min(2, Math.floor(shapes.length * 0.02)) : 0; // a few far away
-			const lows = values.map((value) => Math.min(...value)).sort((a, b) => a - b);
-			const highs = values.map((value) => Math.max(...value)).sort((a, b) => b - a);
-			let [from, to] = [lows[cutOff] - 8, highs[cutOff] + 8];
-			const [low, high] = [all[axis], all[axis + 2]];
-			const missing = (high - low) * least - (to - from);
-			if (missing > 0) [from, to] = [from - missing / 2, to + missing / 2];
-			return [Math.max(0, from), Math.min(axis ? REGION.height : REGION.width, to)];
-		};
-		const [[x1, x2], [y1, y2]] = [side(0), side(1)];
-		return x2 - x1 > (all[2] - all[0]) * 0.75 || y2 - y1 > (all[3] - all[1]) * 0.75 ? null : [x1, y1, x2, y2];
 	}
 	function keepIn() {
 		view.left = Math.min(0, Math.max(view.width - REGION.width * view.scale, view.left));
@@ -243,20 +215,9 @@
 			canvas.width = Math.round(width * density);
 			canvas.height = Math.round(height * density);
 		}
-		const style = getComputedStyle(canvas);
-		const colours = new Map<string, string>();
-		const colour = (name: string) => {
-			if (!colours.has(name)) colours.set(name, style.getPropertyValue(name));
-			return colours.get(name)!;
-		};
+		const colour = pens(canvas);
 		const pen = canvas.getContext('2d')!;
 		const small = width < NARROW;
-		const outline = (area: Area) => {
-			const path = new Path2D();
-			area.shape.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
-			path.closePath();
-			return path;
-		};
 		pen.setTransform(density, 0, 0, density, 0, 0);
 		pen.fillStyle = colour('--paper');
 		pen.fillRect(0, 0, width, height);
@@ -265,25 +226,8 @@
 			pen.save();
 			pen.translate(left, top);
 			pen.scale(scale, scale);
-			if (water) {
-				pen.strokeStyle = colour('--river');
-				pen.lineWidth = (small ? 0.8 : 1.1) / scale;
-				pen.stroke(water);
-			}
-			pen.save();
-			pen.clip(ground);
-			const filled = marks.filter((mark) => mark.fill).map((mark) => ({ mark, path: outline(areas.get(mark.id)!) }));
-			for (const { mark, path } of filled) {
-				pen.fillStyle = colour(mark.fill!);
-				pen.fill(path);
-			}
-			pen.strokeStyle = colour('--paper');
-			pen.lineWidth = (small ? 0.8 : 1.1) / scale;
-			for (const { path } of filled) pen.stroke(path);
-			pen.restore();
-			pen.strokeStyle = colour('--coast');
-			pen.lineWidth = 0.9 / scale;
-			pen.stroke(ground);
+			const filled = marks.flatMap((mark) => (mark.fill ? [{ area: areas.get(mark.id)!, fill: mark.fill }] : []));
+			paintLand(pen, { ground, water, areas: filled, lines, scale, thin: small ? 0.7 : 1, colour });
 			for (const mark of [...marks.filter(isOwn), hotMark]) {
 				if (!mark) continue;
 				pen.save();
@@ -320,11 +264,12 @@
 				area: { ...area, shape: area.shape.map(screen), middle: screen(area.middle) }
 			}); // prettier-ignore
 		}
+		const above = regionWords(pen, colour('--font-serif'));
 		labels = placeLabels(texts, {
 			width,
 			height,
 			dot,
-			taken: [[width - 40, 0, width, zoomed ? 118 : 84]], // the buttons
+			taken: [[width - 40, 0, width, zoomed ? 118 : 84], ...above.map(({ box }) => box)], // the buttons first
 			measure: (text, size) => (font(size), pen.measureText(text).width)
 		});
 		const placed = new Map(labels.map((item) => [item.label.mark, item]));
@@ -345,6 +290,7 @@
 			for (const { mark, x, y } of drawn) {
 				const text = placed.get(mark);
 				if (!!mark.quiet !== quiet || text?.inside) continue;
+				if (above.some(({ box: [left, top, right, bottom] }) => x > left - dot && x < right + dot && y > top - dot && y < bottom + dot)) continue;
 				pen.beginPath();
 				pen.arc(x, y, text ? dot : 1.5, 0, 7);
 				pen.fillStyle = colour(mark.open ? '--paper' : mark.aside && !view.movedIn ? '--a0' : mark.ink);
@@ -383,6 +329,28 @@
 			if (!inside) pen.strokeText(text, x, y);
 			pen.fillText(text, x, y);
 		}
+		for (const { word, x, y, font } of above) {
+			pen.font = font;
+			pen.fillStyle = colour(word.ink);
+			pen.fillText(word.text, x, y);
+		}
+	}
+
+	/** The words of the regions, as far as they do not cover each other. */
+	function regionWords(pen: CanvasRenderingContext2D, family: string): { word: RegionWord; x: number; y: number; font: string; box: Box }[] {
+		const placed: { word: RegionWord; x: number; y: number; font: string; box: Box }[] = [];
+		for (const word of regions) {
+			const size = word.size * (view.width < NARROW ? 0.8 : 1);
+			const font = `${size}px ${family}`;
+			pen.font = font;
+			const wide = pen.measureText(word.text).width;
+			const [x, y] = [word.at[0] * view.scale + view.left - wide / 2, word.at[1] * view.scale + view.top];
+			// letters are lower than their line
+			const box: Box = [x - 2, y - size * 0.4, x + wide + 2, y + size * 0.36];
+			const free = !placed.some(({ box: other }) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+			if (free) placed.push({ word, x, y, font, box });
+		}
+		return placed;
 	}
 
 	/** The names of the languages below their words, as far as nothing else is there. */

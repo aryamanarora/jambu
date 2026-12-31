@@ -536,30 +536,6 @@ code {
 	}
 }
 
-/* An edge-to-edge page: no centring, no padding, and exactly the height the header and any
-   banner leave behind, so the page can own the viewport instead of scrolling within it.
-   Only above the narrow breakpoint — on a phone there is no room to float panels over a map,
-   so the page falls back to an ordinary scrolling document. */
-.content.full-bleed {
-	max-width: none;
-	margin: 0;
-	padding: 0;
-}
-@media (min-width: 861px) {
-	body:has(> div > .content.full-bleed),
-	body:has(> .content.full-bleed) {
-		display: flex;
-		flex-direction: column;
-		min-height: 100dvh;
-		overflow: hidden;
-	}
-	.content.full-bleed {
-		display: flex; /* so the page inside can claim the height by flexing, not by % */
-		flex: 1 1 auto;
-		min-height: 0;
-	}
-}
-
 .lead {
 	font-size: 1.12rem;
 	color: var(--ink);

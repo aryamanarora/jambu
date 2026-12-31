@@ -56,11 +56,9 @@
 		document.head.append(script);
 	});
 
-	// Pages with a large map or a timeline use the whole width of the window. The isogloss map also
-	// keeps to its height: it does not scroll, and has its panels floating above it.
-	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/changes', '/languages', '/languages/[lang1]', '/languages/[lang1]/[lang2]', '/texts', '/texts/[text]', '/entries', '/entries/[entry]', '/reflexes', '/references', '/references/[ref]'];
+	// Pages with a large map or a timeline use the whole width of the window.
+	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/changes', '/languages', '/languages/[lang1]', '/languages/[lang1]/[lang2]', '/texts', '/texts/[text]', '/entries', '/entries/[entry]', '/reflexes', '/references', '/references/[ref]', '/isoglosses'];
 	const wide = $derived(WIDE_ROUTES.includes(page.route.id ?? ''));
-	const fullBleed = $derived(page.route.id === '/isoglosses');
 </script>
 
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -75,7 +73,7 @@
 
 <DbBanner />
 
-<main class="content" class:wide class:full-bleed={fullBleed} id="main-content">
+<main class="content" class:wide id="main-content">
 	{@render children()}
 </main>
 
