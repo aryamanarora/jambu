@@ -5,8 +5,8 @@ import test from 'node:test';
 import { areasOf, bordersOf, boxAround, holds, partWith, regionsOf } from '../src/lib/areas.ts';
 import { conditionalOdds, couplingModel, mainAxes } from '../src/lib/coupling.ts';
 import {
-	clearest, clearness, coloursOf, COMMON, compareSounds, compareWords, fatesOf, groupsOf, likeGroups, likeSounds, packComparison, partOf,
-	unpackComparison, usual
+	clearest, clearness, coloursOf, COMMON, compareSounds, compareWords, fatesOf, groupsOf, likeGroups, likeSounds, oldLanguageOf,
+	packComparison, partOf, unpackComparison, usual
 } from '../src/lib/isoglosses.ts'; // prettier-ignore
 import { placedName, placedSounds, readPlaced } from '../src/lib/language.ts';
 
@@ -73,6 +73,13 @@ const byWords = compareWords(
 	[{ id: '221', name: 'fire', origins }, { id: '948', name: 'water', origins: origins.slice(0, 2) }], // prettier-ignore
 	{ A: [2, 1, ...everyday(0, 45, 13)], B: [2, 0, ...everyday(0, 58)], C: [1, 1, ...everyday(18, 40)] }
 );
+
+test('the reconstruction of a branch does not take the place of that of the family', () => {
+	assert.equal(oldLanguageOf('Dravidian', new Map([['PSD1', 900], ['PDr', 600]])), 'PDr'); // prettier-ignore
+	assert.equal(oldLanguageOf('Dravidian', new Map([['PSD1', 900], ['PDr', 60]])), 'PSD1', 'too few words to say much'); // prettier-ignore
+	assert.equal(oldLanguageOf('Nuristani', new Map([['PNur', 190], ['Indo-Aryan', 1650]])), 'Indo-Aryan'); // prettier-ignore
+	assert.equal(oldLanguageOf('Burushaski', new Map()), undefined);
+});
 
 test('languages are as close as the origins of their everyday words are alike', () => {
 	assert.deepEqual(byWords.languages, ['A', 'B', 'C']);

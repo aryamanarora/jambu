@@ -53,6 +53,15 @@ export const OLD_LANGUAGES = [
 	{ family: 'Munda', id: 'PMu', name: 'Proto-Munda', sounds: true },
 	{ family: 'Nuristani', id: 'PNur', name: 'Proto-Nuristani', sounds: false }
 ];
+/**
+ * The old language with whose sounds those of a language are compared, from the number of its words that
+ * go back to each one: the one of the whole family if it has enough of them, so that all languages of the
+ * family can be compared, and not a reconstruction of one branch. Otherwise the most frequent one.
+ */
+export function oldLanguageOf(family: string, words: Map<string, number>): string | undefined {
+	const ofFamily = OLD_LANGUAGES.find((old) => old.sounds && old.family === family)?.id ?? '';
+	return (words.get(ofFamily) ?? 0) >= 100 ? ofFamily : [...words].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
 /** The file with the comparison of all languages by their everyday words. */
 export const EVERYDAY_WORDS = 'everyday';
 
