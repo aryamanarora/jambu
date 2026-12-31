@@ -138,6 +138,8 @@ export function inputCategory(o: SoundObservation, facet: string): string {
 	return 'all';
 }
 export function outcomeCategory(o: SoundObservation, grouping: string): string {
+	if (grouping === 'place' || grouping === 'manner') return o.outcome === '?' ? '?' : segmentProperty(o,false,grouping);
+	if (!['accent','tone','syllables','delta'].includes(grouping)) return o.outcome;
 	const m = o.form.modern;
 	if (grouping === 'accent') return m.accentClass;
 	if (grouping === 'tone') {
@@ -147,13 +149,9 @@ export function outcomeCategory(o: SoundObservation, grouping: string): string {
 		return `${mark} · ${m.notation}`;
 	}
 	if (grouping === 'syllables') return m.count == null ? 'unknown' : `${m.count} syllable${m.count === 1 ? '' : 's'}`;
-	if (grouping === 'delta') {
-		if (m.count == null || o.form.ancestor.count == null) return 'unknown';
-		const delta = m.count - o.form.ancestor.count;
-		return delta === 0 ? 'Same count' : `${Math.abs(delta)} ${delta > 0 ? 'gained' : 'lost'}`;
-	}
-	if (grouping === 'place' || grouping === 'manner') return o.outcome === '?' ? '?' : segmentProperty(o,false,grouping);
-	return o.outcome;
+	if (m.count == null || o.form.ancestor.count == null) return 'unknown';
+	const delta = m.count - o.form.ancestor.count;
+	return delta === 0 ? 'Same count' : `${Math.abs(delta)} ${delta > 0 ? 'gained' : 'lost'}`;
 }
 export interface StudyObservation extends SoundObservation { input: string; alignedOutcome: string }
 export function groupStudy(rows: SoundObservation[], state: StudyState): StudyObservation[] {

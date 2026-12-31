@@ -14,7 +14,7 @@
  * Runs in src/lib/sqlite.worker.ts in the browser and in Node for tests.
  */
 import type { Pack, Tree } from './pack.ts';
-import { blobColumn, integerColumn, textColumn, type Block } from './pageCodec.ts';
+import { blobColumn, integerColumn, readsByColumn, textColumn, valuesAt, type Block } from './pageCodec.ts';
 import {
 	decodeIdChunk,
 	idCandidates,
@@ -91,13 +91,14 @@ export interface Columns {
 }
 
 /** Rows held by column: words, or the vocabulary of a text column. */
-type SourceName = From | 'gloss_words' | 'note_words';
+type SourceName = From | 'gloss_words' | 'note_words' | 'align_pair';
 
 /** Where each source keeps its columns: its first table unless listed here. */
 const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
-	lem: { main: 'lem_core', word: 'lem_word', phonemic: 'lem_word', gloss: 'lem_gloss', notes: 'lem_gloss' },
+	lem: { main: 'lem_core', word: 'lem_word', phonemic: 'lem_word', gloss: 'lem_gloss', notes: 'lem_gloss', locs: 'lem_gloss' },
 	heads: { main: 'heads', notes: 'heads_more', phonemic: 'heads_more' },
 	alignment: { main: 'alignment' },
+	align_pair: { main: 'align_pair' },
 	gloss_words: { main: 'gloss_words' },
 	note_words: { main: 'note_words' }
 };
@@ -429,12 +430,26 @@ export class Engine {
 		}
 	}
 
+	/**
+	 * Some columns of these rows, which must be in ascending order. This reads them straight from
+	 * their blocks: SQLite would first need the whole pages rebuilt, which takes several times as long.
+	 */
+	async cells(from: From, rids: number[], columns: string[]): Promise<Cells> {
+		this.active++;
+		try {
+			return await (await this.source(from)).cells(rids, columns);
+		} finally {
+			this.release();
+		}
+	}
+
 	/** The sound alignments of these words, in the same order; empty where there is none. */
 	async alignments(rids: number[]): Promise<Alignments> {
 		this.active++;
 		try {
 			let lists: { starts: Uint32Array; values: ArrayLike<number> };
-			if (rids.length > 2000) {
+			const many = rids.length > 2000;
+			if (many) {
 				const source = await this.source('alignment');
 				lists = (await source.columns(Int32Array.from(rids), [], ['segs'])).lists.segs;
 			} else {
@@ -448,16 +463,26 @@ export class Engine {
 				rids.forEach((rid, i) => (starts[i + 1] = starts[i] + (segments.get(rid)?.length ?? 0)));
 				lists = { starts, values: rids.flatMap((rid) => segments.get(rid) ?? []) };
 			}
-			const ids = [...new Set(Array.from(lists.values))];
-			const pairs = (await this.query(
-				'SELECT id, etymon, reflex, change FROM align_pair WHERE id IN (SELECT value FROM json_each(?))',
-				[JSON.stringify(ids)]
-			)) as unknown as Alignments['pairs'];
-			const place = new Map(pairs.map((p, i) => [p.id, i]));
+			const ids = [...new Set(Array.from(lists.values))].sort((a, b) => a - b);
+			const pairs = await (many ? this.manyPairs(ids) : this.pairs(ids));
+			const place = new Map(ids.map((id, i) => [id, i]));
 			return { starts: lists.starts, members: Uint32Array.from(lists.values, (id) => place.get(id)!), pairs };
 		} finally {
 			this.release();
 		}
+	}
+
+	/** Pairs of sounds, in ascending order of these ids. */
+	private async pairs(ids: number[]): Promise<Alignments['pairs']> {
+		const sql = 'SELECT id, etymon, reflex, change FROM align_pair WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id';
+		return (await this.query(sql, [JSON.stringify(ids)])) as unknown as Alignments['pairs'];
+	}
+
+	/** The same without SQL, which fetches the whole table but is faster from a few thousand on. */
+	private async manyPairs(ids: number[]): Promise<Alignments['pairs']> {
+		const source = await this.source('align_pair');
+		const { etymon, reflex, change } = (await source.cells(ids, ['etymon', 'reflex', 'change'])) as Record<string, string[]>;
+		return ids.map((id, i) => ({ id, etymon: etymon[i], reflex: reflex[i], change: change[i] }));
 	}
 
 	private async matchingRows(from: From, where: Filter): Promise<Int32Array> {
@@ -490,7 +515,7 @@ export class Engine {
 		};
 		for (const b of [...blocks].sort((x, y) => x - y)) {
 			const block = pack.block(b);
-			if (block.columnar) blobColumn(block, 1).forEach((data, i) => add(block.rowids[i], data));
+			if (readsByColumn(block)) blobColumn(block, 1).forEach((data, i) => add(block.rowids[i], data));
 			else
 				for (const row of await this.rowsOfPlainBlock(table, ...pack.rowsOfBlock(tree, b)))
 					add(row.part as number, row.data as Uint8Array);
@@ -519,8 +544,21 @@ export class Engine {
 
 	/** Blocks that hold plain pages cannot be read by column; ask SQL for them instead. */
 	async rowsOfPlainBlock(table: string, from: number, to: number): Promise<Row[]> {
-		return this.query(`SELECT * FROM ${table} WHERE rowid BETWEEN ? AND ? ORDER BY rowid`, [from, to]);
+		return this.query(`SELECT rowid AS rid, * FROM ${table} WHERE rowid BETWEEN ? AND ? ORDER BY rowid`, [from, to]);
 	}
+}
+
+type Cell = number | string | Uint8Array | null;
+/** Columns of some rows. Blobs come as the bytes of all rows and where each row's start. */
+export type Cells = Record<string, Cell[] | { starts: Uint32Array; bytes: Uint8Array }>;
+
+/** Many small arrays are slow to send from the database thread to the page, one large one is not. */
+function packed(blobs: Cell[]): { starts: Uint32Array; bytes: Uint8Array } {
+	const starts = new Uint32Array(blobs.length + 1);
+	blobs.forEach((blob, i) => (starts[i + 1] = starts[i] + ((blob as Uint8Array | null)?.length ?? 0)));
+	const bytes = new Uint8Array(starts[blobs.length]);
+	blobs.forEach((blob, i) => blob && bytes.set(blob as Uint8Array, starts[i]));
+	return { starts, bytes };
 }
 
 /** Text of one block for searching: rows separated by NUL, and the position of its first row. */
@@ -560,10 +598,15 @@ class Source {
 			return new Source(engine, name, Number(row.value), null);
 		}
 		// The others are small enough to hold all of them.
-		const blocks = pack.leafBlocks(pack.treeByName.get(TABLES[name].main)!);
+		const tree = pack.treeByName.get(TABLES[name].main)!;
+		const blocks = pack.leafBlocks(tree);
 		await pack.load(blocks);
 		const rids: number[] = [];
-		for (const b of blocks) for (const rid of pack.block(b).rowids) rids.push(rid);
+		for (const b of blocks) {
+			const block = pack.block(b);
+			if (block.columnar) for (const rid of block.rowids) rids.push(rid);
+			else for (const row of await engine.rowsOfPlainBlock(tree.name, ...pack.rowsOfBlock(tree, b))) rids.push(row.rid as number);
+		}
 		return new Source(engine, name, rids.length, Int32Array.from(rids));
 	}
 
@@ -617,7 +660,7 @@ class Source {
 
 	/** Calls back with these blocks of a table in order, while later ones are still on their way. */
 	private async eachBlock(
-		table: ReturnType<Source['table']>,
+		table: Omit<ReturnType<Source['table']>, 'index'>,
 		wanted: number[],
 		visit: (block: Block | null, rows: Row[] | null, positions: Int32Array, i: number) => void
 	): Promise<void> {
@@ -634,7 +677,7 @@ class Source {
 			fetchPart();
 			for (const i of wanted.slice(part * PART, (part + 1) * PART)) {
 				const block = pack.block(table.blocks[i]);
-				if (block.columnar) visit(block, null, this.positions(block.rowids), i);
+				if (readsByColumn(block)) visit(block, null, this.positions(block.rowids), i);
 				else {
 					const rows = await this.engine.rowsOfPlainBlock(table.name, ...table.ranges[i]);
 					visit(null, rows, this.positions(rows.map((r) => r.rid as number)), i);
@@ -857,6 +900,46 @@ class Source {
 			out.push(rid);
 			for (let k = starts[i] + 1; k < starts[i + 1]; k++) out.push((rid += values[k]));
 		}
+		return out;
+	}
+
+	/** See Engine.cells. */
+	async cells(rids: number[], columns: string[]): Promise<Cells> {
+		const out: Cells = {};
+		const tables = new Map<string, string[]>();
+		for (const column of columns) {
+			const { name } = this.table(column);
+			tables.set(name, [...(tables.get(name) ?? []), column]);
+		}
+		const readTable = async (names: string[]) => {
+			const { index, ...table } = this.table(names[0]);
+			const indexes = [index, ...names.slice(1).map((name) => this.table(name).index)];
+			const values = names.map(() => new Array<Cell>(rids.length).fill(null));
+			/** the blocks with rows that are asked for, and the first of these in each */
+			const wanted = new Map<number, number>();
+			let next = 0;
+			table.ranges.forEach(([, last], i) => {
+				const first = next;
+				while (next < rids.length && rids[next] <= last) next++;
+				if (next > first) wanted.set(i, first);
+			});
+			await this.eachBlock(table, [...wanted.keys()], (block, rows, _, i) => {
+				const present = block ? block.rowids : rows!.map((r) => r.rid as number);
+				const places: number[] = [];
+				const found: number[] = [];
+				for (let k = wanted.get(i)!, row = 0; k < rids.length; k++) {
+					while (present[row] < rids[k]) row++;
+					if (row >= present.length) break;
+					if (present[row] === rids[k]) found.push(row), places.push(k);
+				}
+				names.forEach((name, c) => {
+					const read = block ? valuesAt(block, indexes[c], found) : found.map((row) => rows![row][name] as Cell);
+					places.forEach((k, n) => (values[c][k] = read[n]));
+				});
+			});
+			names.forEach((name, c) => (out[name] = values[c].some((v) => v instanceof Uint8Array) ? packed(values[c]) : values[c]));
+		};
+		await Promise.all([...tables.values()].map(readTable));
 		return out;
 	}
 

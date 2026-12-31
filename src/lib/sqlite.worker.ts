@@ -195,6 +195,8 @@ async function run(method: string, args: unknown[]): Promise<unknown> {
 			return engine.select(...(args as Parameters<Engine['select']>));
 		case 'pluck':
 			return engine.pluck(...(args as Parameters<Engine['pluck']>));
+		case 'cells':
+			return engine.cells(...(args as Parameters<Engine['cells']>));
 		case 'ids':
 			return engine.ids(...(args as Parameters<Engine['ids']>));
 		case 'alignments':

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { openEngine, openSite } from '../scripts/node_query.mjs';
+import { readsByColumn } from '../src/lib/pageCodec.ts';
 import { unicodeSearchFold } from '../src/lib/unicodeSearch.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'jambu-test-'));
@@ -91,6 +92,9 @@ for (let i = 0; i < 1600; i++) {
 	}
 	if (i % 3 === 0) word(`${id}_u`, 'P', `${spell(2)}-u${i}`, pick(MEANINGS), { Status: 'unlinked' });
 }
+// Texts longer than a page of the database: their blocks stay as SQLite wrote them.
+const LONG = Array.from({ length: 5000 }, () => spell(3)).join(' ');
+word('long', 'Indo-Aryan', 'dīrghatama', `long story: ${LONG}`, { ...entry, Description: `${LONG} at last` });
 const byId = new Map(forms.map((f) => [f.ID, f]));
 
 /** A long article fills pages of its own; the same text under two words is stored once. */
@@ -363,6 +367,46 @@ test('suggestions while typing: words first, then meanings', async () => {
 	const meanings = await queries.suggestEntries('wat', 5);
 	assert.equal(meanings.length, 5);
 	for (const { gloss, matched } of meanings) assert.ok(matched === 'word' || /\bwat/i.test(gloss));
+});
+
+test('columns read straight from their blocks are what SQL finds there', async () => {
+	const engine = await openEngine(join(folder, 'pack'));
+	const plain = (value) => (value instanceof Uint8Array ? Buffer.from(value).toString('hex') || null : (value ?? null));
+	for (const [from, tables, columns] of [
+		['lem', 'lem', ['word', 'phonemic', 'gloss', 'notes', 'locs', 'lang_rid', 'origin_rid', 'counts', 'flags', 'tags', 'refs', 'children']],
+		['heads', 'heads JOIN heads_more USING (rid)', ['word', 'gloss', 'lang_rid', 'flags', 'tags', 'children', 'phonemic', 'notes']]
+	]) {
+		const rows = new Map((await engine.query(`SELECT * FROM ${tables}`)).map((row) => [row.rid, row]));
+		const last = Math.max(...rows.keys());
+		for (const step of [1, 7, 501]) {
+			// among them numbers that no row has
+			const rids = Array.from({ length: Math.ceil((last + 600) / step) }, (_, i) => (i + 1) * step);
+			const read = await engine.cells(from, rids, columns);
+			for (const name of columns) {
+				const column = read[name];
+				const at = (i) => (Array.isArray(column) ? column[i] : column.bytes.subarray(column.starts[i], column.starts[i + 1]));
+				assert.deepEqual(rids.map((_, i) => plain(at(i))), rids.map((rid) => plain(rows.get(rid)?.[name])), `${from}.${name}`);
+			}
+		}
+	}
+	const { pack } = engine;
+	for (const name of ['heads', 'heads_more', 'lem_gloss'])
+		assert.ok(pack.leafBlocks(pack.treeByName.get(name)).some((b) => !readsByColumn(pack.block(b))), `${name} has a block that only SQLite can read`);
+});
+
+test('the alignments of many words are those of each', async () => {
+	const engine = await openEngine(join(folder, 'pack'));
+	const rids = (await engine.query('SELECT rid FROM lem ORDER BY rid')).map((row) => row.rid);
+	assert.ok(rids.length > 2000);
+	const sounds = ({ starts, members, pairs }, i) => Array.from(members.subarray(starts[i], starts[i + 1]), (n) => ({ ...pairs[n] }));
+	const all = await engine.alignments(rids);
+	let aligned = 0;
+	for (const [i, rid] of rids.entries()) {
+		if (all.starts[i] === all.starts[i + 1] && i % 100) continue;
+		assert.deepEqual(sounds(all, i), sounds(await engine.alignments([rid]), 0));
+		aligned += sounds(all, i).length;
+	}
+	assert.equal(aligned, 3 * steps.length);
 });
 
 test('pages about a word read little of the database', async () => {

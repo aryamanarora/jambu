@@ -19,8 +19,8 @@
  *  - go through an index with `WHERE rowid IN (SELECT rowid FROM t WHERE indexed = ?)`, which
  *    finds all the rows it needs in one step instead of one by one.
  */
-import { alignments, expectWord, findWord, pluck, publicIds, query, queryOne, select } from './db.svelte';
-import type { Filter, Order } from './engine';
+import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select } from './db.svelte';
+import type { Filter, From, Order } from './engine';
 import { CLADE_ORDER } from './clades';
 import { referenceLabel } from './render';
 import { tagLabel } from './tags';
@@ -392,19 +392,27 @@ async function childrenOf(rid: number): Promise<number[]> {
 	return readChildren(rid, row?.children);
 }
 
-/** Some columns of these words, by rid: much less to fetch than the whole words. */
+/** Some columns of these words, by rid in display order: much less to fetch than the whole words. */
 async function columnsOf<K extends keyof RawLem>(
 	rids: Iterable<number | null>,
-	columns: readonly K[]
+	columns: readonly K[],
+	from: From = 'lem'
 ): Promise<Map<number, Pick<RawLem, K | 'rid'>>> {
-	const wanted = unique(rids);
+	const wanted = unique(rids).sort((a, b) => a - b);
 	if (!wanted.length) return new Map();
-	const rows = await query<Pick<RawLem, K | 'rid'>>(
-		`SELECT rid, ${columns.join(', ')} FROM lem WHERE rid IN ${IN_JSON}`,
-		[jsonList(wanted)],
-		wanted
+	const read = await cells(from, wanted, [...columns]);
+	const values = columns.map((name) => {
+		const column = read[name];
+		if (Array.isArray(column)) return column;
+		return wanted.map((_, i) => column.bytes.subarray(column.starts[i], column.starts[i + 1]));
+	});
+	return new Map(
+		wanted.map((rid, i) => {
+			const row: Record<string, unknown> = { rid };
+			columns.forEach((name, c) => (row[name] = values[c][i]));
+			return [rid, row as Pick<RawLem, K | 'rid'>];
+		})
 	);
-	return new Map(rows.map((r) => [r.rid, r]));
 }
 
 /** The rids among these that are related to their origin in one of these ways, in display order. */
@@ -1562,6 +1570,20 @@ async function protoParents(
 	return out;
 }
 
+const soundPairs = once(() => query<{ id: number; etymon: string }>("SELECT id, etymon FROM align_pair WHERE etymon != ''"));
+
+/** Lets the page react during a long computation: call it often, it waits only every now and then. */
+function pauses(): () => Promise<void> | undefined {
+	let last = performance.now();
+	return () => {
+		if (performance.now() - last < 50) return;
+		return new Promise((resolve) => setTimeout(() => {
+			last = performance.now();
+			resolve();
+		}, 0));
+	};
+}
+
 async function loadSoundObservations(proto: string, sound: string, options: SoundOptions, current: () => boolean): Promise<SoundObservation[]> {
 	const old = ['Indo-Aryan', 'OIA', 'PIA'].includes(proto);
 	const pattern = parseSoundPattern(sound, old);
@@ -1569,7 +1591,7 @@ async function loadSoundObservations(proto: string, sound: string, options: Soun
 	const anchor = pattern.target ? pattern.tokens[pattern.target.start] : pattern.tokens.find(t => t !== '#');
 	const filters = { ...DEFAULT_SOUND_FILTERS, ...options.filters, p: proto };
 	const [pairs, entries] = await Promise.all([
-		query<{ id: number; etymon: string }>("SELECT id, etymon FROM align_pair WHERE etymon != ''"),
+		soundPairs(),
 		options.entrySearch ? soundAncestors(proto, options.entrySearch) : null,
 		loadLanguages()
 	]);
@@ -1588,19 +1610,17 @@ async function loadSoundObservations(proto: string, sound: string, options: Soun
 
 	// The alignments and the ancestors rule most words out, so the words themselves come last.
 	const parentRids = unique([...parentOf.values()].map(p => p.parent));
-	const [segments, parentRows] = await Promise.all([
+	const [segments, parents] = await Promise.all([
 		segmentsOf([...parentOf.keys()]),
-		query<{ rid: number; word: string; tags: Uint8Array | null }>(
-			`SELECT rid, word, tags FROM heads WHERE rid IN ${IN_JSON}`, [jsonList(parentRids)], parentRids
-		)
+		columnsOf(parentRids, ['word', 'tags'], 'heads')
 	]);
-	const parents = new Map(parentRows.map(r => [r.rid, r]));
 	const ancestors = new Map<number, ReturnType<typeof analyzeProsody>>();
+	const breathe = pauses();
 	const matched: { rid: number; columns: AlignSeg[]; spans: ReturnType<typeof matchPattern>; es: string[] }[] = [];
 	let n = 0;
 	for (const [rid, { parent }] of parentOf) {
-		// Yield even when every candidate is rejected by the pattern or form filters.
-		if (n % 1000 === 999) await new Promise(resolve => setTimeout(resolve, 0));
+		// Pause even when every candidate is rejected by the pattern or form filters.
+		if (n % 100 === 99) await breathe();
 		if (!current()) return [];
 		const columns = segments[n++], word = parents.get(parent)?.word;
 		if (word === undefined) continue;
@@ -1625,7 +1645,7 @@ async function loadSoundObservations(proto: string, sound: string, options: Soun
 	const labels = new Map((await references.all()).map((reference) => [reference.rid, referenceLabel(reference)]));
 	const out: SoundObservation[] = [];
 	for (let i = 0; i < matched.length; i++) {
-		if (i % 1000 === 999) await new Promise(resolve => setTimeout(resolve, 0));
+		if (i % 100 === 99) await breathe();
 		if (!current()) return [];
 		const { rid, columns, spans, es } = matched[i], record = words.get(rid)!;
 		const { parent, relation } = parentOf.get(rid)!, lang = languagesByRid.get(record.lang_rid ?? 0);
@@ -1635,6 +1655,7 @@ async function loadSoundObservations(proto: string, sound: string, options: Soun
 			const reference = references.get(ref);
 			return reference ? [{ id: reference.id, label: labels.get(ref)!, locator }] : [];
 		});
+		let modern: ReturnType<typeof analyzeProsody> | undefined;
 		const form: SoundForm = {
 			id: idOf(rid), word: record.word ?? '', gloss: record.gloss ?? '',
 			language: lang.id, languageName: lang.name, clade: lang.clade ?? '',
@@ -1642,10 +1663,14 @@ async function loadSoundObservations(proto: string, sound: string, options: Soun
 			relation: relation === REL_BORROWED ? 'borrowed' : 'inherited',
 			tags: tagsOf(record.tags), parentTags: tagsOf(parents.get(parent)!.tags), sources,
 			ocr: !!(record.flags & FLAG_OCR), ancestor,
-			modern: analyzeProsody(columns.filter(c => c.reflexSeg).map(c => c.reflexSeg), { word: record.word ?? '', sources: sources.map(s => s.id) }),
-			columns: columns.map(({ pos, etymonSeg, reflexSeg }) => ({ pos, etymonSeg, reflexSeg }))
+			get modern() {
+				if (modern) return modern;
+				modern = analyzeProsody(columns.filter(c => c.reflexSeg).map(c => c.reflexSeg), { word: record.word ?? '', sources: sources.map(s => s.id) });
+				if (columns.some(c => c.etymonSeg && isDetachedNotation(c.reflexSeg))) modern.issues.push('nonsegment-alignment-needs-review');
+				return modern;
+			},
+			columns
 		};
-		if (columns.some(c => c.etymonSeg && isDetachedNotation(c.reflexSeg))) form.modern.issues.push('nonsegment-alignment-needs-review');
 		for (const span of spans) {
 			const changes = columns.filter(c => c.pos >= span.start && c.pos <= span.end).flatMap(c => isDetachedNotation(c.reflexSeg) ? ['unresolved'] : segmentChanges(c.etymonSeg, c.reflexSeg, old));
 			const observation: SoundObservation = { form, pos: span.start, endPos: span.end, positions: span.positions, contextStart: span.contextStart, contextEnd: span.contextEnd, index: span.index, sound: span.sound,
@@ -1677,7 +1702,7 @@ export interface ConceptCompareRow {
 }
 
 /** The words of a language, in display order, with the origin of each (0 = none). */
-async function originsIn(languageId: string): Promise<Map<number, number>> {
+async function loadOrigins(languageId: string): Promise<Map<number, number>> {
 	const parts = await query<{ data: Uint8Array }>('SELECT data FROM lang_lex WHERE part BETWEEN ? AND ? ORDER BY part', [
 		languageRid(languageId) * LIST_PART,
 		languageRid(languageId) * LIST_PART + LIST_PART - 1
@@ -1685,6 +1710,20 @@ async function originsIn(languageId: string): Promise<Map<number, number>> {
 	const rids = parts.flatMap((p) => readDeltas(p.data));
 	const rows = await columnsOf(rids, ['origin_rid']);
 	return new Map(rids.map((rid) => [rid, rows.get(rid)?.origin_rid ?? 0]));
+}
+
+/** Kept for the two languages on the page: both ways of comparing them start from these. */
+const origins = new Map<string, Promise<Map<number, number>>>();
+function originsIn(languageId: string): Promise<Map<number, number>> {
+	let answer = origins.get(languageId);
+	if (!answer) {
+		answer = loadOrigins(languageId);
+		answer.catch(() => origins.delete(languageId));
+	}
+	origins.delete(languageId);
+	origins.set(languageId, answer);
+	if (origins.size > 2) origins.delete(origins.keys().next().value!);
+	return answer;
 }
 
 /** The little that a comparison shows of each word. */

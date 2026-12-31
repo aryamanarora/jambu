@@ -8,7 +8,7 @@
 import { browser } from '$app/environment';
 import { base } from '$app/paths';
 import { PACK } from './dbMeta';
-import type { Alignments, Columns, Filter, From, Selection } from './engine';
+import type { Alignments, Cells, Columns, Filter, From, Selection } from './engine';
 import type { Call, Reply, Start } from './sqlite.worker';
 
 let errorMessage = $state<string | null>(null);
@@ -125,6 +125,9 @@ export const select = (selection: Selection) => call<{ count: number; rids: Int3
 /** The given columns of every matching row. */
 export const pluck = (from: From, where: Filter, numbers: string[], lists: string[] = []) =>
 	call<Columns>('pluck', from, where, numbers, lists);
+
+/** Some columns of these rows, which must be in ascending order. */
+export const cells = (from: From, rids: number[], columns: string[]) => call<Cells>('cells', from, rids, columns);
 
 /** The public ids of these rows, in the same order. */
 export const publicIds = (rids: number[]) => call<string[]>('ids', rids);

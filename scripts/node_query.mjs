@@ -40,6 +40,7 @@ const DATABASE = `
 	export const queryOne = async (...args) => (await query(...args))[0] ?? null;
 	export const select = ask('select');
 	export const pluck = ask('pluck');
+	export const cells = ask('cells');
 	export const publicIds = ask('ids');
 	export const alignments = ask('alignments');
 	export const findWord = ask('find');

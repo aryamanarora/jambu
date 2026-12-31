@@ -64,13 +64,15 @@ export function numberMatches(n: number | null, value: string): boolean {
 	return n === Number(value);
 }
 export function matchesObservation(o: SoundObservation, f: SoundFilters): boolean {
-	const a = o.form.ancestor, m = o.form.modern;
+	const a = o.form.ancestor;
+	// Worked out when first read, which would take long for every form.
+	const m = f.modernSyllables || f.modernAccent || f.delta || f.reading ? o.form.modern : null;
 	const sy = a.count != null && o.syllable != null ? a.syllables[o.syllable] : null;
 	const old = ['Indo-Aryan', 'OIA', 'PIA'].includes(f.p);
 	if (!matchesSound(o.prev, f.pv, old) || !matchesSound(o.next, f.nx, old)) return false;
 	if (f.r && o.outcome !== f.r) return false;
 	if (f.accent && a.accentClass !== f.accent) return false;
-	if (!numberMatches(a.count, f.syllables) || !numberMatches(m.count, f.modernSyllables)) return false;
+	if (!numberMatches(a.count, f.syllables) || m && !numberMatches(m.count, f.modernSyllables)) return false;
 	if (f.position === 'final' ? !sy || o.syllable !== a.count! - 1 : f.position && !numberMatches(sy ? o.syllable! + 1 : null, f.position)) return false;
 	if (f.quantity && (!sy || (sy.long ? 'long' : 'short') !== f.quantity)) return false;
 	if (f.weight && (!sy || sy.weight !== f.weight)) return false;
@@ -78,8 +80,8 @@ export function matchesObservation(o: SoundObservation, f: SoundFilters): boolea
 	const distance = a.accentPosition != null && sy ? o.syllable! + 1 - a.accentPosition : null;
 	if (f.relative === 'unknown' ? distance != null : f.relative && (distance == null || f.relative === 'pre' && distance >= 0 || f.relative === 'post' && distance <= 0 || !['pre', 'post'].includes(f.relative) && distance !== Number(f.relative))) return false;
 	if (f.cluster && o.cluster !== f.cluster) return false;
-	if (f.modernAccent && (f.modernAccent === 'unknown' ? m.accentClass !== 'unknown' : f.modernAccent.startsWith('mora-') ? m.accentType !== f.modernAccent : m.accentClass !== f.modernAccent)) return false;
-	const delta = a.count != null && m.count != null ? m.count - a.count : null;
+	if (m && f.modernAccent && (f.modernAccent === 'unknown' ? m.accentClass !== 'unknown' : f.modernAccent.startsWith('mora-') ? m.accentType !== f.modernAccent : m.accentClass !== f.modernAccent)) return false;
+	const delta = a.count != null && m?.count != null ? m.count - a.count : null;
 	if (f.delta === 'unknown' ? delta != null : f.delta && (delta == null || f.delta === 'loss' && delta >= 0 || f.delta === 'gain' && delta <= 0 || f.delta === 'same' && delta !== 0)) return false;
 	if (f.l && o.form.language !== f.l || f.c && (o.form.clade || '__unclassified__') !== f.c) return false;
 	if (f.dialect && !o.form.tags.includes(f.dialect)) return false;
@@ -88,7 +90,7 @@ export function matchesObservation(o: SoundObservation, f: SoundFilters): boolea
 	if (f.era && !o.form.parentTags.includes(f.era)) return false;
 	if (f.tag && !o.form.tags.includes(f.tag) && !o.form.parentTags.includes(f.tag)) return false;
 	if (f.reconstruction && (o.form.parentWord.trim().startsWith('*') ? 'reconstructed' : 'unstarred') !== f.reconstruction) return false;
-	if (f.reading === 'clear' && (a.issues.length || m.issues.length) || f.reading === 'review' && !a.issues.length && !m.issues.length) return false;
+	if (f.reading === 'clear' && (a.issues.length || m?.issues.length) || f.reading === 'review' && !a.issues.length && !m?.issues.length) return false;
 	if (f.text && ![o.form.word, o.form.parentWord, o.form.gloss, o.form.id, o.form.parentId].some(s => s.toLowerCase().includes(f.text.toLowerCase()))) return false;
 	return true;
 }

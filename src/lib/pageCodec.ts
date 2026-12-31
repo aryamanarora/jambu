@@ -452,6 +452,38 @@ export function blobColumn(block: Block, c: number): (Uint8Array | null)[] {
 	return out;
 }
 
+/** Whether every column can be read by itself. Otherwise only SQLite can read the block. */
+export const readsByColumn = (block: Block): boolean => block.columnar && !block.kinds.includes(K.other);
+
+/** What one column holds in these rows, which are in ascending order. Empty blobs read as `null`. */
+export function valuesAt(block: Block, c: number, rows: number[]): (number | string | Uint8Array | null)[] {
+	const kind = block.kinds[c];
+	if (kind === K.blob) {
+		const blobs = blobColumn(block, c);
+		return rows.map((row) => blobs[row]);
+	}
+	if (kind !== K.text) {
+		const integers = integerColumn(block, c);
+		return rows.map((row) => (integers[row] === integers[row] ? integers[row] : null));
+	}
+	const { data } = block;
+	const decoder = new TextDecoder();
+	/** Behind the text that starts here. A NULL is a single 1. */
+	const behind = (at: number): number => {
+		if (data[at] !== 1) while (data[at] !== 0) at++;
+		return at + 1;
+	};
+	let at = block.starts[c];
+	let next = 0;
+	return rows.map((row) => {
+		for (; next < row; next++) at = behind(at);
+		const start = at;
+		at = behind(at);
+		next++;
+		return data[start] === 1 ? null : decoder.decode(data.subarray(start, at - 1));
+	});
+}
+
 /** Rebuild the pages of one block. The result holds whole pages, back to back. */
 export function decodePages(data: Uint8Array, pageSize: number): Uint8Array {
 	const block = parseBlock(data);
