@@ -200,6 +200,7 @@ table('cldf/languages.csv', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude'
 	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['Pa', 'Pali', 'MIA'], ['Pk', 'Prakrit', 'MIA'], ['H', 'Hindi-Urdu', 'W. Hindi'], ['P', 'Punjabi', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian']]
 		.map(([ID, Name, Clade]) => ({ ID, Name, Clade })));
 table('cldf/dialects.csv', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], []);
+table('cldf/tags.csv', ['Tag', 'Name', 'Category', 'Note'], []);
 table('cldf/references.csv', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor', 'OCR', 'Etymology_Provenance'],
 	[['CDIAL', 'Turner', 1966], ['survey', 'Regmi', 1990], ['dictionary', 'Platts', 1884], ['kannauji', 'Dwivedi', 2010]]
 		.map(([ID, name, year]) => ({ ID, Short: name[0] + year, Source: `${name}, A. ${year}. *A book*.`, OCR: 'No' })));

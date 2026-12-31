@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 commit=$(node -p 'JSON.parse(fs.readFileSync("data-version.json", "utf8")).commit')
 tables=.dbwork/data
-if [ ! -d "$tables/.git" ]; then
+if [ ! -f "$tables/.git/HEAD" ]; then # GitHub's build may have put its Git LFS files there already
 	git init --quiet "$tables"
 	git -C "$tables" remote add origin https://github.com/moli-mandala/data
 	git -C "$tables" lfs install --local --skip-smudge
@@ -18,5 +18,8 @@ git -C "$tables" sparse-checkout set cldf sound_laws
 git -C "$tables" fetch --quiet --depth 1 --filter=blob:none origin "$commit"
 git -C "$tables" checkout --quiet --force --detach FETCH_HEAD
 git -C "$tables" lfs pull --include 'cldf/*'
+# Files of an older version go, so that what GitHub keeps from one build to the next does not grow.
+current=$(git -C "$tables" grep -h '^oid sha256:' HEAD -- cldf | cut -d: -f2)
+find "$tables/.git/lfs/objects" -type f | { grep -v -F "$current" || true; } | xargs -r rm
 
 python3 scripts/build_static_db.py .dbwork/jambu.db --cldf "$tables/cldf"

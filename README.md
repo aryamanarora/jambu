@@ -136,12 +136,16 @@ Merging it deploys the site with the new data.
 
 **To go back to an earlier version**, revert that pull request (the *Revert* button on its page) and
 merge the revert, or write an earlier commit and number into the file. The database is built again
-from that commit, so nothing has to be kept or uploaded.
+from that commit, so nothing has to be kept or uploaded. The earliest that still works is version 44,
+with the words of version 41: commits from before it lack the sound laws in `sound_laws/`, and those
+from before version 42 also `cldf/tags.csv`, the names of the tags.
 
 Two of the tables, 310 MB, are in Git LFS. GitHub's free plan includes 10 GB of LFS downloads a
-month for the whole data repository. Each new version uses 620 MB of it, half for the pull request
-and half for `main`. Other changes to the site use nothing, unless no run has asked for the kept
-database for a week. GitHub deletes it then, and the next run builds it again.
+month for the whole data repository. A version with rebuilt tables uses up to 620 MB of it, half for
+the pull request and half for `main`. A version that changes only other tables uses nothing, and
+neither does a change of the site or its build scripts, because the workflow keeps these two tables
+as well as the database. GitHub deletes both when no run has asked for them for a week, and the next
+run then fetches and builds them again.
 
 ### Google Analytics
 

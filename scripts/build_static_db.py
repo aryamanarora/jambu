@@ -102,6 +102,11 @@ def build_base_schema(con: sqlite3.Connection) -> None:
             lemma_count INTEGER DEFAULT 0, "order" INTEGER, map_marker TEXT,
             entry_count INTEGER DEFAULT 0
         );
+        -- What pages call each tag and the group they show it in. vite.config.ts builds the rows into
+        -- the site, so the browser's copy of the database goes without them.
+        CREATE TABLE tag_names (
+            tag TEXT PRIMARY KEY, category TEXT NOT NULL, name TEXT NOT NULL
+        ) WITHOUT ROWID;
         CREATE TABLE "references" (
             id TEXT PRIMARY KEY, short TEXT, source TEXT, progress TEXT, provenance TEXT,
             editor TEXT, ocr INTEGER NOT NULL DEFAULT 0, etymology_provenance TEXT,
@@ -178,6 +183,13 @@ def _marker_svg(clade: str, name: str, historical: bool = False) -> str:
         '<svg viewBox="-2 -2 32 32" xmlns="http://www.w3.org/2000/svg">'
         f'<circle cx="14" cy="14" r="13" fill="#{color}" stroke="black" stroke-width="2"/></svg>'
     )
+
+
+def load_tag_names(con: sqlite3.Connection, path: Path) -> None:
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = [(r["Tag"], r["Category"], r["Name"]) for r in csv.DictReader(f)]
+    con.executemany("INSERT INTO tag_names VALUES (?,?,?)", rows)
+    log(f"loaded {len(rows)} tag names")
 
 
 def load_languages(
@@ -1099,6 +1111,7 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     #    neojambu's builder are no longer in the loop; ../data is the single source of truth.
     build_base_schema(con)
     clade_of = load_languages(con, cldf / "languages.csv", cldf / "dialects.csv")
+    load_tag_names(con, cldf / "tags.csv")
     load_references(con, cldf / "references.csv")
     load_law_files(con, cldf.parent / "sound_laws")
     edge_rows = load_edge_rows(cldf)
@@ -1206,8 +1219,8 @@ def main() -> None:
     )
     ap.add_argument("output", type=Path, help="output DB path (e.g. .dbwork/jambu.db)")
     ap.add_argument("--cldf", type=Path, default=Path("../data/cldf"),
-                    help="CLDF directory (forms.csv, languages.csv, dialects.csv, references.csv, "
-                         "alignments.csv, edges.csv)")
+                    help="CLDF directory (forms.csv, languages.csv, dialects.csv, tags.csv, "
+                         "references.csv, alignments.csv, edges.csv)")
     ap.add_argument("--page-size", type=int, default=16384,
                     help="SQLite page size for the output (default 16384, range-fetch friendly)")
     args = ap.parse_args()
