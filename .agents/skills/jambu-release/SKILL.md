@@ -22,9 +22,8 @@ a successful push is not a successful deployment.
   does not require another confirmation. It also does not authorize a new repository,
   unrelated edits, source PDFs, or a broader publication scope.
 - [ ] Inspect both working trees, current branches, remotes, and previous deployment.
-  Record the last successfully **deployed** frontend commit, database release, and
-  corresponding data commit/snapshot. Do not assume HEAD or the latest draft release
-  is the production baseline.
+  Record the last successfully **deployed** frontend commit, and the version and data
+  commit that its `data-version.json` names. Do not assume HEAD is the production baseline.
 - [ ] Select the intended source, data, and frontend changes. Preserve unrelated work.
   If isolation is useful, prepare a release checkout and inspect its diff. Explicitly
   account for any necessary dependency from otherwise unrelated edits.
@@ -108,52 +107,42 @@ a successful push is not a successful deployment.
   a separate CLDF-only branch does not make those links work. Report unresolved
   publication scope explicitly rather than silently leaving broken evidence links.
 
-## Browser database and exact assets
+## Browser database
 
-- [ ] Build the browser DB from the final committed CLDF snapshot with the current
-  `scripts/build_static_db.py` workflow. A previously verified DB may be reused only
-  if rebuilding the selected committed input gives the identical hash, or equivalent
-  recorded provenance proves that exact input was used.
+- [ ] Name the final data commit in `data-version.json`, with the next number that has never
+  been live as its `version`; that is what the “DB” menu shows. The site is built from the
+  `cldf/` tables of that commit as they are, so they must come from a complete `make all`.
+  Data saved in browsers needs no version: it belongs to one set of packed files, whose folder
+  is named after their contents.
+- [ ] Build the browser DB with `npm run db:build`, as CI will.
 - [ ] Verify SQLite integrity, expected source/language counts, representative IDs,
   aliases, citations and graph relations. Run codec/parity tests if schema semantics
   changed. Separate advisory raw-size warnings from hard deployment limits.
-- [ ] Make the release file with `npm run db:release`. It proves that the file unpacks to
-  the same bytes, and prints the byte counts and SHA-256 hashes for `scripts/db-release.json`.
-  Browsers never download this file, so it has no size limit beyond GitHub's 2 GB per asset.
-  Keep the verified raw and packed files until live checks finish.
 - [ ] Run `npm run db:stage`, as CI will. It lays the database out for the site, must report
   `0 wrong` when it compares that with `jambu.db`, and cuts it into the files browsers read.
   Note the size of the finished site too. It was 1.27 GB with db-v40, more than the 1 GB that
   GitHub officially supports for Pages; over 10 GB, or 10 minutes of deploying, it is refused.
-- [ ] Bump `DB_VERSION` in `src/lib/dbMeta.ts` to an unused version for changed DB bytes; it is
-  what the “DB” menu shows, and the manifest must agree. Data saved in browsers needs no
-  version: it belongs to one set of packed files, whose folder is named after their contents.
-- [ ] Ensure `.github/workflows/deploy.yml` consumes the intended version, not an old
-  pinned asset. Prefer publishing both exact raw and packed assets and verifying them
-  in CI: recompressing on a different zstd version may change packed byte length.
-  Update `scripts/db-release.json` and run `scripts/verify_db_artifact.mjs`.
+- [ ] Run `python3 scripts/cut_fonts.py` and commit `src/fonts/` if it changed, so that letters which
+  are new in this version of the data are in the small font files too.
 - [ ] Run `npm run check` with zero errors and `npm test`. The
   **actual release checkout**, not just a dirty dev checkout, must be validated.
 
 ## Publish and deploy
 
-- [ ] Determine an unused release/tag from GitHub and the cache version; do not
-  hardcode a past version or overwrite an existing release to hide new DB bytes.
-- [ ] Commit the selected frontend changes including changelog, metadata, workflow,
-  and verification manifest. Check remote branch state before pushing; never force
-  over concurrent work. Record the exact data and frontend commits.
 - [ ] Publish the requested data commit(s), including needed Git LFS objects, to the
   intended branch; verify the remote SHA and distinguish LFS upload from Git ref
   success. Carry forward an existing approval. If review blocks a destination,
   explain the specific block and finish unaffected work without bypassing it.
-- [ ] Publish the frontend commit to a release branch if needed to establish a
-  valid target before releasing. Create the release against that full commit SHA
-  or verified branch; a short SHA may be rejected. Upload `jambu.db`, the verified
-  `jambu.db.zst`, and a hash/provenance manifest. Do not upload the source book/PDF
-  unless it is explicitly within the authorized scope and redistributable.
-- [ ] Publish the release before advancing the deployment branch when CI downloads
-  its assets. Push the verified frontend commit to the intended deployment branch
-  (normally `main`). The release/tag and deployed code must describe the same build.
+  The site can only be built once this commit and its LFS objects are on GitHub.
+- [ ] Commit the selected frontend changes including changelog, metadata and
+  `data-version.json`. Check remote branch state before pushing; never force
+  over concurrent work. Record the exact data and frontend commits.
+- [ ] Open a pull request with them. Its check fetches the tables of the named data commit,
+  builds the database, stages it and builds a sample of the pages. No file has to be
+  uploaded, and no GitHub release is needed.
+- [ ] Merge it into the deployment branch (normally `main`), which builds and deploys the
+  whole site. To undo a release, revert that pull request: the database of the earlier
+  data commit is then built again.
 - [ ] Monitor the **matching commit's** Actions run until the full production build
   and Pages deployment finish successfully. A limited local prerender is a smoke
   check, not the full build gate. Keep the unrestricted CI build; inspect failures
@@ -165,7 +154,7 @@ a successful push is not a successful deployment.
   production URL; the github.io project URL may redirect to an inherited custom
   domain. Verify the configured domain instead of treating that redirect as unknown.
 - [ ] Compare `db/pack.json` on the live site with the folder name and size that the CI run
-  printed when it staged the database. Verify the release asset hashes as well.
+  printed when it staged the database.
 - [ ] Use a real browser to check the live homepage changelog and corpus totals,
   the affected source page and filters, an affected language, a representative linked
   or variant entry, and an arbitrary **non-prerendered** form deep link. Direct
@@ -178,9 +167,9 @@ a successful push is not a successful deployment.
 - [ ] If local serving was requested, verify the intended local server and its current
   database. Avoid duplicate servers or stale database handles after replacement.
 - [ ] Save release evidence and synchronize intended release changes back to the
-  workspace without overwriting unrelated work. Report release URL, production URL,
-  local URL when requested, validation outcome, and any concrete remaining blocker.
-  Do not say deployment is complete while CI, asset verification, browser loading,
+  workspace without overwriting unrelated work. Report the version and data commit,
+  production URL, local URL when requested, validation outcome, and any concrete
+  remaining blocker. Do not say deployment is complete while CI, browser loading,
   or an explicitly requested data push remains unverified.
 ## Post-release hygiene
 

@@ -11,13 +11,11 @@ on:
 # Deployment target (project page at https://aryamanarora.github.io/jambu/):
 #   • BASE_PATH — "/<repo>" for a project page; "" for a custom domain / user root.
 #   • SITE_URL  — absolute origin (no path), used only for sitemap.xml <loc>s.
-#   • STATIC_DB_URL — the database published as a release asset. CI unpacks and verifies it, lays
-#                     it out for the site and cuts it into the small files that browsers read.
+# Which data the site shows is set in data-version.json.
 # ─────────────────────────────────────────────────────────────────────────────
 env:
   BASE_PATH: '/jambu'
   SITE_URL: 'https://aryamanarora.github.io'
-  STATIC_DB_URL: 'https://github.com/aryamanarora/jambu/releases/download/db-v40/jambu.db.zst'
   # Public GA4 measurement ID for the existing Jambu/Home property.
   PUBLIC_GA_MEASUREMENT_ID: 'G-W6HV8VE5SV'
 
@@ -43,12 +41,26 @@ jobs:
 
       - run: npm ci
 
-      - name: Download the published database (release asset)
-        run: |
-          mkdir -p .dbwork
-          curl -L --fail "$STATIC_DB_URL" -o .dbwork/jambu.db.zst
-          npm run db:unpack
-          node scripts/verify_db_artifact.mjs
+      # The database is built once for each version of the data and then kept, so that other changes
+      # to the site neither wait for it nor download the tables from the data repository again.
+      # GitHub deletes it when no run has used it for a week, and the next run builds it anew.
+      - name: Look for the database of this version of the data
+        id: database
+        uses: actions/cache/restore@v4
+        with:
+          path: .dbwork/jambu.db
+          key: jambu-db-${{ hashFiles('data-version.json', 'scripts/build_db.sh', 'scripts/build_static_db.py', 'scripts/compact_db.py') }}
+
+      - name: Build it from the tables of the data repository
+        if: steps.database.outputs.cache-hit != 'true'
+        run: npm run db:build
+
+      - name: Keep it for later runs
+        if: steps.database.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .dbwork/jambu.db
+          key: ${{ steps.database.outputs.cache-primary-key }}
 
       - name: Lay it out for the site and cut it into the files browsers read
         run: npm run db:stage
