@@ -1,32 +1,28 @@
 <script lang="ts">
-	// A slim banner that gates the packed in-browser database. After loading it is expanded into
-	// private browser storage (OPFS), so this only appears on the first visit after a data update.
-	import { dbUI, loadDatabase } from '$lib/db.svelte';
-	import { DB_DOWNLOAD_BYTES } from '$lib/dbMeta';
+	// Pages fetch the parts of the dictionary they need by themselves. This slim banner only appears
+	// when that fails, or while a large part is on its way.
+	import { dbUI } from '$lib/db.svelte';
 
-	const mb = (b: number) => (b / 1e6).toFixed(0);
-	const approxMb = mb(DB_DOWNLOAD_BYTES);
+	const LARGE = 1_500_000;
+	const mb = (bytes: number) => (bytes / 1e6).toFixed(1);
+	const { received, expected } = $derived(dbUI.progress);
+	const busy = $derived(expected > LARGE && !dbUI.saving);
 </script>
 
-{#if dbUI.status !== 'ready' && dbUI.status !== 'checking'}
-	<div class="db-banner" class:busy={dbUI.status === 'downloading'} role="region" aria-label="Database">
-		{#if dbUI.status === 'downloading'}
-			<div class="bar" style="--p:{dbUI.progress * 100}%"></div>
+{#if dbUI.outdated || dbUI.error || busy}
+	<div class="db-banner" role={busy ? undefined : 'alert'}>
+		{#if dbUI.outdated}
+			<span class="msg">Jambu was updated while this page was open.</span>
+			<button class="load" onclick={() => location.reload()}>Reload</button>
+		{:else if dbUI.error}
 			<span class="msg">
-				Loading dictionary… <b>{mb(dbUI.receivedBytes)}</b> / ~{approxMb} MB
+				<span class="err">Couldn’t reach the dictionary data</span>
+				<span class="muted">({dbUI.error})</span>.
 			</span>
+			<button class="load" onclick={() => location.reload()}>Try again</button>
 		{:else}
-			<span class="msg">
-				{#if dbUI.status === 'error'}
-					<span class="err">Couldn’t load the database{dbUI.error ? `: ${dbUI.error}` : ''}.</span>
-				{:else}
-					This dictionary runs entirely in your browser. Load the database
-					<span class="muted">(~{approxMb} MB, one-time — then cached on this device)</span>.
-				{/if}
-			</span>
-			<button class="load" onclick={() => loadDatabase()}>
-				{dbUI.status === 'error' ? 'Retry' : 'Load database'}
-			</button>
+			<div class="bar" style="--p:{(received / expected) * 100}%"></div>
+			<span class="msg">Loading dictionary… <b>{mb(received)}</b> of {mb(expected)} MB</span>
 		{/if}
 	</div>
 {/if}

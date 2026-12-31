@@ -20,31 +20,66 @@ export type EtymologyGuess<T> = {
 	matchedLanguageId: string | null;
 };
 
-function soundKey(value: string): string[] {
-	return [...(value ?? '')
-		.normalize('NFD')
-		.toLocaleLowerCase()
-		.replace(/[\p{M}\s*\-‐‑‒–—―'’ʔˀ.\xb7|()[\]{}\/\\]/gu, '')];
+const keys = new Map<string, number[]>();
+
+/** The letters of a word, without accents, spaces, or punctuation. */
+function soundKey(value: string): number[] {
+	let key = keys.get(value);
+	if (!key) {
+		const letters = (value ?? '')
+			.normalize('NFD')
+			.toLocaleLowerCase()
+			.replace(/[\p{M}\s*\-‐‑‒–—―'’ʔˀ.\xb7|()[\]{}\/\\]/gu, '');
+		key = Array.from(letters, (letter) => letter.codePointAt(0)!);
+		if (keys.size > 500_000) keys.clear();
+		keys.set(value, key);
+	}
+	return key;
 }
 
-/** Normalized edit similarity shared by the Lab and concept-page best guesses. */
-export function soundSimilarity(left: string, right: string): number {
+let row = new Uint16Array(256);
+
+/** The edit distance of two words, or `cut` as soon as it cannot be less than that. */
+function editDistance(a: number[], b: number[], cut: number): number {
+	if (Math.abs(a.length - b.length) >= cut) return cut;
+	if (row.length <= b.length) row = new Uint16Array(b.length * 2);
+	for (let j = 0; j <= b.length; j++) row[j] = j;
+	for (let i = 1; i <= a.length; i++) {
+		const letter = a[i - 1];
+		let diagonal = i - 1;
+		let left = i;
+		let least = i;
+		row[0] = i;
+		for (let j = 1; j <= b.length; j++) {
+			const above = row[j];
+			let cost = letter === b[j - 1] ? diagonal : diagonal + 1;
+			if (left + 1 < cost) cost = left + 1;
+			if (above + 1 < cost) cost = above + 1;
+			diagonal = above;
+			row[j] = left = cost;
+			if (cost < least) least = cost;
+		}
+		if (least >= cut) return cut;
+	}
+	return Math.min(row[b.length], cut);
+}
+
+/**
+ * Normalized edit similarity shared by the Lab and concept-page best guesses, times a weight.
+ * Pairs that cannot be more similar than `floor` are given up early and score `floor` or less.
+ */
+export function soundSimilarity(left: string, right: string, weight = 1, floor = -1): number {
 	const a = soundKey(left);
 	const b = soundKey(right);
 	if (!a.length || !b.length) return 0;
-	let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
-	for (let i = 1; i <= a.length; i++) {
-		const current = [i];
-		for (let j = 1; j <= b.length; j++) {
-			current[j] = Math.min(
-				current[j - 1] + 1,
-				previous[j] + 1,
-				previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-			);
-		}
-		previous = current;
+	const longest = Math.max(a.length, b.length);
+	const score = (distance: number) => Math.max(0, 1 - distance / longest) * weight;
+	let cut = longest + 1;
+	if (floor >= 0) {
+		cut = Math.max(0, Math.min(longest, Math.floor((1 - floor / weight) * longest)));
+		while (cut <= longest && score(cut) > floor) cut++;
 	}
-	return Math.max(0, 1 - previous[b.length] / Math.max(a.length, b.length));
+	return score(editDistance(a, b, cut));
 }
 
 /**
@@ -59,26 +94,15 @@ export function bestEtymologyGuess<T>(
 ): EtymologyGuess<T> | null {
 	const formSound = form.phonemic || form.word;
 	let best: EtymologyGuess<T> | null = null;
-	for (const candidate of candidates) {
-		let match: EtymologyGuess<T> = {
-			value: candidate.value,
-			similarity: soundSimilarity(formSound, candidate.headword),
-			matchedWord: candidate.headword,
-			matchedLanguageId: null
-		};
-		for (const reflex of candidate.reflexes) {
-			const weight = reflex.language_id === form.language_id ? 1 : 0.82;
-			const similarity = soundSimilarity(formSound, reflex.phonemic || reflex.word) * weight;
-			if (similarity > match.similarity) {
-				match = {
-					value: candidate.value,
-					similarity,
-					matchedWord: reflex.word,
-					matchedLanguageId: reflex.language_id ?? null
-				};
-			}
-		}
-		if (!best || match.similarity > best.similarity) best = match;
+	const consider = (value: T, word: string, language: string | null, sound: string, weight: number) => {
+		const similarity = soundSimilarity(formSound, sound, weight, best?.similarity);
+		if (!best || similarity > best.similarity)
+			best = { value, similarity, matchedWord: word, matchedLanguageId: language };
+	};
+	for (const { value, headword, reflexes } of candidates) {
+		consider(value, headword, null, headword, 1);
+		for (const { word, phonemic, language_id } of reflexes)
+			consider(value, word, language_id ?? null, phonemic || word, language_id === form.language_id ? 1 : 0.82);
 	}
-	return best && best.similarity >= threshold ? best : null;
+	return best && (best as EtymologyGuess<T>).similarity >= threshold ? best : null;
 }

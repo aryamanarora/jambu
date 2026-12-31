@@ -1,20 +1,17 @@
-import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+#!/usr/bin/env node
+/** Check that the downloaded database and what it unpacked to are the ones scripts/db-release.json names. */
 import assert from 'node:assert/strict';
-import { decompress } from '../src/lib/vendor/fzstd.js';
-const manifest = JSON.parse(readFileSync(new URL('./db-release.json', import.meta.url), 'utf8'));
-const meta = readFileSync('src/lib/dbMeta.ts', 'utf8');
-assert.equal(meta.match(/DB_VERSION = '([^']+)'/)[1], manifest.version);
-const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-for (const [path, expected] of Object.entries(manifest.assets)) {
-  const bytes = readFileSync(path);
-  assert.equal(bytes.length, expected.bytes, `${path} size`);
-  assert.equal(hash(bytes), expected.sha256, `${path} digest`);
+import { createHash } from 'node:crypto';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+
+const release = JSON.parse(readFileSync(new URL('./db-release.json', import.meta.url), 'utf8'));
+const meta = readFileSync(new URL('../src/lib/dbMeta.ts', import.meta.url), 'utf8');
+assert.equal(meta.match(/DB_VERSION = '([^']+)'/)[1], release.version, 'DB_VERSION in src/lib/dbMeta.ts');
+for (const [path, expected] of Object.entries(release.assets)) {
+	assert.equal(statSync(path).size, expected.bytes, `${path} size`);
+	const hash = createHash('sha256');
+	await pipeline(createReadStream(path), hash);
+	assert.equal(hash.digest('hex'), expected.sha256, `${path} digest`);
 }
-const packed = readFileSync('static/db/jambu.db.zst');
-assert.ok(packed.length < 70_000_000, 'packed database exceeds deployment cap');
-assert.equal(hash(decompress(packed)), manifest.assets['.dbwork/jambu.db'].sha256, 'browser decoder roundtrip');
-for (const [name, path] of [['DB_DOWNLOAD_BYTES', 'static/db/jambu.db.zst'], ['DB_LOCAL_BYTES', '.dbwork/jambu.db']]) {
-  assert.equal(Number(meta.match(new RegExp(name + ' = ([0-9_]+)'))[1].replaceAll('_', '')), manifest.assets[path].bytes);
-}
-console.log(`Verified database v${manifest.version}: asset sizes, SHA-256, and browser decoding.`);
+console.log(`Verified database v${release.version}: sizes and SHA-256.`);

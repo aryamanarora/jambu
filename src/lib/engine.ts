@@ -1,0 +1,1061 @@
+/**
+ * engine.ts — answers queries from a packed database that is mostly not here yet.
+ *
+ * SQL runs in SQLite (WebAssembly) on a read-only file whose pages come from `Pack`. SQLite reads
+ * synchronously, so when it asks for a page that has not been fetched it is handed a stand-in
+ * leaf page with a single empty row and the page is noted down. After the run the noted blocks
+ * are fetched together and the statement runs again, until nothing was missing; only that last
+ * result counts. A page that reads ten places of the database therefore costs one or two round
+ * trips, not ten.
+ *
+ * Lists and searches do not go through SQL. `select` evaluates a small filter language directly
+ * on the columns inside the blocks, which searches every word in the corpus in milliseconds.
+ *
+ * Runs in src/lib/sqlite.worker.ts in the browser and in Node for tests.
+ */
+import type { Pack, Tree } from './pack.ts';
+import { blobColumn, integerColumn, readsByColumn, textColumn, valuesAt, type Block } from './pageCodec.ts';
+import {
+	decodeIdChunk,
+	idCandidates,
+	idSlot,
+	readDeltas,
+	readVarints,
+	ID_CHUNK,
+	LIST_PART,
+	NOT_IN_WORDS,
+	SLOTS
+} from './dbCodec.ts';
+import { unicodeSearchFold } from './unicodeSearch.ts';
+
+export type Row = Record<string, unknown>;
+
+/** Which rows of the word table (`lem`) or of the headword table (`heads`) a list shows. */
+export type Filter =
+	| { all: Filter[] }
+	| { any: Filter[] }
+	| { not: Filter }
+	/** a text column contains this, or has a word that starts with it; `fold` ignores diacritics
+	 *  and compatibility variants */
+	| { text: string; contains: string; fold: boolean; starts?: boolean }
+	/** a number (after `& mask`) is one of these */
+	| { number: string; mask?: number; in: number[] }
+	/** a number is NULL */
+	| { empty: string }
+	/** a list column shares a member with these */
+	| { list: string; has: number[] }
+	/** the decimal digits of floor(column / div) % mod contain this */
+	| { digits: string; div?: number; mod?: number; contains: string }
+	/** exactly these rows */
+	| { rows: number[] }
+	/** the words of these languages or sources, from their stored lists */
+	| { listed: 'lang_lex' | 'ref_lex'; owners: number[] }
+	/** words whose origin (always a headword) satisfies a filter on `heads` */
+	| { origin: Filter }
+	/** retired entries that only point elsewhere */
+	| { redirect: true };
+
+export interface Order {
+	column: string;
+	descending: boolean;
+	/** sort by floor(column / div) % mod … */
+	div?: number;
+	mod?: number;
+	/** … or by the rank of the value, for columns that hold an id; rank 0 sorts like NULL */
+	ranks?: number[];
+}
+
+/** All words, the headwords among them, or the words with a sound alignment. */
+export type From = 'lem' | 'heads' | 'alignment';
+
+export interface Selection {
+	from: From;
+	where: Filter;
+	order?: Order;
+	offset?: number;
+	limit?: number;
+}
+
+/** Sound alignments of some words: for each, which entries of `pairs` it consists of. */
+export interface Alignments {
+	starts: Uint32Array;
+	members: Uint32Array;
+	pairs: { id: number; etymon: string; reflex: string; change: string }[];
+}
+
+/** Columns of all matching rows: numbers with -1 for NULL, or lists packed back to back. */
+export interface Columns {
+	rids: Int32Array;
+	numbers: Record<string, Int32Array>;
+	lists: Record<string, { starts: Uint32Array; values: Uint32Array }>;
+}
+
+/** Rows held by column: words, or the vocabulary of a text column. */
+type SourceName = From | 'gloss_words' | 'note_words' | 'align_pair';
+
+/** Where each source keeps its columns: its first table unless listed here. */
+const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
+	lem: { main: 'lem_core', word: 'lem_word', phonemic: 'lem_word', gloss: 'lem_gloss', notes: 'lem_gloss', locs: 'lem_gloss' },
+	heads: { main: 'heads', notes: 'heads_more', phonemic: 'heads_more' },
+	alignment: { main: 'alignment' },
+	align_pair: { main: 'align_pair' },
+	gloss_words: { main: 'gloss_words' },
+	note_words: { main: 'note_words' }
+};
+/** Columns of `lem` with a list of all their words, and the table of the rows that have each. */
+const INDEXES = { gloss: ['gloss_words', 'gloss_lex'], notes: ['note_words', 'note_lex'] } as const;
+const TEXTS = ['word', 'phonemic', 'gloss', 'notes', 'variant_forms', 'parent_words', 'comparison_words'];
+/** Tables with rows for single words, and how far apart the keys of neighbouring words are. */
+const WORD_TABLES = new Map([
+	...['lem_core', 'lem_word', 'lem_gloss', 'far_origins', 'heads', 'heads_more', 'alignment', 'form_concepts'].map(
+		(name) => [name, 1] as const
+	),
+	...['texts', 'edges', 'edges_down', 'comparisons', 'compared'].map((name) => [name, SLOTS] as const)
+]);
+/** Those that only lists read. */
+const LIST_TABLES = ['heads', 'heads_more'];
+
+const NONE = -1;
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;
+/** Strings kept in memory for searching, in UTF-16 units. */
+const TEXT_BUDGET = 40e6;
+/** A table is read from end to end in parts of so many blocks, this many parts at a time. */
+const PART = 40;
+const PARTS_AHEAD = 4;
+
+let instances = 0;
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export class Engine {
+	private readonly sqlite3: any;
+	readonly pack: Pack;
+	private readonly db: any;
+	private readonly missing = new Set<number>();
+	private stale = false;
+	private generation = 1;
+	private readonly tablesUsed = new Map<string, Tree[]>();
+	private readonly sources = new Map<SourceName, Promise<Source>>();
+	private readonly results = new Map<string, Promise<Int32Array>>();
+	/** queries in progress; blocks are only let go when there are none */
+	private active = 0;
+
+	constructor(sqlite3: any, pack: Pack) {
+		this.sqlite3 = sqlite3;
+		this.pack = pack;
+		const name = `jambu-pack-${++instances}`;
+		this.installFileLayer(name);
+		// SQLite reports the errors that stand-in pages cause; only the real ones are of interest.
+		const { warn } = sqlite3.config;
+		sqlite3.config.warn = (...args: unknown[]) => {
+			if (!this.missing.size) warn(...args);
+		};
+		this.db = new sqlite3.oo1.DB({ filename: 'jambu.db', flags: 'r', vfs: name });
+	}
+
+	// ── SQLite's view of the file ─────────────────────────────────────────────
+
+	private installFileLayer(name: string): void {
+		const { capi, wasm, vfs } = this.sqlite3;
+		const { pack } = this;
+		const size = pack.pageCount * pack.pageSize;
+		const methods = new capi.sqlite3_io_methods();
+		methods.$iVersion = 1;
+		const layer = new capi.sqlite3_vfs();
+		const usual = new capi.sqlite3_vfs(capi.sqlite3_vfs_find(null));
+		layer.$iVersion = 1;
+		layer.$szOsFile = capi.sqlite3_file.structInfo.sizeof;
+		layer.$mxPathname = 512;
+		layer.$xRandomness = usual.$xRandomness;
+		layer.$xSleep = usual.$xSleep;
+		// A function can only be installed under one signature, so each use needs its own.
+		const ok = () => () => 0;
+		const refuse = () => () => capi.SQLITE_READONLY;
+		vfs.installVfs({
+			io: {
+				struct: methods,
+				methods: {
+					xClose: ok(),
+					xRead: (_file: number, target: number, length: number, offset: number | bigint) => {
+						const at = Number(offset);
+						const heap = wasm.heap8u() as Uint8Array;
+						if (at >= size) {
+							heap.fill(0, target, target + length);
+							return capi.SQLITE_IOERR_SHORT_READ;
+						}
+						const number = Math.floor(at / pack.pageSize) + 1;
+						const from = at % pack.pageSize;
+						try {
+							const page = pack.page(number) ?? this.standIn(number);
+							heap.set(page.subarray(from, from + length), target);
+						} catch (error) {
+							console.error(error);
+							return capi.SQLITE_IOERR_READ;
+						}
+						// SQLite drops its page cache whenever these change counters do.
+						if (number === 1)
+							for (const field of [24, 92])
+								for (let i = 0; i < 4; i++)
+									if (field + i >= from && field + i < from + length)
+										heap[target + field + i - from] = (this.generation >>> (24 - 8 * i)) & 255;
+						return 0;
+					},
+					xWrite: refuse(),
+					xTruncate: refuse(),
+					xSync: ok(),
+					xFileSize: (_file: number, out: number) => {
+						wasm.poke64(out, BigInt(size));
+						return 0;
+					},
+					xLock: ok(),
+					xUnlock: ok(),
+					xCheckReservedLock: (_file: number, out: number) => {
+						wasm.poke32(out, 0);
+						return 0;
+					},
+					xFileControl: () => capi.SQLITE_NOTFOUND,
+					xSectorSize: () => 4096,
+					xDeviceCharacteristics: ok()
+				}
+			},
+			vfs: {
+				struct: layer,
+				name,
+				methods: {
+					xOpen: (_vfs: number, _path: number, file: number, flags: number, outFlags: number) => {
+						const handle = new capi.sqlite3_file(file);
+						handle.$pMethods = methods.pointer;
+						handle.dispose();
+						if (outFlags) wasm.poke32(outFlags, flags);
+						return 0;
+					},
+					xDelete: refuse(),
+					xAccess: (_vfs: number, _path: number, _flags: number, out: number) => {
+						wasm.poke32(out, 0);
+						return 0;
+					},
+					xFullPathname: (_vfs: number, path: number, length: number, out: number) =>
+						wasm.cstrncpy(out, path, length) < length ? 0 : capi.SQLITE_CANTOPEN,
+					xGetLastError: ok()
+				}
+			}
+		});
+	}
+
+	/**
+	 * What SQLite gets for a page that is not here: a leaf with one empty row. In a table the row
+	 * carries the last rowid the real page may hold, so range scans still stop where they should
+	 * and visit exactly the pages they need.
+	 */
+	private standIn(number: number): Uint8Array {
+		this.missing.add(number);
+		this.stale = true;
+		const { pack } = this;
+		const page = new Uint8Array(pack.pageSize);
+		const tree = pack.treeOfPage(number);
+		page[0] = tree.leaf;
+		page[4] = 1; // cells
+		const cell: number[] = [];
+		if (tree.leaf === 13) {
+			let rowid = pack.rowsOfLeaf(tree, number)?.[1] ?? 1;
+			const digits = [rowid % 128];
+			while ((rowid = Math.floor(rowid / 128))) digits.unshift((rowid % 128) | 128);
+			cell.push(2, ...digits, 2, 0);
+		} else cell.push(3, 3, 0, 9);
+		const at = pack.pageSize - cell.length;
+		page.set(cell, at);
+		page[5] = page[8] = at >> 8; // where cells start, and where the first one is
+		page[6] = page[9] = at & 255;
+		return page;
+	}
+
+	/**
+	 * Run one statement. `rows` lists the word rows it will read, when the caller knows them: their
+	 * blocks are then fetched up front, together, in every word table the statement uses.
+	 */
+	async query(sql: string, params: unknown[] = [], rows?: number[]): Promise<Row[]> {
+		this.active++;
+		try {
+			if (rows?.length) await this.pack.load(this.blocksFor(this.wordTables(sql), rows));
+			for (let round = 0; ; round++) {
+				let result: Row[] = [];
+				let failure: unknown = null;
+				this.missing.clear();
+				if (this.stale) {
+					this.generation = (this.generation + 1) >>> 0;
+					this.stale = false;
+				}
+				try {
+					result = this.db.exec({
+						sql,
+						bind: params.length ? params : undefined,
+						rowMode: 'object',
+						returnValue: 'resultRows'
+					});
+				} catch (error) {
+					failure = error;
+				}
+				if (!this.missing.size) {
+					if (failure) throw failure;
+					return result;
+				}
+				if (round > 60) throw new Error('a query keeps asking for more of the database');
+				await this.pack.load([...this.missing].map((page) => this.pack.blockWithPage(page)));
+			}
+		} finally {
+			this.release();
+		}
+	}
+
+	private release(): void {
+		if (--this.active === 0) this.pack.trim();
+	}
+
+	/** The word tables a statement reads, asked from SQLite's own query plan. */
+	private wordTables(sql: string): Tree[] {
+		let trees = this.tablesUsed.get(sql);
+		if (!trees) {
+			const plan = this.db.exec({
+				sql: 'EXPLAIN ' + sql,
+				rowMode: 'object',
+				returnValue: 'resultRows'
+			}) as { opcode: string; p2: number }[];
+			trees = plan
+				.filter((step) => step.opcode === 'OpenRead')
+				.map((step) => this.pack.treeByRoot.get(step.p2))
+				.filter((tree): tree is Tree => !!tree && WORD_TABLES.has(tree.name));
+			this.tablesUsed.set(sql, trees);
+		}
+		return trees;
+	}
+
+	/** The blocks with what a word table holds about the words `from`..`to`. */
+	private wordBlocks(tree: Tree, from: number, to: number): number[] {
+		const step = WORD_TABLES.get(tree.name)!;
+		return this.pack.blocksWithRows(tree, from * step, to * step + step - 1);
+	}
+
+	private blocksFor(trees: Tree[], rows: number[]): Set<number> {
+		const blocks = new Set<number>();
+		for (const tree of trees) for (const rid of rows) for (const b of this.wordBlocks(tree, rid, rid)) blocks.add(b);
+		return blocks;
+	}
+
+	/**
+	 * Fetch what pages about a word read, ahead of their queries. Its family is stored around it, so
+	 * this window has all of it for 97 in 100 words, and costs little more than the word alone.
+	 */
+	async expect(rid: number): Promise<void> {
+		const [from, to] = [rid - 200, rid + 300];
+		const blocks = this.idBlocks(from, to);
+		for (const name of WORD_TABLES.keys())
+			if (!LIST_TABLES.includes(name)) blocks.push(...this.wordBlocks(this.pack.treeByName.get(name)!, from, to));
+		await this.pack.load(blocks);
+	}
+
+	// ── public ids ────────────────────────────────────────────────────────────
+
+	private idBlocks(from: number, to: number): number[] {
+		const { firstBlock, endBlock } = this.pack.treeByName.get('ids')!;
+		const block = (rid: number) => firstBlock + Math.floor((rid - 1) / ID_CHUNK);
+		const out: number[] = [];
+		for (let b = block(Math.max(1, from)); b <= Math.min(block(to), endBlock - 1); b++) out.push(b);
+		return out;
+	}
+
+	/** The row a current public id belongs to. */
+	async find(id: string): Promise<number | null> {
+		const settings = await this.query("SELECT key, value FROM meta WHERE key IN ('id_bits', 'check_bits')");
+		const { id_bits, check_bits } = Object.fromEntries(settings.map((r) => [r.key, r.value]));
+		const { bucket, check } = idSlot(id, id_bits, check_bits);
+		const [row] = await this.query('SELECT data FROM id_lookup WHERE bucket = ?', [bucket]);
+		const candidates = idCandidates(row?.data as Uint8Array, check); // nearly always one, and the right one
+		for (const rid of candidates) this.expect(rid).catch(() => {});
+		return candidates[(await this.ids(candidates)).indexOf(id)] ?? null;
+	}
+
+	/** The public ids of these rows, in the same order. */
+	async ids(rows: number[]): Promise<string[]> {
+		this.active++;
+		try {
+			await this.pack.load(new Set(rows.flatMap((rid) => this.idBlocks(rid, rid))));
+			const chunks = new Map<number, string[]>();
+			return rows.map((rid) => {
+				const [block] = this.idBlocks(rid, rid);
+				let chunk = chunks.get(block);
+				if (!chunk) chunks.set(block, (chunk = decodeIdChunk(this.pack.flat(block))));
+				return chunk[(rid - 1) % ID_CHUNK];
+			});
+		} finally {
+			this.release();
+		}
+	}
+
+	// ── lists and searches ────────────────────────────────────────────────────
+
+	/** How many rows match, and one page of them (or all of them without a limit). */
+	async select(selection: Selection): Promise<{ count: number; rids: Int32Array }> {
+		this.active++;
+		try {
+			const { from, where, order, offset = 0, limit = Infinity } = selection;
+			const key = JSON.stringify([from, where]);
+			let matches = this.results.get(key);
+			if (matches) this.results.delete(key);
+			else matches = this.matchingRows(from, where);
+			this.results.set(key, matches);
+			matches.catch(() => this.results.delete(key));
+			for (const old of this.results.keys()) {
+				if (this.results.size <= 12) break;
+				this.results.delete(old);
+			}
+			const rids = await matches;
+			const end = Math.min(rids.length, offset + limit);
+			if (!order) return { count: rids.length, rids: rids.slice(offset, end) };
+			const source = await this.source(from);
+			const sorted = await source.sorted(rids, order, end);
+			return { count: rids.length, rids: sorted.slice(offset, end) };
+		} finally {
+			this.release();
+		}
+	}
+
+	/** The given columns of every matching row, for computations over many of them. */
+	async pluck(from: From, where: Filter, numbers: string[], lists: string[] = []): Promise<Columns> {
+		this.active++;
+		try {
+			const source = await this.source(from);
+			const rids = source.rowsIn(await source.evaluate(where, null));
+			return { rids, ...(await source.columns(rids, numbers, lists)) };
+		} finally {
+			this.release();
+		}
+	}
+
+	/**
+	 * Some columns of these rows, which must be in ascending order. This reads them straight from
+	 * their blocks: SQLite would first need the whole pages rebuilt, which takes several times as long.
+	 */
+	async cells(from: From, rids: number[], columns: string[]): Promise<Cells> {
+		this.active++;
+		try {
+			return await (await this.source(from)).cells(rids, columns);
+		} finally {
+			this.release();
+		}
+	}
+
+	/** The sound alignments of these words, in the same order; empty where there is none. */
+	async alignments(rids: number[]): Promise<Alignments> {
+		this.active++;
+		try {
+			let lists: { starts: Uint32Array; values: ArrayLike<number> };
+			const many = rids.length > 2000;
+			if (many) {
+				const source = await this.source('alignment');
+				lists = (await source.columns(Int32Array.from(rids), [], ['segs'])).lists.segs;
+			} else {
+				const rows = await this.query(
+					'SELECT rid, segs FROM alignment WHERE rid IN (SELECT value FROM json_each(?))',
+					[JSON.stringify(rids)],
+					rids
+				);
+				const segments = new Map(rows.map((r) => [r.rid, readVarints(r.segs as Uint8Array)]));
+				const starts = new Uint32Array(rids.length + 1);
+				rids.forEach((rid, i) => (starts[i + 1] = starts[i] + (segments.get(rid)?.length ?? 0)));
+				lists = { starts, values: rids.flatMap((rid) => segments.get(rid) ?? []) };
+			}
+			const ids = [...new Set(Array.from(lists.values))].sort((a, b) => a - b);
+			const pairs = await (many ? this.manyPairs(ids) : this.pairs(ids));
+			const place = new Map(ids.map((id, i) => [id, i]));
+			return { starts: lists.starts, members: Uint32Array.from(lists.values, (id) => place.get(id)!), pairs };
+		} finally {
+			this.release();
+		}
+	}
+
+	/** Pairs of sounds, in ascending order of these ids. */
+	private async pairs(ids: number[]): Promise<Alignments['pairs']> {
+		const sql = 'SELECT id, etymon, reflex, change FROM align_pair WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id';
+		return (await this.query(sql, [JSON.stringify(ids)])) as unknown as Alignments['pairs'];
+	}
+
+	/** The same without SQL, which fetches the whole table but is faster from a few thousand on. */
+	private async manyPairs(ids: number[]): Promise<Alignments['pairs']> {
+		const source = await this.source('align_pair');
+		const { etymon, reflex, change } = (await source.cells(ids, ['etymon', 'reflex', 'change'])) as Record<string, string[]>;
+		return ids.map((id, i) => ({ id, etymon: etymon[i], reflex: reflex[i], change: change[i] }));
+	}
+
+	private async matchingRows(from: From, where: Filter): Promise<Int32Array> {
+		const source = await this.source(from);
+		return source.rowsIn(await source.evaluate(where, null));
+	}
+
+	source(name: SourceName): Promise<Source> {
+		let source = this.sources.get(name);
+		if (!source) {
+			source = Source.open(this, name);
+			this.sources.set(name, source);
+			source.catch(() => this.sources.delete(name));
+		}
+		return source;
+	}
+
+	/** The rows in some lists of a table like `lang_lex`, one list after the other. */
+	async listed(table: string, owners: Iterable<number>): Promise<number[]> {
+		const { pack } = this;
+		const tree = pack.treeByName.get(table)!;
+		const wanted = new Set(owners);
+		const blocks = new Set<number>();
+		for (const owner of wanted)
+			for (const b of pack.blocksWithRows(tree, owner * LIST_PART, (owner + 1) * LIST_PART - 1)) blocks.add(b);
+		await pack.load(blocks);
+		const out: number[] = [];
+		const add = (part: number, data: Uint8Array | null) => {
+			if (data && wanted.has(Math.floor(part / LIST_PART))) for (const rid of readDeltas(data)) out.push(rid);
+		};
+		for (const b of [...blocks].sort((x, y) => x - y)) {
+			const block = pack.block(b);
+			if (readsByColumn(block)) blobColumn(block, 1).forEach((data, i) => add(block.rowids[i], data));
+			else
+				for (const row of await this.rowsOfPlainBlock(table, ...pack.rowsOfBlock(tree, b)))
+					add(row.part as number, row.data as Uint8Array);
+		}
+		return out;
+	}
+
+	private redirectRows: Promise<number[]> | null = null;
+	redirects(): Promise<number[]> {
+		return (this.redirectRows ??= this.query("SELECT value FROM meta WHERE key = 'redirects'").then(
+			([row]) => readDeltas(row.value as Uint8Array)
+		));
+	}
+
+	/** Rows of `heads` that satisfy a filter, as descendants' origins. */
+	async childrenOf(where: Filter): Promise<number[]> {
+		const heads = await this.source('heads');
+		return heads.children(await heads.evaluate(where, null));
+	}
+
+	columnsOf(table: string): string[] {
+		return (this.db.exec({ sql: `PRAGMA table_info(${table})`, rowMode: 'object', returnValue: 'resultRows' }) as { name: string }[]).map(
+			(c) => c.name
+		);
+	}
+
+	/** Blocks that hold plain pages cannot be read by column; ask SQL for them instead. */
+	async rowsOfPlainBlock(table: string, from: number, to: number): Promise<Row[]> {
+		return this.query(`SELECT rowid AS rid, * FROM ${table} WHERE rowid BETWEEN ? AND ? ORDER BY rowid`, [from, to]);
+	}
+}
+
+type Cell = number | string | Uint8Array | null;
+/** Columns of some rows. Blobs come as the bytes of all rows and where each row's start. */
+export type Cells = Record<string, Cell[] | { starts: Uint32Array; bytes: Uint8Array }>;
+
+/** Many small arrays are slow to send from the database thread to the page, one large one is not. */
+function packed(blobs: Cell[]): { starts: Uint32Array; bytes: Uint8Array } {
+	const starts = new Uint32Array(blobs.length + 1);
+	blobs.forEach((blob, i) => (starts[i + 1] = starts[i] + ((blob as Uint8Array | null)?.length ?? 0)));
+	const bytes = new Uint8Array(starts[blobs.length]);
+	blobs.forEach((blob, i) => blob && bytes.set(blob as Uint8Array, starts[i]));
+	return { starts, bytes };
+}
+
+/** Text of one block for searching: rows separated by NUL, and the position of its first row. */
+interface TextBlock {
+	text: string;
+	/** position of each row of the block in the source; null when they follow each other */
+	at: Int32Array | null;
+	first: number;
+}
+
+/**
+ * The rows of `lem` (rid 1..N, position rid - 1) or `heads`, held by column. Filters evaluate to
+ * one byte per row.
+ */
+class Source {
+	private readonly numbers = new Map<string, Promise<Int32Array>>();
+	private readonly lists = new Map<string, Promise<{ starts: Uint32Array; values: Uint32Array }>>();
+	private readonly texts = new Map<string, (TextBlock | undefined)[]>();
+	private readonly tables = new Map<string, { tree: Tree; columns: string[]; blocks: number[]; ranges: [number, number][] }>();
+	private readonly engine: Engine;
+	private readonly name: SourceName;
+	readonly size: number;
+	/** rid of each row; null when it is simply position + 1 */
+	private readonly rids: Int32Array | null;
+
+	private constructor(engine: Engine, name: SourceName, size: number, rids: Int32Array | null) {
+		this.engine = engine;
+		this.name = name;
+		this.size = size;
+		this.rids = rids;
+	}
+
+	static async open(engine: Engine, name: SourceName): Promise<Source> {
+		const { pack } = engine;
+		if (name === 'lem') {
+			const [row] = await engine.query("SELECT value FROM meta WHERE key = 'total_lemmas'");
+			return new Source(engine, name, Number(row.value), null);
+		}
+		// The others are small enough to hold all of them.
+		const tree = pack.treeByName.get(TABLES[name].main)!;
+		const blocks = pack.leafBlocks(tree);
+		await pack.load(blocks);
+		const rids: number[] = [];
+		for (const b of blocks) {
+			const block = pack.block(b);
+			if (block.columnar) for (const rid of block.rowids) rids.push(rid);
+			else for (const row of await engine.rowsOfPlainBlock(tree.name, ...pack.rowsOfBlock(tree, b))) rids.push(row.rid as number);
+		}
+		return new Source(engine, name, rids.length, Int32Array.from(rids));
+	}
+
+	private position(rid: number): number {
+		if (!this.rids) return rid >= 1 && rid <= this.size ? rid - 1 : NONE;
+		let low = 0;
+		let high = this.rids.length - 1;
+		while (low <= high) {
+			const mid = (low + high) >> 1;
+			if (this.rids[mid] === rid) return mid;
+			if (this.rids[mid] < rid) low = mid + 1;
+			else high = mid - 1;
+		}
+		return NONE;
+	}
+
+	/** Positions of a filter's rows → their rids, in display order. */
+	rowsIn(mask: Uint8Array): Int32Array {
+		let count = 0;
+		for (let i = 0; i < mask.length; i++) count += mask[i];
+		const out = new Int32Array(count);
+		for (let i = 0, n = 0; n < count; i++) if (mask[i]) out[n++] = this.rids ? this.rids[i] : i + 1;
+		return out;
+	}
+
+	private table(column: string) {
+		const name = TABLES[this.name][column] ?? TABLES[this.name].main;
+		let table = this.tables.get(name);
+		if (!table) {
+			const { pack } = this.engine;
+			const tree = pack.treeByName.get(name)!;
+			const blocks = pack.leafBlocks(tree);
+			table = { tree, columns: this.engine.columnsOf(name), blocks, ranges: blocks.map((b) => pack.rowsOfBlock(tree, b)) };
+			this.tables.set(name, table);
+		}
+		const index = table.columns.indexOf(column);
+		if (index < 0) throw new Error(`no column ${column} in ${name}`);
+		return { ...table, name, index };
+	}
+
+	/** Positions of rows that a block lists in ascending order. */
+	private positions(rids: ArrayLike<number>): Int32Array {
+		const out = new Int32Array(rids.length);
+		const first = this.position(rids[0]);
+		// Neighbours in one table nearly always are in the other.
+		if (first !== NONE && this.position(rids[rids.length - 1]) === first + rids.length - 1)
+			for (let i = 0; i < out.length; i++) out[i] = first + i;
+		else for (let i = 0; i < out.length; i++) out[i] = this.position(rids[i]);
+		return out;
+	}
+
+	/** Calls back with these blocks of a table in order, while later ones are still on their way. */
+	private async eachBlock(
+		table: Omit<ReturnType<Source['table']>, 'index'>,
+		wanted: number[],
+		visit: (block: Block | null, rows: Row[] | null, positions: Int32Array, i: number) => void
+	): Promise<void> {
+		const { pack } = this.engine;
+		const coming: Promise<void>[] = [];
+		const fetchPart = () => {
+			const part = wanted.slice(coming.length * PART, (coming.length + 1) * PART);
+			coming.push(pack.load(part.map((i) => table.blocks[i])));
+			coming[coming.length - 1].catch(() => {}); // reported when its turn comes
+		};
+		while (coming.length < PARTS_AHEAD) fetchPart();
+		for (let part = 0; part * PART < wanted.length; part++) {
+			await coming[part];
+			fetchPart();
+			for (const i of wanted.slice(part * PART, (part + 1) * PART)) {
+				const block = pack.block(table.blocks[i]);
+				if (readsByColumn(block)) visit(block, null, this.positions(block.rowids), i);
+				else {
+					const rows = await this.engine.rowsOfPlainBlock(table.name, ...table.ranges[i]);
+					visit(null, rows, this.positions(rows.map((r) => r.rid as number)), i);
+				}
+			}
+		}
+	}
+
+	/** One number per row, -1 for NULL. */
+	private number(column: string): Promise<Int32Array> {
+		let values = this.numbers.get(column);
+		if (!values) {
+			values = (async () => {
+				const table = this.table(column);
+				const out = new Int32Array(this.size).fill(NONE);
+				await this.eachBlock(table, [...table.blocks.keys()], (block, rows, positions) => {
+					const read = block ? integerColumn(block, table.index) : rows!.map((r) => (r[column] ?? NaN) as number);
+					for (let i = 0; i < positions.length; i++) if (read[i] === read[i]) out[positions[i]] = read[i];
+				});
+				return out;
+			})();
+			this.numbers.set(column, values);
+			values.catch(() => this.numbers.delete(column));
+		}
+		return values;
+	}
+
+	/** The varint lists of a blob column, back to back. */
+	private list(column: string): Promise<{ starts: Uint32Array; values: Uint32Array }> {
+		let lists = this.lists.get(column);
+		if (!lists) {
+			lists = (async () => {
+				const table = this.table(column);
+				const starts = new Uint32Array(this.size + 1);
+				const values: number[] = [];
+				let next = 0;
+				await this.eachBlock(table, [...table.blocks.keys()], (block, rows, positions) => {
+					const blobs = block ? blobColumn(block, table.index) : rows!.map((r) => r[column] as Uint8Array | null);
+					for (let i = 0; i < positions.length; i++) {
+						while (next <= positions[i]) starts[next++] = values.length;
+						const blob = blobs[i];
+						if (!blob) continue;
+						for (let k = 0, v = 0, shift = 0; k < blob.length; k++) {
+							v |= (blob[k] & 127) << shift;
+							if (blob[k] < 128) {
+								values.push(v >>> 0);
+								v = shift = 0;
+							} else shift += 7;
+						}
+					}
+				});
+				while (next <= this.size) starts[next++] = values.length;
+				return { starts, values: Uint32Array.from(values) };
+			})();
+			this.lists.set(column, lists);
+			lists.catch(() => this.lists.delete(column));
+		}
+		return lists;
+	}
+
+	/** Searchable text of the blocks that can hold a wanted row. */
+	private async text(column: string, form: 'raw' | 'lower' | 'fold', within: Uint8Array | null): Promise<TextBlock[]> {
+		const table = this.table(column);
+		const key = `${column} ${form}`;
+		let held = this.texts.get(key);
+		if (held) this.texts.delete(key);
+		else held = new Array(table.blocks.length);
+		this.texts.set(key, held); // most recently used last
+		const wanted = [...table.blocks.keys()].filter((i) => {
+			if (!within || this.rids) return true;
+			const [from, to] = table.ranges[i];
+			return within.subarray(from - 1, to).includes(1);
+		});
+		const change = form === 'raw' ? (s: string) => s : form === 'lower' ? (s: string) => s.toLowerCase() : unicodeSearchFold;
+		await this.eachBlock(table, wanted.filter((i) => !held[i]), (block, rows, positions, i) => {
+			const text = block ? textColumn(block, table.index) : rows!.map((r) => `${r[column] ?? ''}\0`).join('');
+			const first = positions[0];
+			const consecutive = positions[positions.length - 1] === first + positions.length - 1;
+			held[i] = { text: change(text), first, at: consecutive ? null : positions };
+		});
+		let total = 0;
+		for (const [k, blocks] of [...this.texts].reverse()) {
+			for (const b of blocks) total += b?.text.length ?? 0;
+			if (total > TEXT_BUDGET && k !== key) this.texts.delete(k);
+		}
+		return wanted.map((i) => held[i]!);
+	}
+
+	/**
+	 * One byte per row: 1 where the filter holds. `within` marks the only rows whose answer
+	 * matters, so that a search inside a small set does not fetch the text of everything else.
+	 */
+	async evaluate(filter: Filter, within: Uint8Array | null): Promise<Uint8Array> {
+		const { size, engine } = this;
+		const mask = new Uint8Array(size);
+		if ('all' in filter) {
+			// Text is the expensive part, so it goes last and only looks at what is left.
+			const [cheap, texts] = [filter.all.filter((f) => !readsText(f)), filter.all.filter(readsText)];
+			const masks = await Promise.all(cheap.map((f) => this.evaluate(f, within)));
+			let left = within;
+			for (const m of masks) left = left ? intersect(left, m) : m;
+			for (const f of texts) {
+				const m = await this.evaluate(f, left);
+				left = left ? intersect(left, m) : m;
+			}
+			return left ? left.slice() : mask.fill(1);
+		}
+		if ('any' in filter) {
+			for (const m of await Promise.all(filter.any.map((f) => this.evaluate(f, within))))
+				for (let i = 0; i < size; i++) mask[i] |= m[i];
+			return mask;
+		}
+		if ('not' in filter) {
+			const m = await this.evaluate(filter.not, within);
+			for (let i = 0; i < size; i++) mask[i] = m[i] ^ 1;
+			return mask;
+		}
+		if ('text' in filter) {
+			const { text: column, fold, starts = false } = filter;
+			const needle = fold ? unicodeSearchFold(filter.contains) : filter.contains.toLowerCase();
+			if (!needle || needle.includes('\0')) return mask;
+			const index = this.name === 'lem' ? INDEXES[column as keyof typeof INDEXES] : undefined;
+			const pieces = index ? needle.split(NOT_IN_WORDS).filter(Boolean) : [];
+			if (index && pieces.length) {
+				// A text has the needle only if some word of it has each piece. A single piece settles it.
+				for (const found of await Promise.all(pieces.map((piece) => this.withWord(index, piece, fold))))
+					within = within ? intersect(within, found) : found;
+				if (pieces[0] === needle && !starts) return within!;
+			}
+			return this.scan(column, needle, fold, starts, within);
+		}
+		if ('number' in filter) {
+			if (!filter.in.length) return mask;
+			const values = await this.number(filter.number);
+			const keep = filter.mask ?? -1;
+			const wanted = members(filter.in);
+			for (let i = 0; i < size; i++) if (values[i] !== NONE) mask[i] = wanted[values[i] & keep] ?? 0;
+			return mask;
+		}
+		if ('empty' in filter) {
+			const values = await this.number(filter.empty);
+			for (let i = 0; i < size; i++) mask[i] = values[i] === NONE ? 1 : 0;
+			return mask;
+		}
+		if ('list' in filter) {
+			if (!filter.has.length) return mask;
+			const { starts, values } = await this.list(filter.list);
+			const wanted = members(filter.has);
+			for (let i = 0; i < size; i++)
+				for (let k = starts[i]; k < starts[i + 1]; k++)
+					if (wanted[values[k]]) {
+						mask[i] = 1;
+						break;
+					}
+			return mask;
+		}
+		if ('digits' in filter) {
+			const values = await this.number(filter.digits);
+			const { div = 1, mod = Infinity, contains } = filter;
+			for (let i = 0; i < size; i++)
+				if (values[i] !== NONE) mask[i] = String(Math.floor(values[i] / div) % mod).includes(contains) ? 1 : 0;
+			return mask;
+		}
+		let rows: Iterable<number>;
+		if ('rows' in filter) rows = filter.rows;
+		else if ('listed' in filter) rows = await engine.listed(filter.listed, filter.owners);
+		else if ('origin' in filter) rows = await engine.childrenOf(filter.origin);
+		else rows = await engine.redirects();
+		return this.marked(rows);
+	}
+
+	private marked(rows: Iterable<number>): Uint8Array {
+		const mask = new Uint8Array(this.size);
+		for (const rid of rows) {
+			const i = this.position(rid);
+			if (i !== NONE) mask[i] = 1;
+		}
+		return mask;
+	}
+
+	/** Rows with a word, among those listed in an index, that contains this. */
+	private async withWord([words, lists]: readonly [SourceName, string], piece: string, fold: boolean): Promise<Uint8Array> {
+		const source = await this.engine.source(words);
+		const found = source.rowsIn(await source.scan('word', piece, fold, false, null));
+		return this.marked(await this.engine.listed(lists, found));
+	}
+
+	/** Look for a needle, already in lower case or folded, in every text of a column. */
+	private async scan(column: string, needle: string, fold: boolean, starts: boolean, within: Uint8Array | null): Promise<Uint8Array> {
+		const mask = new Uint8Array(this.size);
+		for (const { text, first, at } of await this.text(column, fold ? 'fold' : 'lower', within)) {
+			let row = 0;
+			let start = 0; // of that row
+			for (let hit = text.indexOf(needle); hit >= 0; ) {
+				if (starts && WORD_CHARACTER.test(text[hit - 1] ?? '')) {
+					hit = text.indexOf(needle, hit + 1);
+					continue;
+				}
+				for (let end = text.indexOf('\0', start); end < hit; end = text.indexOf('\0', start)) {
+					row++;
+					start = end + 1;
+				}
+				mask[at ? at[row] : first + row] = 1;
+				start = text.indexOf('\0', hit) + 1;
+				row++;
+				hit = text.indexOf(needle, start);
+			}
+		}
+		return mask;
+	}
+
+	/** Every descendant listed by the marked headwords. */
+	async children(mask: Uint8Array): Promise<number[]> {
+		const { starts, values } = await this.list('children');
+		const out: number[] = [];
+		for (let i = 0; i < mask.length; i++) {
+			if (!mask[i] || starts[i] === starts[i + 1]) continue;
+			const first = values[starts[i]];
+			let rid = this.rids![i] + (first % 2 ? -(first + 1) / 2 : first / 2);
+			out.push(rid);
+			for (let k = starts[i] + 1; k < starts[i + 1]; k++) out.push((rid += values[k]));
+		}
+		return out;
+	}
+
+	/** See Engine.cells. */
+	async cells(rids: number[], columns: string[]): Promise<Cells> {
+		const out: Cells = {};
+		const tables = new Map<string, string[]>();
+		for (const column of columns) {
+			const { name } = this.table(column);
+			tables.set(name, [...(tables.get(name) ?? []), column]);
+		}
+		const readTable = async (names: string[]) => {
+			const { index, ...table } = this.table(names[0]);
+			const indexes = [index, ...names.slice(1).map((name) => this.table(name).index)];
+			const values = names.map(() => new Array<Cell>(rids.length).fill(null));
+			/** the blocks with rows that are asked for, and the first of these in each */
+			const wanted = new Map<number, number>();
+			let next = 0;
+			table.ranges.forEach(([, last], i) => {
+				const first = next;
+				while (next < rids.length && rids[next] <= last) next++;
+				if (next > first) wanted.set(i, first);
+			});
+			await this.eachBlock(table, [...wanted.keys()], (block, rows, _, i) => {
+				const present = block ? block.rowids : rows!.map((r) => r.rid as number);
+				const places: number[] = [];
+				const found: number[] = [];
+				for (let k = wanted.get(i)!, row = 0; k < rids.length; k++) {
+					while (present[row] < rids[k]) row++;
+					if (row >= present.length) break;
+					if (present[row] === rids[k]) found.push(row), places.push(k);
+				}
+				names.forEach((name, c) => {
+					const read = block ? valuesAt(block, indexes[c], found) : found.map((row) => rows![row][name] as Cell);
+					places.forEach((k, n) => (values[c][k] = read[n]));
+				});
+			});
+			names.forEach((name, c) => (out[name] = values[c].some((v) => v instanceof Uint8Array) ? packed(values[c]) : values[c]));
+		};
+		await Promise.all([...tables.values()].map(readTable));
+		return out;
+	}
+
+	/** These columns of these rows; -1 or an empty list for a row the source does not have. */
+	async columns(rids: Int32Array, numbers: string[], lists: string[]): Promise<Omit<Columns, 'rids'>> {
+		const at = Int32Array.from(rids, (rid) => this.position(rid));
+		const out: Omit<Columns, 'rids'> = { numbers: {}, lists: {} };
+		await Promise.all([
+			...numbers.map(async (name) => {
+				const values = await this.number(name);
+				out.numbers[name] = at.map((p) => (p === NONE ? NONE : values[p]));
+			}),
+			...lists.map(async (name) => {
+				const { starts, values } = await this.list(name);
+				const from = new Uint32Array(at.length + 1);
+				at.forEach((p, i) => (from[i + 1] = from[i] + (p === NONE ? 0 : starts[p + 1] - starts[p])));
+				const kept = new Uint32Array(from[at.length]);
+				at.forEach((p, i) => {
+					if (p !== NONE) kept.set(values.subarray(starts[p], starts[p + 1]), from[i]);
+				});
+				out.lists[name] = { starts: from, values: kept };
+			})
+		]);
+		return out;
+	}
+
+	/** The first `count` of these rows in the given order; display order breaks ties. */
+	async sorted(rids: Int32Array, order: Order, count: number): Promise<Int32Array> {
+		const { column, descending, div = 1, mod = Infinity, ranks } = order;
+		if (column === 'rid') return descending ? rids.slice().reverse() : rids;
+		const sample = await this.sortKeys(rids, column);
+		const keys: (string | number | null)[] = sample.map((v) =>
+			typeof v !== 'number' ? v : ranks ? ranks[v] || null : Math.floor(v / div) % mod
+		);
+		const sign = descending ? -1 : 1;
+		const compare = (a: number, b: number): number => {
+			const x = keys[a];
+			const y = keys[b];
+			if (x === y) return a - b;
+			if (x === null || y === null) return (x === null ? -1 : 1) * sign;
+			return (typeof x === 'string' ? compareText(x, y as string) : x - (y as number)) * sign;
+		};
+		return Int32Array.from(firstInOrder(rids.length, count, compare), (i) => rids[i]);
+	}
+
+	private async sortKeys(rids: Int32Array, column: string): Promise<(string | number | null)[]> {
+		const isText = TEXTS.includes(column);
+		const positions = Int32Array.from(rids, (rid) => this.position(rid));
+		if (!isText) {
+			const values = await this.number(column);
+			return Array.from(positions, (p) => (values[p] === NONE ? null : values[p]));
+		}
+		const within = new Uint8Array(this.size);
+		for (const p of positions) within[p] = 1;
+		const byPosition = new Map<number, string>();
+		for (const { text, first, at } of await this.text(column, 'raw', within)) {
+			let start = 0;
+			for (let row = 0, end = text.indexOf('\0'); end >= 0; row++, end = text.indexOf('\0', start)) {
+				const p = at ? at[row] : first + row;
+				if (within[p]) byPosition.set(p, text.slice(start, end));
+				start = end + 1;
+			}
+		}
+		return Array.from(positions, (p) => byPosition.get(p) || null);
+	}
+}
+
+/** Does evaluating this filter read a text column? */
+function readsText(filter: Filter): boolean {
+	if ('all' in filter) return filter.all.some(readsText);
+	if ('any' in filter) return filter.any.some(readsText);
+	if ('not' in filter) return readsText(filter.not);
+	return 'text' in filter;
+}
+
+function intersect(a: Uint8Array, b: Uint8Array): Uint8Array {
+	const out = new Uint8Array(a.length);
+	for (let i = 0; i < a.length; i++) out[i] = a[i] & b[i];
+	return out;
+}
+
+function members(values: number[]): Uint8Array {
+	let top = 0;
+	for (const v of values) top = Math.max(top, v);
+	const out = new Uint8Array(top + 1);
+	for (const v of values) out[v] = 1;
+	return out;
+}
+
+/** Code point order, as SQLite sorts text. UTF-16 order differs only beside surrogate pairs. */
+function compareText(a: string, b: string): number {
+	const n = Math.min(a.length, b.length);
+	for (let i = 0; i < n; i++) {
+		let x = a.charCodeAt(i);
+		let y = b.charCodeAt(i);
+		if (x === y) continue;
+		if (x >= 0xd800 && y >= 0xd800) {
+			x = x >= 0xe000 ? x - 0x800 : x + 0x2000;
+			y = y >= 0xe000 ? y - 0x800 : y + 0x2000;
+		}
+		return x - y;
+	}
+	return a.length - b.length;
+}
+
+/** Indexes 0..total-1 in order, only as far as `count`: usually one page out of very many. */
+function firstInOrder(total: number, count: number, compare: (a: number, b: number) => number): number[] {
+	const room = Math.max(1000, 3 * count);
+	let kept: number[] = [];
+	let bar = NONE; // everything after this one is out
+	for (let i = 0; i < total; i++) {
+		if (bar !== NONE && compare(i, bar) > 0) continue;
+		kept.push(i);
+		if (kept.length < room) continue;
+		kept = kept.sort(compare).slice(0, count);
+		if (count) bar = kept[count - 1] ?? NONE;
+	}
+	return kept.sort(compare).slice(0, count);
+}

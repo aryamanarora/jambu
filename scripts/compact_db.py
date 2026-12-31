@@ -7,7 +7,7 @@ module then rewrites it into the compact ("v2") schema that actually ships. Keep
 separate means the v1 generation logic (dedup, aliases, tag folding, corr summaries) stays
 untouched and the compaction is a pure, verifiable transformation.
 
-v2 schema (mirrored by src/lib/dbShared.ts — the two codecs MUST stay in sync):
+v2 schema (mirrored by scripts/compact_codec.ts — the two codecs MUST stay in sync):
 
   lem            base lemma table. rowid = rank of the binary-encoded lemma id (so the sorted
                  id array doubles as both the id→rowid search structure and the rowid→id map).

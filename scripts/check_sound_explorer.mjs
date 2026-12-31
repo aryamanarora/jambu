@@ -1,37 +1,17 @@
 #!/usr/bin/env node
-/** Run the actual browser query and feature code against a read-only compact database.
- * node scripts/check_sound_explorer.mjs [DB] [sound] [--study]
+/** Run the actual browser query and feature code against a packed database.
+ * node scripts/check_sound_explorer.mjs [static/db] [sound] [--study]
  * A single sound is deliberately the unit of this check; no full data rebuild is required.
  */
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
-import { mkdtempSync, rmSync } from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import Database from 'better-sqlite3';
-import { readVarints } from '../src/lib/dbShared.ts';
-import { unicodeSearchFold } from '../src/lib/unicodeSearch.ts';
+import { openSite } from './node_query.mjs';
 
-const db = new Database(process.argv[2] ?? '.dbwork/jambu.db', { readonly: true });
-db.function('unicode_fold', value => unicodeSearchFold(String(value ?? '')));
-let sets = new Map();
-db.function('vin_in', (blob, id) => readVarints(blob).some(v => sets.get(Number(id))?.has(v)) ? 1 : 0);
-globalThis.__soundQuery = async (sql, params = [], supplied = []) => {
-	sets = new Map(supplied.map(([id, members]) => [id, new Set(members)]));
-	return db.prepare(sql).all(...params);
-};
-const dir = mkdtempSync(path.resolve('.dbwork/sound-check-'));
-try {
-	await build({ entryPoints: ['src/lib/query.ts'], outfile: path.join(dir, 'query.mjs'), bundle: true, platform: 'node', format: 'esm', plugins: [{ name: 'test-db', setup(b) {
-		b.onResolve({ filter: /db\.svelte$/ }, () => ({ path: 'db', namespace: 'stub' }));
-		b.onResolve({ filter: /^\$app\/paths$/ }, () => ({ path: 'paths', namespace: 'stub' }));
-		b.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: args.path === 'db'
-			? 'export const query = (...args) => globalThis.__soundQuery(...args); export const queryOne = async (...args) => (await query(...args))[0] ?? null;'
-			: 'export const base = "";', loader: 'js' }));
-	} }] });
-	const { getSoundObservations, getSoundSegments, getSoundAncestorIds, fetchLemmaList, getSoundLanguages } = await import(pathToFileURL(path.join(dir, 'query.mjs')));
+const { queries, engine } = await openSite(process.argv[2] ?? 'static/db');
+const { getSoundObservations, getSoundSegments, getSoundAncestorIds, fetchLemmaList, getSoundLanguages } = queries;
+{
 	for (const language of (await getSoundLanguages('Indo-Aryan')).filter(l => ['H','P','Phal'].includes(l.id))) {
-		const actual = db.prepare('SELECT count(*) AS n FROM lem WHERE lang_rid = (SELECT rowid FROM languages WHERE id = ?)').get(language.id).n;
+		const [{ rowid }] = await engine.query('SELECT rowid FROM languages WHERE id = ?', [language.id]);
+		const actual = (await engine.listed('lang_lex', [rowid])).length;
 		assert.equal(language.lemma_count, actual, `${language.name} total forms use the language lexicon count`);
 	}
 	const sound = process.argv[3] ?? 'k';
@@ -99,4 +79,4 @@ try {
     console.log(JSON.stringify({entriesParity:checks,sequenceForms:sequence.length,contextualTargetForms:target.length,retroflexForms:retroflex.length,seedWholeForms:whole.length},null,2));
   }
 	if (process.env.SOUND_SAMPLE) console.log(JSON.stringify(rows.filter(o => [o.form.id, o.form.word, o.form.parentWord, o.form.language].some(s => s.normalize("NFC") === process.env.SOUND_SAMPLE.normalize("NFC"))).slice(0, 3), null, 2));
-} finally { db.close(); rmSync(dir, { recursive: true, force: true }); delete globalThis.__soundQuery; }
+}

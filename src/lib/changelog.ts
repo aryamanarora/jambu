@@ -28,7 +28,9 @@ export const changelog: ChangelogEntry[] = [
 			"Expanded Dhakal’s Darai and Niranjan’s Chakma to the whole books, and extended Kholosi, Kurux of Nepal, Koya, Turi, Korwa and Kodaku, and Bailey’s Baghi, Bilaspuri, Kagani, North Jubbal, Rampur and Rohru material.",
 			"Added the Birhor and Keraʔ Mundari Living Dictionaries, Grierson’s Kui, Kolami of Basim and Naiki, Fawcett’s Saora vocabulary, and thirteen of Nair’s 2013 wordlists from Kerala.",
 			"Avestan, Middle Persian, Sogdian, Latin, Greek and other historical languages are now marked with the diamond used for historical and reconstructed languages. Added labels for grammatical tags such as preverb, inchoative, habitual and converb types.",
-			"The database download rises from about 61 to 67 MB compressed."
+			"The dictionary no longer has to download as a whole (67 MB) before a page can be used. Pages now fetch only the parts they need and keep them in the browser. On a 50 Mbit/s connection, the first word someone opens shows its forms after about 1.5 seconds instead of 16, a search of all 899,000 forms from the home page takes 2 seconds instead of 11, and the lists of words, languages and sources open three to five times as fast on a return visit. No data was left out.",
+			"The “Sound correspondences” page is ready after about 8 seconds instead of 12, and after 6 on a return visit. Its examples now follow the order of the dictionary.",
+			"The whole dictionary can still be saved in the browser, from the “DB” menu at the top. It now takes 53 MB of space instead of 181 MB."
 		],
 		ingested: {
 			languages: [

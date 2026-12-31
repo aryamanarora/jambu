@@ -9,12 +9,16 @@ aren't obvious from the tree.
 SvelteKit 2 + **Svelte 5 runes** (`$state`/`$derived`/`$effect`/`$props`, `{#snippet}`/`{@render}`)
 + `adapter-static`. No server at runtime. Two totally different SQLite paths:
 
-- **Build/prerender + dev SSR**: `src/lib/server/db.ts` opens `jambu.db` with `better-sqlite3`.
-- **Client (browser)**: `src/lib/sqlite.worker.ts` runs sqlite-wasm in a Worker, single-file
-  "full" mode (fetches byte ranges over HTTP; **not** split/chunked mode — see README note).
+- **Build/prerender + dev SSR**: `src/lib/server/db.ts` opens `.dbwork/site.db` with `better-sqlite3`.
+- **Client (browser)**: `src/lib/sqlite.worker.ts` runs sqlite-wasm in a Worker on the packed
+  database (`static/db/`), of which it only fetches the blocks a page needs (`engine.ts`, `pack.ts`).
 
-`src/lib/query.ts` is the **single source of query truth** for both paths — a port of the old
-Flask `search.py` plus the entry/cognate grouping. Change query semantics there, once.
+`src/lib/query.ts` is the **single source of query truth** for the client — a port of the old
+Flask `search.py` plus the entry/cognate grouping. Change query semantics there, once. Its header
+says how to write queries for a database that is mostly not on the device yet: find rids first and
+pass them along, ask independent questions together, and never scan a word table in SQL. If a new
+page needs something that would take a scan, store it as a list or a count in `scripts/site_db.py`.
+To see what a query costs, run it through `scripts/node_query.mjs` and count what `onRead` reports.
 
 ## Cross-repository source-ingestion requests
 
@@ -24,21 +28,21 @@ substantially reparse a lexical/linguistic source, read
 standing editorial policy, definition of done, and relevant source-type addendum. The data-side
 pipeline comes first; this repository supplies the browser-database build and visual QA gates.
 
-The DB ships the **compact v3 edge-model schema** (see below): no text ids or tag/relation
-strings in `lem`; `src/lib/dbShared.ts` decodes rows back to the legacy `Lemma` shape. v3 key
-facts: `origin_rid` is the rank-1 (accepted) edge target — a variant's actual target, not its
-etymon; `etymon_rid` materialises the attestation-tree root; `link_rid` carries only redirects;
-the `edges` table holds the typed non-attestation graph (component/derived + rank≥2 alternate
-hypotheses with review notes). Varint-blob membership is tested by a SQL UDF: the browser layer
-registers `vin_in(blob, setId)`, whose candidate set travels with the query rather than as a bind
-parameter (a bound list is re-converted to JS on *every row*, which cost the reference page ~74 s);
-the build/dev layer still registers the older `vin_any(blob, json)` for the dev etymology API.
+Releases carry the **compact v3 edge-model schema** (see below): no text ids or tag/relation
+strings in `lem`. v3 key facts: `origin_rid` is the rank-1 (accepted) edge target — a variant's
+actual target, not its etymon; `etymon_rid` materialises the attestation-tree root; `link_rid`
+carries only redirects; the `edges` table holds the typed non-attestation graph (component/derived
++ rank≥2 alternate hypotheses with review notes). The **site database** that both paths read is made
+from it without loss and keeps these columns, but its rows are in display order (`rid`) and its
+tables are laid out for reading in pieces: the header of `scripts/site_db.py` documents them, and
+`src/lib/dbCodec.ts` decodes rows back to the legacy `Lemma` shape.
 
 ## The DB, end to end
 
 ```
-../data/cldf/*   --(scripts/build_static_db.py)-->  .dbwork/jambu.db  --(db:stage)-->  static/db/jambu.db.zst
-                       npm run db:transform                                 npm run db:stage
+../data/cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/site.db  --(pack_site_db.mjs)-->  static/db/
+                   npm run db:transform                              npm run db:stage
+                                            .dbwork/jambu.db  --(npm run db:release)-->  .dbwork/jambu.db.zst, for a GitHub release
 ```
 
 - `npm run db:transform` = `python3 scripts/build_static_db.py .dbwork/jambu.db --cldf ../data/cldf`.
@@ -49,21 +53,26 @@ the build/dev layer still registers the older `vin_any(blob, json)` for the dev 
   (`lem` rowid = id rank; the `ids` blob is
   the only id index), interned tags/cognatesets/citations, bit-flag relations, varint blobs for
   children/citations/alignments/corr summaries, and grouped alias blobs. The codecs live in
-  `src/lib/dbShared.ts` and MUST stay in sync with `compact_db.py`. After any change to either,
+  `scripts/compact_codec.ts` and MUST stay in sync with `compact_db.py`. After any change to either,
   run `node scripts/parity_check.mjs OLD.db NEW.db` (OLD = a v1 build via
   `JAMBU_SKIP_COMPACT=1`) — it verifies the compaction end to end. For schema-semantics changes,
   `scripts/semantic_parity.mjs` + `scripts/semantic_compare.mjs` prove parity across schema
   generations with enumerated waivers.
-- `npm run db:stage` packs it to `static/db/jambu.db.zst`, served at `/db/jambu.db.zst`.
+- `npm run db:stage` (about 1.5 minutes) makes the site database, compares every value in it with
+  `jambu.db` (`scripts/verify_site_db.mjs`) and cuts it into `static/db/<hash>/`; `static/db/pack.json`
+  names the current files and is baked into the build. The codecs in `src/lib/dbCodec.ts` MUST stay in
+  sync with `scripts/site_db.py`. Bump `PACK_FORMAT` (`src/lib/pack.ts`, `scripts/pack_site_db.mjs`)
+  when pages that are still open could not read the new files.
 - In **CI** the DB is NOT built — `jambu.db.zst` is downloaded from a release asset (`STATIC_DB_URL` in
-  `.github/workflows/deploy.yml`). So a data change only reaches prod after you rebuild `jambu.db`
-  and upload the packed file to a release; CI unpacks it with `scripts/unpack_db.mjs`. See "Shipping" below.
+  `.github/workflows/deploy.yml`), unpacked and staged. So a data change only reaches prod after you
+  rebuild `jambu.db` and upload the packed file to a release. A change to the site's layout of the
+  database needs no new release. See "Shipping" below.
 
 ### Dev DB gotcha: stale connection after a rebuild
 The Vite dev server pins a `better-sqlite3` handle to the DB's inode. `db:stage` replaces the file
 (new inode), so a long-lived dev server keeps serving the **old** data (e.g. stale headwords).
-`server/db.ts` reopens when the DB mtime changes — but if you see stale data after a transform,
-restart `npm run dev`.
+`server/db.ts` reopens when the DB mtime changes — but if you see stale data after `db:stage`,
+restart `npm run dev`. The browser reads the current `static/db/pack.json` on every reload.
 
 ## Prerender
 
@@ -71,7 +80,7 @@ Canonical pages are prerendered (`prerender = true` in the route). This is the s
 build (23k entry pages). While iterating:
 
 ```bash
-JAMBU_DB=.dbwork/jambu.db PRERENDER_LIMIT=50 npm run build && npm run preview
+PRERENDER_LIMIT=50 npm run build && npm run preview
 ```
 
 `fallback` is **`404.html`**, not `200.html` — GitHub Pages ignores a 200 fallback and serves its
@@ -100,8 +109,8 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
 
 ## Conventions
 
-- Run `npm run check` (svelte-check) before considering a change done; keep it at **0 errors**
-  (there are ~3 pre-existing warnings).
+- Run `npm run check` (svelte-check) and `npm test` before considering a change done; keep the check
+  at **0 errors** (there are 6 pre-existing warnings).
 - Text fields (`word`, `gloss`, `notes`, etymology) may contain **hand-authored HTML** and are
   rendered as such — this is intentional (trusted, curated content), matches the original site.
 - `FilterCell.svelte` supports an optional picker (pickerKey/pickerOptions/…) rendered first in a

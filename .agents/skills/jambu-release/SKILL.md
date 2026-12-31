@@ -117,18 +117,22 @@ a successful push is not a successful deployment.
 - [ ] Verify SQLite integrity, expected source/language counts, representative IDs,
   aliases, citations and graph relations. Run codec/parity tests if schema semantics
   changed. Separate advisory raw-size warnings from hard deployment limits.
-- [ ] Stage with `npm run db:stage`. The current packer uses the vendored browser
-  decoder to prove a full lossless roundtrip and enforces a packed asset below
-  60,000,000 bytes (raised from 50 MB at db-v37). Keep the verified raw and packed files until live checks finish.
-  Never publish an oversized or corrupted artifact or work around the guard silently.
-- [ ] Bump `src/lib/dbMeta.ts` to an unused database cache version for changed DB bytes.
-  Record exact compressed and expanded byte counts and SHA-256 hashes. Keep release
-  manifest, metadata, decoder imports and staging/unpacking paths consistent.
+- [ ] Make the release file with `npm run db:release`. It proves that the file unpacks to
+  the same bytes, and prints the byte counts and SHA-256 hashes for `scripts/db-release.json`.
+  Browsers never download this file, so it has no size limit beyond GitHub's 2 GB per asset.
+  Keep the verified raw and packed files until live checks finish.
+- [ ] Run `npm run db:stage`, as CI will. It lays the database out for the site, must report
+  `0 wrong` when it compares that with `jambu.db`, and cuts it into the files browsers read.
+  Note the size of the finished site too. It was 1.27 GB with db-v40, more than the 1 GB that
+  GitHub officially supports for Pages; over 10 GB, or 10 minutes of deploying, it is refused.
+- [ ] Bump `DB_VERSION` in `src/lib/dbMeta.ts` to an unused version for changed DB bytes; it is
+  what the “DB” menu shows, and the manifest must agree. Data saved in browsers needs no
+  version: it belongs to one set of packed files, whose folder is named after their contents.
 - [ ] Ensure `.github/workflows/deploy.yml` consumes the intended version, not an old
   pinned asset. Prefer publishing both exact raw and packed assets and verifying them
   in CI: recompressing on a different zstd version may change packed byte length.
-  If using `scripts/db-release.json` and `verify_db_artifact.mjs`, update and run them.
-- [ ] Run `npm run check` with zero errors and relevant frontend/decoder tests. The
+  Update `scripts/db-release.json` and run `scripts/verify_db_artifact.mjs`.
+- [ ] Run `npm run check` with zero errors and `npm test`. The
   **actual release checkout**, not just a dirty dev checkout, must be validated.
 
 ## Publish and deploy
@@ -160,13 +164,13 @@ a successful push is not a successful deployment.
 - [ ] Read GitHub Pages configuration/deployment output to establish the actual
   production URL; the github.io project URL may redirect to an inherited custom
   domain. Verify the configured domain instead of treating that redirect as unknown.
-- [ ] Download the deployed packed database and compare its exact size and SHA-256
-  with the release manifest. Verify release asset hashes as well.
+- [ ] Compare `db/pack.json` on the live site with the folder name and size that the CI run
+  printed when it staged the database. Verify the release asset hashes as well.
 - [ ] Use a real browser to check the live homepage changelog and corpus totals,
   the affected source page and filters, an affected language, a representative linked
   or variant entry, and an arbitrary **non-prerendered** form deep link. Direct
   navigation must load through the `404.html` SPA fallback and browser SQLite.
-- [ ] Confirm returning visitors receive the new cache version and the new data;
+- [ ] Confirm returning visitors receive the new data;
   rendering a prerendered page alone does not prove the browser DB works. Inspect
   relevant console errors and visually check the result. If one browser profile has
   a local storage/disk error, distinguish it from a production defect and verify in

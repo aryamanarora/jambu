@@ -1,60 +1,68 @@
 /**
- * query.ts — client-side query layer, the port of neojambu's `search.py` + the entry-page
- * grouping in `app.py`. All queries run in the browser against the compact ("v2") SQLite
- * schema via db.ts; scripts/compact_db.py documents that schema and src/lib/dbShared.ts
- * holds the codecs shared with the build/prerender layer.
+ * query.ts — every question the site asks of the dictionary, and what the answers mean.
  *
- * Design notes:
- *  - The whole DB is local (OPFS) after a one-time download, so full-column scans are cheap;
- *    what we avoid is per-row work proportional to the whole table on hot paths. Lookups go
- *    through rowids: the sorted binary id table (loaded once into this thread) maps public
- *    text ids ↔ lem rowids with no SQL index at all.
- *  - Filters run against the compact base columns (ints, interned tag/cognateset refs, varint
- *    citation blobs via the vin_in() UDF); display rows are rebuilt to the legacy Lemma shape
- *    by hydrateLem so components are unchanged.
- *  - The entries default listing keeps its partial index; the per-language default listing
- *    reads the language's precomputed `lex` rowid list instead of an index.
+ * Runs on the main thread and reaches the database through db.svelte.ts, which passes the work to
+ * src/lib/engine.ts in a worker:
+ *  - `select` finds the rows of a list or search and returns one page of their rids;
+ *  - `pluck` returns a few columns of every matching row, for computations over many words;
+ *  - `query` runs SQL, for the details of rows that are already known.
+ * scripts/site_db.py documents the tables. A rid is a word's place in display order; the public
+ * ids in URLs are looked up separately.
+ *
+ * Most of the database is not on the visitor's device, so every step that waits for another one
+ * may cost a round trip:
+ *  - find the rids first, then read their rows by rid and pass the rids as `query`'s third
+ *    argument: everything those rows need is then fetched together;
+ *  - start independent questions together;
+ *  - never scan a word table in SQL. Use `select`, `pluck`, or a list or count that
+ *    scripts/site_db.py has stored;
+ *  - go through an index with `WHERE rowid IN (SELECT rowid FROM t WHERE indexed = ?)`, which
+ *    finds all the rows it needs in one step instead of one by one.
  */
-import { query, queryOne, type QuerySets } from './db.svelte';
+import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select } from './db.svelte';
+import type { Filter, From, Order } from './engine';
 import { CLADE_ORDER } from './clades';
 import { referenceLabel } from './render';
 import { tagLabel } from './tags';
-import { unicodeSearchFold, unicodeSearchIncludes } from './unicodeSearch';
-import { analyzeProsody, matchesSound, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
+import { unicodeSearchIncludes } from './unicodeSearch';
+import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
 import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
 import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
 import {
-	IdIndex,
-	hydrateLem,
-	LEM_COLS,
-	LEM_JOINS,
-	readVarints,
-	readVarintPairs,
-	readDeltas,
-	expandCitationGroups,
-	readCorrCells,
-	readCellDict,
-	aliasGroupKey,
+	aliasKey,
 	aliasLookup,
+	citationsOf,
+	hydrateLem,
+	LEM_COLUMNS,
+	readChildren,
+	readDeltas,
+	readPairs,
+	readVarints,
+	COUNT_STEP,
+	FLAG_ENTRY,
+	FLAG_LOAN_SOURCE,
 	FLAG_OCR,
 	FLAG_SECTION,
-	FLAG_LOAN_SOURCE,
-	FLAG_HAS_ALT,
-	FLAG_ENTRY,
-	REL_REFLEX,
-	REL_VARIANT,
-	REL_BORROWED,
-	REL_UNLINKED,
 	KIND_COMPONENT,
 	KIND_DERIVED,
+	LIST_PART,
+	RELATION,
+	RELATION_NAME,
+	REL_BORROWED,
+	REL_REFLEX,
+	REL_UNLINKED,
+	REL_VARIANT,
+	SLOTS,
+	type Citation,
 	type RawLem
-} from './dbShared';
+} from './dbCodec';
 import {
 	PAGE_SIZE,
 	MIN_SEARCH_CHARS,
 	type Language,
 	type Dialect,
 	type Lemma,
+	type LinkedLemma,
 	type Reference,
 	type EntryTextBlock,
 	type CrossFamilyComparison,
@@ -65,328 +73,359 @@ import {
 
 export type { AncestorRef } from './types';
 
-// ---- core caches (id table, clade mask alphabet, languages) ---------------
-
-let ids: IdIndex | null = null;
-let cladeNames: string[] = [];
-let tagsetsByRid: string[] = [];
-let corePromise: Promise<void> | null = null;
-
-async function ensureCore(): Promise<IdIndex> {
-	if (ids) return ids;
-	if (!corePromise) {
-		corePromise = (async () => {
-			const [idsRow, misc, clades, tags, tagsets] = await Promise.all([
-				queryOne<{ data: Uint8Array }>('SELECT data FROM ids'),
-				query<{ id: string }>('SELECT id FROM ids_misc ORDER BY rank'),
-				query<{ name: string }>('SELECT name FROM mask_clades ORDER BY rowid'),
-				query<{ txt: string }>('SELECT txt FROM tags ORDER BY rowid'),
-				query<{ data: Uint8Array }>('SELECT data FROM tagsets ORDER BY rowid'),
-				getAllLanguages()
-			]);
-			cladeNames = clades.map((r) => r.name);
-			tagsetsByRid = tagsets.map((set) =>
-				readVarints(set.data)
-					.map((rid) => tags[rid - 1]?.txt ?? '')
-					.filter(Boolean)
-					.join(' ')
-			);
-			ids = new IdIndex(
-				idsRow!.data,
-				misc.map((r) => r.id)
-			);
-		})();
-	}
-	await corePromise;
-	return ids!;
-}
-
-/** JSON rowid-list parameter for `IN (SELECT value FROM json_each(?))` predicates. */
-function jsonList(rids: number[]): string {
-	return JSON.stringify(rids);
-}
+/** Rowid list for `IN ${IN_JSON}` predicates and for `ofWords`. */
+const jsonList = (rids: Iterable<number>): string => JSON.stringify([...rids]);
 const IN_JSON = '(SELECT value FROM json_each(?))';
+/** FROM clause for the rows of these words in a table with several rows per word. */
+const ofWords = (table: string): string =>
+	`(SELECT value AS wanted FROM json_each(?)) CROSS JOIN ${table}
+	   ON ${table}.key BETWEEN wanted * ${SLOTS} AND wanted * ${SLOTS} + ${SLOTS - 1}`;
+const wordOfKey = (key: number): number => Math.floor(key / SLOTS);
 
-/**
- * A `vin_in(blob, ?)` membership test: the query binds a small integer handle and ships the
- * candidate set out of band (see sqliteCore.ts). Never bind such a set as a JSON parameter to a
- * UDF — sqlite-wasm re-converts every UDF argument on every row, so a big list costs seconds.
- */
-let nextSetId = 1;
-function vinIn(col: string, members: number[]): { sql: string; params: unknown[]; sets: QuerySets } {
-	const setId = nextSetId++;
-	return { sql: `vin_in(${col}, ?) = 1`, params: [setId], sets: [[setId, members]] };
+/** Run at most once and keep the answer, unless it fails. */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+	let answer: Promise<T> | null = null;
+	return () => {
+		if (!answer) {
+			answer = load();
+			answer.catch(() => (answer = null));
+		}
+		return answer;
+	};
 }
 
-/** Membership test for compact sorted delta-encoded rowid lists such as concepts.rids. */
-function vdeltaIn(col: string, members: number[]): { sql: string; params: unknown[]; sets: QuerySets } {
-	const setId = nextSetId++;
-	return { sql: `vdelta_in(${col}, ?) = 1`, params: [setId], sets: [[setId, members]] };
+const unique = (rids: Iterable<number | null | undefined>): number[] =>
+	[...new Set(rids)].filter((rid): rid is number => !!rid);
+
+// ---- public ids -----------------------------------------------------------
+
+const idByRid = new Map<number, string>();
+const ridById = new Map<string, number>();
+
+function remember(rid: number, id: string): void {
+	idByRid.set(rid, id);
+	ridById.set(id, rid);
 }
 
-/** v3: link_rid carries only redirects, so this is a plain null check. */
-const NOT_REDIRECT = 'l.link_rid IS NULL';
-
-// ---- precomputed counts (meta table) -------------------------------------
-
-const metaCache = new Map<string, number>();
-async function metaCount(key: string): Promise<number> {
-	if (metaCache.has(key)) return metaCache.get(key)!;
-	const r = await queryOne<{ value: number }>('SELECT value FROM meta WHERE key = ?', [key]);
-	const v = r?.value ?? 0;
-	metaCache.set(key, v);
-	return v;
+/** Make `idOf` answer for these rows. */
+async function loadIds(rids: Iterable<number | null | undefined>): Promise<void> {
+	const missing = unique(rids).filter((rid) => !idByRid.has(rid));
+	if (!missing.length) return;
+	const ids = await publicIds(missing);
+	missing.forEach((rid, i) => remember(rid, ids[i]));
 }
 
-// ---- languages cache (615 rows) ------------------------------------------
+function idOf(rid: number): string {
+	const id = idByRid.get(rid);
+	if (id === undefined) throw new Error(`the id of word ${rid} was not loaded`);
+	return id;
+}
 
-let languagesCache: Map<string, Language> | null = null;
-let languagesByRid: Map<number, Language> | null = null;
+/** Corpus totals. */
+const metadata = once(async () => {
+	const rows = await query<{ key: string; value: number }>("SELECT key, value FROM meta WHERE key != 'redirects'");
+	return Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, number>;
+});
+
+/** The row a current public id belongs to. */
+async function currentRid(id: string): Promise<number | null> {
+	const known = ridById.get(id);
+	if (known) {
+		expectWord(known);
+		return known;
+	}
+	const rid = await findWord(id);
+	if (rid) remember(rid, id);
+	return rid;
+}
+
+/** The row a public id belongs to, following ids that were retired in earlier versions. */
+async function canonicalRid(id: string): Promise<number | null> {
+	const current = await currentRid(id);
+	if (current) return current;
+	const key = aliasKey(id);
+	const [group, other] = await Promise.all([
+		key
+			? queryOne<{ first: number; data: Uint8Array }>(
+					'SELECT first, data FROM aliases WHERE prefix = ? AND first <= ? ORDER BY first DESC LIMIT 1',
+					[key.prefix, key.number]
+				)
+			: null,
+		queryOne<{ rid: number }>('SELECT rid FROM aliases_misc WHERE alias = ?', [id])
+	]);
+	return (group && key && aliasLookup(group.data, group.first, key.number)) || other?.rid || null;
+}
+
+// ---- languages and dialects -----------------------------------------------
+
+type LanguageRow = Language & { rid: number; has_heads: number };
 
 const LANGUAGE_COLS =
 	'rowid AS rid, id, name, language, dialect, glottocode, long, lat, clade, color, ' +
-	'lemma_count, "order", map_marker';
+	'lemma_count, "order", map_marker, has_heads';
+
+let languagesById = new Map<string, LanguageRow>();
+let languagesByRid = new Map<number, LanguageRow>();
+let cladeNames: string[] = [];
+
+const loadLanguages = once(async () => {
+	const [languages, clades] = await Promise.all([
+		query<LanguageRow>(`SELECT ${LANGUAGE_COLS} FROM languages`),
+		query<{ name: string }>('SELECT name FROM mask_clades ORDER BY rowid')
+	]);
+	languagesById = new Map(languages.map((l) => [l.id, l]));
+	languagesByRid = new Map(languages.map((l) => [l.rid, l]));
+	cladeNames = clades.map((r) => r.name);
+	return languages;
+});
 
 export async function getAllLanguages(): Promise<Language[]> {
-	if (languagesCache) return [...languagesCache.values()];
-	const list = await query<Language & { rid: number }>(`SELECT ${LANGUAGE_COLS} FROM languages`);
-	if (!languagesCache) {
-		languagesCache = new Map(list.map((l) => [l.id, l]));
-		languagesByRid = new Map(list.map((l) => [l.rid, l]));
-	}
-	return list;
+	return [...(await loadLanguages())];
 }
 
-let dialectsCache: Dialect[] | null = null;
-export async function getAllDialects(): Promise<Dialect[]> {
-	if (dialectsCache) return dialectsCache;
-	dialectsCache = await query<Dialect>(
-		'SELECT * FROM dialects WHERE lemma_count > 0 ORDER BY name, id'
-	);
-	return dialectsCache;
+export const getAllDialects: () => Promise<Dialect[]> = once(() =>
+	query<Dialect>('SELECT * FROM dialects WHERE lemma_count > 0 ORDER BY name, id')
+);
+
+const languageRid = (id: string): number => languagesById.get(id)?.rid ?? -1;
+
+/** Rids of the languages for which one of these fields contains the text. */
+function languagesMatching(
+	fields: ('id' | 'name' | 'language' | 'dialect' | 'clade')[],
+	needle: string,
+	relaxed: boolean
+): number[] {
+	return [...languagesByRid.values()]
+		.filter((l) => fields.some((field) => unicodeSearchIncludes(l[field] ?? '', needle, relaxed)))
+		.map((l) => l.rid);
 }
 
-async function languageMap(): Promise<Map<string, Language>> {
-	if (languagesCache) return languagesCache;
-	await getAllLanguages();
-	return languagesCache!;
+// ---- tags, cognate sets and references ------------------------------------
+
+/** Rows of a small table that many words share. Each is read once and kept. */
+function sharedRows<T>(columns: string, table: string) {
+	type Row = T & { rid: number };
+	const known = new Map<number, Row>();
+	const read = async (rest: string, params: unknown[] = []): Promise<Row[]> => {
+		const rows = await query<Row>(`SELECT rowid AS rid, ${columns} FROM ${table} ${rest}`, params);
+		for (const row of rows) known.set(row.rid, row);
+		return rows;
+	};
+	return {
+		get: (rid: number | null | undefined): Row | undefined => known.get(rid ?? 0),
+		/** Make `get` answer for these rows. */
+		load: async (rids: Iterable<number | null | undefined>): Promise<void> => {
+			const missing = unique(rids).filter((rid) => !known.has(rid));
+			if (missing.length) await read(`WHERE rowid IN ${IN_JSON}`, [jsonList(missing)]);
+		},
+		all: once(() => read('ORDER BY rowid'))
+	};
+}
+const tags = sharedRows<{ txt: string; forms: number }>('txt, forms', 'tags');
+const cognatesets = sharedRows<{ txt: string }>('txt', 'cogsets');
+const references = sharedRows<Reference>('*', '"references"');
+
+const tagsOf = (blob: Uint8Array | null): string[] => readVarints(blob).map((rid) => tags.get(rid)?.txt ?? '');
+/** Words with a tag that passes the test. */
+async function tagsWhere(test: (tag: string) => boolean): Promise<Filter> {
+	return { list: 'tags', has: (await tags.all()).filter((tag) => test(tag.txt)).map((tag) => tag.rid) };
+}
+async function referencesWhere(test: (reference: Reference) => boolean): Promise<number[]> {
+	return (await references.all()).filter(test).map((r) => r.rid);
 }
 
-function langByRid(rid: number): Language | undefined {
-	return languagesByRid?.get(rid);
+/** The part of a reference that travels with a citation of it. */
+function citedReference(rid: number, locator: string | null | undefined): Reference | null {
+	const r = references.get(rid);
+	if (!r) return null;
+	return {
+		id: r.id,
+		short: r.short,
+		source: r.source,
+		progress: r.progress,
+		provenance: r.provenance,
+		editor: r.editor,
+		ocr: r.ocr,
+		lemma_count: r.lemma_count,
+		unetymologised_count: r.unetymologised_count,
+		locator: locator || undefined
+	};
 }
 
-function langRidOf(id: string): number | null {
-	const l = languagesCache?.get(id) as (Language & { rid: number }) | undefined;
-	return l?.rid ?? null;
-}
+// ---- word rows ------------------------------------------------------------
 
-// ---- lemma row hydration --------------------------------------------------
+/** Lemma plus the internal fields every row carries. */
+type HLemma = Lemma & { rid: number; citations: Citation[]; childRids: number[] };
 
-/** Lemma plus the internal v2 fields every hydrated row carries. */
-type HLemma = Lemma & { rid: number; citeIds: number[]; childRids: number[] };
-
-function hydrate(row: RawLem): HLemma {
-	const l = hydrateLem(row, {
-		ids: ids!,
-		langIdOf: (rid) => langByRid(rid)?.id ?? '',
-		tagsetOf: (rid) => tagsetsByRid[rid - 1] ?? '',
+/** Fetch everything these rows point at, then rebuild the shape components use. */
+async function hydrate(rows: RawLem[]): Promise<HLemma[]> {
+	await Promise.all([
+		loadLanguages(),
+		loadIds(rows.flatMap((r) => [r.rid, r.origin_rid, r.link_rid])),
+		tags.load(rows.flatMap((r) => readVarints(r.tags))),
+		cognatesets.load(rows.map((r) => r.cogset_rid)),
+		references.load(rows.flatMap((r) => readVarints(r.refs)))
+	]);
+	const context = {
+		id: idOf,
+		languageId: (rid: number) => languagesByRid.get(rid)?.id ?? '',
+		tag: (rid: number) => tags.get(rid)?.txt ?? '',
+		cognateset: (rid: number) => cognatesets.get(rid)?.txt ?? '',
 		cladeNames
-	}) as unknown as HLemma;
-	// carry through any computed extras (e.g. `secondary` from UNION queries)
-	const raw = row as unknown as Record<string, unknown>;
-	for (const k of Object.keys(raw)) {
-		if (!(k in l) && k !== 'cites' && k !== 'children' && k !== 'clades_mask' && k !== 'counts')
-			(l as unknown as Record<string, unknown>)[k] = raw[k];
-	}
-	return l;
+	};
+	return rows.map((row) => {
+		const lemma = hydrateLem(row, context) as unknown as HLemma;
+		lemma.language = languagesByRid.get(row.lang_rid ?? 0);
+		lemma.references = referencesOf(lemma.citations);
+		return lemma;
+	});
 }
 
-const LEM_SELECT = `SELECT ${LEM_COLS} FROM lem l ${LEM_JOINS}`;
+/** One item per reference, its locators joined, by label. */
+function referencesOf(citations: Citation[]): Reference[] {
+	const byRef = new Map<number, Reference>();
+	for (const { ref, locator } of citations) {
+		const known = byRef.get(ref);
+		if (known) {
+			if (locator && !known.locator?.split('; ').includes(locator))
+				known.locator = [known.locator, locator].filter(Boolean).join('; ');
+			continue;
+		}
+		const reference = citedReference(ref, locator);
+		if (reference) byRef.set(ref, reference);
+	}
+	return [...byRef.values()].sort((a, b) => (a.short ?? '').localeCompare(b.short ?? ''));
+}
 
-/** Fetch + hydrate rows for an explicit rowid list, preserving the list's order. */
-async function lemmasByRids(rids: number[]): Promise<HLemma[]> {
+/** What to attach to words besides their languages and references. */
+interface Extras {
+	/** `origin_lemma`: the word each comes from */
+	origins?: boolean;
+	/** `sub_count` and `reflex_sub_count`: how many loans and descendants of its own each has */
+	subCounts?: boolean;
+	/** `variants`: its variant forms */
+	variants?: boolean;
+}
+
+/** The words with these rids, in the order given. */
+async function lemmasByRids(rids: number[], extras: Extras = {}): Promise<HLemma[]> {
 	if (!rids.length) return [];
-	await ensureCore();
-	const rows = await query<RawLem>(`${LEM_SELECT} WHERE l.rowid IN ${IN_JSON}`, [jsonList(rids)]);
-	const byRid = new Map(rows.map((r) => [r.rid, hydrate(r)]));
-	return rids.map((r) => byRid.get(r)).filter((l): l is HLemma => !!l);
+	const [rows, far] = await Promise.all([
+		query<RawLem>(`SELECT ${LEM_COLUMNS} FROM lem WHERE rid IN ${IN_JSON}`, [jsonList(rids)], rids),
+		extras.origins ? farOrigins(rids) : new Map<number, LinkedWord>(),
+		loadIds(rids)
+	]);
+	for (const r of rows) if (far.has(r.rid)) remember(r.origin_rid!, far.get(r.rid)!.id);
+	const [lemmas, near, dependents] = await Promise.all([
+		hydrate(rows),
+		extras.origins ? linkedWords(rows.map((r) => (far.has(r.rid) ? null : r.origin_rid))) : null,
+		extras.subCounts || extras.variants ? dependentsOf(rows, !!extras.variants) : null
+	]);
+	if (near)
+		lemmas.forEach((l, i) => {
+			const origin = far.get(l.rid) ?? near.get(rows[i].origin_rid ?? 0);
+			l.origin_lemma = origin ? linkedLemma(origin) : null;
+		});
+	if (dependents)
+		for (const l of lemmas) {
+			const related = (relation: number) => l.childRids.filter((rid) => dependents.relations.get(rid) === relation);
+			l.sub_count = related(REL_BORROWED).length;
+			l.reflex_sub_count = related(REL_REFLEX).length;
+			if (extras.variants) l.variants = related(REL_VARIANT).map((rid) => dependents.variants.get(rid)!);
+		}
+	const byRid = new Map(lemmas.map((l) => [l.rid, l]));
+	return rids.map((rid) => byRid.get(rid)).filter((l): l is HLemma => !!l);
 }
 
-/** The children blob of one node (its reflexes/variants/borrowed forms, in display order). */
-async function childRidsOf(rid: number): Promise<number[]> {
-	const r = await queryOne<{ children: Uint8Array | null }>(
-		'SELECT children FROM lem WHERE rowid = ?',
+/** How each child of these words is related to it, and the variants among them. */
+async function dependentsOf(rows: RawLem[], withVariants: boolean) {
+	const children = await columnsOf(rows.flatMap((r) => readChildren(r.rid, r.children)), ['flags']);
+	const relations = new Map([...children].map(([rid, { flags }]) => [rid, flags & RELATION]));
+	const variants = withVariants ? await lemmasByRids(withRelation(children, [REL_VARIANT])) : [];
+	return { relations, variants: new Map(variants.map((v) => [v.rid, v])) };
+}
+
+/** The same for headwords, plus what the headword list shows beside them. */
+async function headsByRids(rids: number[]): Promise<HLemma[]> {
+	if (!rids.length) return [];
+	type HeadRow = RawLem & {
+		id: string;
+		variant_forms: string | null;
+		ocr_variant_forms: string | null;
+		ancestry: string | null;
+		derived_count: number;
+		compared: number;
+	};
+	const [rows, comparisons] = await Promise.all([
+		query<HeadRow>(
+			`SELECT h.rid, m.id, h.word, h.gloss, m.native, m.phonemic, m.notes, h.lang_rid, h.origin_rid,
+			        m.etymon_rid, m.link_rid, m.cogset_rid, m.clades_mask, h.counts, h.flags, h.tags,
+			        h.refs, m.locs, h.children, h.variant_forms, m.ocr_variant_forms, m.ancestry,
+			        m.derived_count, h.compared
+			   FROM heads h JOIN heads_more m ON m.rid = h.rid WHERE h.rid IN ${IN_JSON}`,
+			[jsonList(rids)],
+			rids
+		),
+		comparisonsOf(rids)
+	]);
+	for (const row of rows) remember(row.rid, row.id);
+	const lemmas = await hydrate(rows);
+	lemmas.forEach((lemma, i) => {
+		const row = rows[i];
+		lemma.derived_count = row.derived_count;
+		lemma.variant_forms = row.variant_forms;
+		lemma.ocr_variant_forms = row.ocr_variant_forms;
+		lemma.ancestry = row.ancestry ? [JSON.parse(row.ancestry) as AncestorRef[]] : [];
+		lemma.comparisons = comparisons.get(row.rid) ?? [];
+	});
+	const byRid = new Map(lemmas.map((l) => [l.rid, l]));
+	return rids.map((rid) => byRid.get(rid)).filter((l): l is HLemma => !!l);
+}
+
+/** Descendants of a word (words, variants and loans whose origin it is), in display order. */
+async function childrenOf(rid: number): Promise<number[]> {
+	const row = await queryOne<{ children: Uint8Array | null }>(
+		'SELECT children FROM lem_core WHERE rid = ?',
+		[rid],
 		[rid]
 	);
-	return readVarints(r?.children);
+	return readChildren(rid, row?.children);
 }
 
-// ---- citation cache (15.5k distinct citation edges) -----------------------
-
-interface CiteRow {
-	ref: number;
-	locator: string;
-}
-let citesCache: Map<number, CiteRow> | null = null;
-let referencesByRid: Map<number, Reference> | null = null;
-let citesPromise: Promise<void> | null = null;
-
-async function ensureCites(): Promise<void> {
-	if (citesCache) return;
-	if (!citesPromise) {
-		citesPromise = (async () => {
-			const [groups, refs] = await Promise.all([
-				query<{ ref_rid: number; first_rid: number; n: number; locators: Uint8Array }>(
-					'SELECT ref_rid, first_rid, n, locators FROM cites'
-				),
-				query<Reference & { rid: number }>('SELECT rowid AS rid, * FROM "references"')
-			]);
-			const cites = expandCitationGroups(groups);
-			citesCache = new Map(cites.map((c) => [c.rid, { ref: c.ref_rid, locator: c.locator }]));
-			referencesByRid = new Map(refs.map((r) => [r.rid, r]));
-		})();
-	}
-	await citesPromise;
-}
-
-function refRidOf(referenceId: string): number | null {
-	for (const [rid, r] of referencesByRid!) if (r.id === referenceId) return rid;
-	return null;
-}
-
-/**
- * The forms citing one source, in display order, from the precomputed `ref_lex` index. This is
- * the citation twin of `languages.lex`: it replaces a citation-blob scan of all 480k `lem`
- * rows (which the reference page ran three times — count, page, donut) with one blob decode.
- * A single-entry cache is enough to make paging through a source free.
- */
-let refLexCache: { rid: number; rids: number[] } | null = null;
-async function referenceFormRids(referenceId: string): Promise<number[]> {
-	await ensureCites();
-	const rid = refRidOf(referenceId);
-	if (rid == null) return [];
-	if (refLexCache?.rid === rid) return refLexCache.rids;
-	const row = await queryOne<{ lex: Uint8Array | null }>(
-		'SELECT lex FROM ref_lex WHERE ref_rid = ?',
-		[rid]
+/** Some columns of these words, by rid in display order: much less to fetch than the whole words. */
+async function columnsOf<K extends keyof RawLem>(
+	rids: Iterable<number | null>,
+	columns: readonly K[],
+	from: From = 'lem'
+): Promise<Map<number, Pick<RawLem, K | 'rid'>>> {
+	const wanted = unique(rids).sort((a, b) => a - b);
+	if (!wanted.length) return new Map();
+	const read = await cells(from, wanted, [...columns]);
+	const values = columns.map((name) => {
+		const column = read[name];
+		if (Array.isArray(column)) return column;
+		return wanted.map((_, i) => column.bytes.subarray(column.starts[i], column.starts[i + 1]));
+	});
+	return new Map(
+		wanted.map((rid, i) => {
+			const row: Record<string, unknown> = { rid };
+			columns.forEach((name, c) => (row[name] = values[c][i]));
+			return [rid, row as Pick<RawLem, K | 'rid'>];
+		})
 	);
-	const rids = readVarints(row?.lex);
-	refLexCache = { rid, rids };
-	return rids;
 }
 
-/** Cite ids whose reference matches a predicate (for source / reference filters). */
-async function citeIdsWhere(refPred: (r: Reference & { rid: number }) => boolean): Promise<number[]> {
-	await ensureCites();
-	const wanted = new Set<number>();
-	for (const r of referencesByRid!.values()) {
-		if (refPred(r as Reference & { rid: number })) wanted.add((r as Reference & { rid: number }).rid);
-	}
-	const out: number[] = [];
-	for (const [cid, c] of citesCache!) if (wanted.has(c.ref)) out.push(cid);
-	return out;
+/** The rids among these that are related to their origin in one of these ways, in display order. */
+function withRelation(words: Map<number, { flags: number }>, relations: number[]): number[] {
+	return [...words]
+		.filter(([, { flags }]) => relations.includes(flags & RELATION))
+		.map(([rid]) => rid)
+		.sort((a, b) => a - b);
 }
 
-// ---- relation hydration ---------------------------------------------------
+// ---- meanings -------------------------------------------------------------
 
-async function attachLanguages(lemmas: Lemma[]): Promise<void> {
-	const langs = await languageMap();
-	for (const l of lemmas) l.language = langs.get(l.language_id);
-}
-
-async function attachOrigin(lemmas: HLemma[]): Promise<void> {
-	const idx = await ensureCore();
-	const rids = [
-		...new Set(
-			lemmas
-				.map((l) => (l.origin_lemma_id ? idx.ridOf(l.origin_lemma_id) : null))
-				.filter((r): r is number => r != null)
-		)
-	];
-	if (!rids.length) return;
-	const rows = await lemmasByRids(rids);
-	await attachLanguages(rows);
-	const map = new Map(rows.map((r) => [r.id, r]));
-	for (const l of lemmas) l.origin_lemma = l.origin_lemma_id ? (map.get(l.origin_lemma_id) ?? null) : null;
-}
-
-async function attachReferences(lemmas: HLemma[]): Promise<void> {
-	if (!lemmas.length) return;
-	await ensureCites();
-	for (const l of lemmas) {
-		const perRef = new Map<number, Reference>();
-		for (const cid of l.citeIds) {
-			const cite = citesCache!.get(cid);
-			if (!cite) continue;
-			const refRow = referencesByRid!.get(cite.ref);
-			if (!refRow) continue;
-			const existing = perRef.get(cite.ref);
-			if (existing) {
-				if (cite.locator && !existing.locator?.split('; ').includes(cite.locator))
-					existing.locator = [existing.locator, cite.locator].filter(Boolean).join('; ');
-				continue;
-			}
-			perRef.set(cite.ref, {
-				id: refRow.id,
-				short: refRow.short,
-				source: refRow.source,
-				progress: refRow.progress,
-				provenance: refRow.provenance,
-				editor: refRow.editor,
-				ocr: refRow.ocr,
-				lemma_count: refRow.lemma_count,
-				unetymologised_count: refRow.unetymologised_count,
-				locator: cite.locator || undefined
-			});
-		}
-		l.references = [...perRef.values()].sort((a, b) =>
-			(a.short ?? '').localeCompare(b.short ?? '')
-		);
-	}
-}
-
-/** For each given reflex, count the sub-nodes hanging off it: borrowed forms sourced from it
- *  (`sub_count`) and its own daughter reflexes (`reflex_sub_count`). Children rowids are already
- *  on the hydrated rows, so one flags lookup covers both counts. */
-async function attachSubCounts(lemmas: HLemma[]): Promise<void> {
-	if (!lemmas.length) return;
-	const allKids = [...new Set(lemmas.flatMap((l) => l.childRids))];
-	const flagsOf = new Map<number, number>();
-	if (allKids.length) {
-		const rows = await query<{ rid: number; flags: number }>(
-			`SELECT rowid AS rid, flags FROM lem WHERE rowid IN ${IN_JSON}`,
-			[jsonList(allKids)]
-		);
-		for (const r of rows) flagsOf.set(r.rid, r.flags);
-	}
-	for (const l of lemmas) {
-		let borrowed = 0;
-		let reflexes = 0;
-		for (const k of l.childRids) {
-			const rel = (flagsOf.get(k) ?? 0) & 7;
-			if (rel === REL_BORROWED) borrowed++;
-			else if (rel === REL_REFLEX) reflexes++;
-		}
-		l.sub_count = borrowed;
-		l.reflex_sub_count = reflexes;
-	}
-}
-
-/** The borrowed sub-reflexes of a reflex (forms it was the source of), for its page. */
-export async function getBorrowedReflexes(reflexId: string): Promise<Lemma[]> {
-	const idx = await ensureCore();
-	const rid = idx.ridOf(reflexId);
-	if (!rid) return [];
-	const rows = (await lemmasByRids(await childRidsOf(rid))).filter(
-		(l) => l.relation === 'borrowed'
-	);
-	await attachLanguages(rows);
-	return rows;
-}
-
-/** Every concept, light enough for the atlas's picker — no rids blob, no bar segments. Cached
- *  for the session: the list is fixed and the picker is opened repeatedly. */
+/** Every concept, light enough for the atlas's picker. */
 export interface ConceptPick {
 	id: number;
 	name: string;
@@ -395,415 +434,232 @@ export interface ConceptPick {
 	lang_count: number;
 	form_count: number;
 }
-let conceptListCache: ConceptPick[] | null = null;
+const concepts = sharedRows<ConceptPick>('id, name, category, etyma_count, lang_count, form_count', 'concepts');
+
 export async function getConceptList(): Promise<ConceptPick[]> {
-	if (conceptListCache) return conceptListCache;
-	conceptListCache = await query<ConceptPick>(
-		`SELECT id, name, category, etyma_count, lang_count, form_count
-		 FROM concepts ORDER BY form_count DESC, name`
+	return [...(await concepts.all())].sort(
+		(a, b) => b.form_count - a.form_count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 	);
-	return conceptListCache;
 }
 
 /** Reflexes of one etymon that match a given concept — the inline expansion on the concepts view. */
 export async function getConceptReflexes(entryId: string, conceptId: string): Promise<Lemma[]> {
-	const idx = await ensureCore();
-	const entryRid = idx.ridOf(entryId);
-	const blob = await queryOne<{ rids: Uint8Array | null }>(
-		'SELECT rids FROM concepts WHERE id = ?',
-		[conceptId]
+	const [entryRid, forms] = await Promise.all([
+		currentRid(entryId),
+		queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [conceptId])
+	]);
+	if (!entryRid || !forms) return [];
+	const family = new Set([entryRid, ...(await childrenOf(entryRid))]);
+	const rows = await lemmasByRids(readDeltas(forms.data).filter((rid) => family.has(rid)));
+	return rows.filter(
+		(l) => l.relation !== 'unlinked' && !l.redirect_to && (l.rid !== entryRid || !l.origin_lemma_id)
 	);
-	if (!entryRid || !blob?.rids) return [];
-	const linked = readDeltas(blob.rids);
-	const rows = await query<RawLem>(
-		`${LEM_SELECT} WHERE l.rowid IN ${IN_JSON}
-		   AND (l.origin_rid = ? OR (l.origin_rid IS NULL AND l.rowid = ?))
-		   AND (l.flags & 7) != ${REL_UNLINKED} AND ${NOT_REDIRECT}
-		 ORDER BY l.ord`,
-		[jsonList(linked), entryRid, entryRid]
-	);
-	const out = rows.map(hydrate);
-	await attachLanguages(out);
-	await attachReferences(out);
-	return out;
 }
 
-// ---- filter / sort construction (port of search.py) ----------------------
+// ---- filters ---------------------------------------------------------------
 
-const SORT_COLUMNS: Record<string, string> = {
-	lang: 'lang.name',
-	word: 'l.word',
-	gloss: 'l.gloss',
-	notes: 'l.notes',
-	origin: 'l.ord',
-	clade: 'lang.clade',
-	reflexes: 'lang.lemma_count',
-	nreflex: '(l.counts / 1024)',
-	nlang: '(l.counts % 1024)',
-	nderived:
-		`(SELECT COUNT(*) FROM edges d JOIN lem c ON c.rowid = d.child_rid WHERE d.parent_rid = l.rowid AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1 AND c.origin_rid IS NULL)`
-};
-// columns whose sort/filter forces the languages join
-const NEEDS_LANG_JOIN = new Set(['lang', 'clade', 'reflexes']);
+type Mode = 'reflexes' | 'entries' | 'lexicon';
 
-interface Cond {
-	sql: string;
-	params: unknown[];
-	sets?: QuerySets;
-}
-
-/** Whole-token tagset match: rows whose interned tag string contains the token. */
-async function tagCond(token: string): Promise<Cond> {
-	await ensureCore();
-	const rids = tagsetsByRid
-		.map((txt, i) => (txt.split(/\s+/).includes(token) ? i + 1 : 0))
-		.filter(Boolean);
-	return {
-		sql: `l.tagset_rid IN ${IN_JSON}`,
-		params: [jsonList(rids)]
+/** Everything a list can be sorted by. Language columns sort by the rank of the language. */
+function sortOrder(params: ListParams): Order | undefined {
+	const [direction, name] = (params.sort ?? '').trim().split('-');
+	if (direction !== 'asc' && direction !== 'desc') return undefined;
+	const descending = direction === 'desc';
+	const byLanguage = (key: (l: Language) => string | number | null): Order => {
+		const keys = [...languagesByRid].map(([rid, l]) => ({ rid, key: key(l) }));
+		const sorted = [...new Set(keys.map((k) => k.key))]
+			.filter((k) => k != null)
+			.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+		const rank = new Map<string | number | null, number>(sorted.map((k, i) => [k, i + 1])); // 0 = none
+		const ranks: number[] = [];
+		for (const { rid, key } of keys) ranks[rid] = rank.get(key) ?? 0;
+		return { column: 'lang_rid', descending, ranks: Array.from(ranks, (r) => r ?? 0) };
 	};
+	switch (name) {
+		case 'word':
+		case 'gloss':
+		case 'notes':
+			return { column: name, descending };
+		case 'origin':
+			return { column: 'rid', descending };
+		case 'lang':
+			return byLanguage((l) => l.name);
+		case 'clade':
+			return byLanguage((l) => l.clade);
+		case 'reflexes':
+			return byLanguage((l) => l.lemma_count);
+		case 'nreflex':
+			return { column: 'counts', descending, div: COUNT_STEP };
+		case 'nlang':
+			return { column: 'counts', descending, mod: COUNT_STEP };
+		case 'nderived':
+			return { column: 'derived_edges', descending };
+		default:
+			return undefined;
+	}
 }
 
-async function matchingTagsetRids(needle: string, relaxed: boolean): Promise<number[]> {
-	await ensureCore();
-	return tagsetsByRid
-		.map((txt, i) => ({ rid: i + 1, txt }))
-		.filter(({ txt }) =>
-			txt.split(/\s+/).some((tag) =>
-				[tag, tagLabel(tag)].some((value) => unicodeSearchIncludes(value, needle, relaxed))
-			)
-		)
-		.map(({ rid }) => rid);
-}
+const flagged = (flag: number): Filter => ({ number: 'flags', mask: flag, in: [flag] });
+const contains = (column: string, needle: string, relaxed: boolean): Filter => ({
+	text: column,
+	contains: needle,
+	fold: relaxed
+});
+/** Words whose origin passes a filter on headwords. */
+const originIs = (origin: Filter): Filter => ({ origin });
+const inLanguages = (rids: number[]): Filter => ({ number: 'lang_rid', in: rids });
 
-const searchNeedle = (value: string, relaxed: boolean) =>
-	relaxed ? unicodeSearchFold(value) : value.toLocaleLowerCase();
-const searchExpression = (expression: string, relaxed: boolean) =>
-	relaxed
-		? `unicode_fold(COALESCE(${expression}, ''))`
-		: `lower(COALESCE(${expression}, ''))`;
-const containsExpression = (expression: string, relaxed: boolean) =>
-	`instr(${searchExpression(expression, relaxed)}, ?) > 0`;
+/** Whole-token tag match. */
+const tagged = (token: string): Promise<Filter> => tagsWhere((tag) => tag === token);
 
-/** The toolbar search is deliberately broader than the Word column filter: it follows the
- * visible columns of each table. Derived display fields use uncorrelated subqueries so SQLite
- * scans their compact tables once instead of repeating a scan for every lemma row. */
-async function globalLemmaCond(queryText: string, mode: ListOpts['mode'], relaxed: boolean): Promise<Cond> {
-	const needle = searchNeedle(queryText, relaxed);
-	const parts: string[] = [];
-	const params: unknown[] = [];
-	const sets: QuerySets = [];
-	const contains = (expression: string) => {
-		parts.push(containsExpression(expression, relaxed));
-		params.push(needle);
-	};
-
-	contains('l.word');
-	contains('l.gloss');
-	if (mode !== 'entries') {
-		contains('l.phonemic');
-		contains('l.notes');
-	}
-
-	// The own-language column is hidden in a per-language lexicon.
-	if (mode !== 'lexicon') {
-		for (const col of ['id', 'name', 'language', 'dialect', 'clade']) contains(`lang.${col}`);
-	}
-
-	const exactRid = ids?.ridOf(queryText) ?? ids?.ridOf(needle);
-	if (exactRid) {
-		parts.push('l.rowid = ?');
-		params.push(exactRid);
-	}
-
-	const tagsetRids = await matchingTagsetRids(queryText, relaxed);
-	if (tagsetRids.length) {
-		parts.push(`l.tagset_rid IN ${IN_JSON}`);
-		params.push(jsonList(tagsetRids));
-	}
-
-	const citeIds = await citeIdsWhere((reference) =>
-		unicodeSearchIncludes(referenceLabel(reference), queryText, relaxed)
-	);
-	if (citeIds.length) {
-		const source = vinIn('l.cites', citeIds);
-		parts.push(source.sql);
-		params.push(...source.params);
-		sets.push(...source.sets);
-	}
+/** The toolbar search is deliberately broader than the Word column filter: it follows the visible
+ *  columns of each table. */
+async function globalSearch(needle: string, mode: Mode, relaxed: boolean): Promise<Filter> {
+	const [exactRid, taggedSo, sources] = await Promise.all([
+		currentRid(needle).then((rid) => rid ?? currentRid(needle.toLocaleLowerCase())),
+		tagsWhere((tag) => [tag, tagLabel(tag)].some((value) => unicodeSearchIncludes(value, needle, relaxed))),
+		referencesWhere((reference) => unicodeSearchIncludes(referenceLabel(reference), needle, relaxed)),
+		loadLanguages()
+	]);
+	const languages = languagesMatching(['id', 'name', 'language', 'dialect', 'clade'], needle, relaxed);
+	const any: Filter[] = [contains('word', needle, relaxed), contains('gloss', needle, relaxed), taggedSo];
+	if (exactRid) any.push({ rows: [exactRid] });
 
 	if (mode !== 'entries') {
-		const originParts = [
-			'o.word',
-			'ol.id',
-			'ol.name',
-			'ol.language',
-			'ol.dialect',
-			'ol.clade'
-		].map((col) => containsExpression(col, relaxed));
-		parts.push(`EXISTS (
-			SELECT 1 FROM lem o LEFT JOIN languages ol ON ol.rowid = o.lang_rid
-			WHERE o.rowid = l.origin_rid AND (${originParts.join(' OR ')})
-		)`);
-		params.push(...originParts.map(() => needle));
-		if (exactRid) {
-			parts.push('l.origin_rid = ?');
-			params.push(exactRid);
-		}
-	} else {
-		// Variant forms, ancestry, and comparison words are rendered into the Etymology/Entry cells.
-		parts.push(`l.rowid IN (
-			SELECT origin_rid FROM lem v
-			WHERE origin_rid IS NOT NULL AND (v.flags & 7) = ${REL_VARIANT}
-			  AND ${containsExpression('v.word', relaxed)}
-		)`);
-		params.push(needle);
-		parts.push(`EXISTS (
-			SELECT 1 FROM lem p LEFT JOIN languages pl ON pl.rowid = p.lang_rid
-			WHERE p.rowid = l.origin_rid AND (
-				${containsExpression('p.word', relaxed)} OR
-				${containsExpression('pl.name', relaxed)} OR
-				${containsExpression('pl.language', relaxed)} OR
-				${containsExpression('pl.dialect', relaxed)}${exactRid ? ' OR p.rowid = ?' : ''}
-			)
-		)`);
-		params.push(needle, needle, needle, needle);
-		if (exactRid) params.push(exactRid);
-		parts.push(`l.rowid IN (
-			SELECT d.child_rid FROM edges d JOIN lem p ON p.rowid = d.parent_rid
-			LEFT JOIN languages pl ON pl.rowid = p.lang_rid
-			WHERE d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1 AND (
-				${containsExpression('p.word', relaxed)} OR
-				${containsExpression('pl.name', relaxed)} OR
-				${containsExpression('pl.language', relaxed)} OR
-				${containsExpression('pl.dialect', relaxed)}${exactRid ? ' OR p.rowid = ?' : ''}
-			)
-		)`);
-		params.push(needle, needle, needle, needle);
-		if (exactRid) params.push(exactRid);
-		parts.push(`l.rowid IN (
-			SELECT c.entry_rid FROM comparisons c JOIN lem other ON other.rowid = c.compared_rid
-			 WHERE ${containsExpression('other.word', relaxed)}${exactRid ? ' OR other.rowid = ?' : ''}
-			UNION
-			SELECT c.compared_rid FROM comparisons c JOIN lem other ON other.rowid = c.entry_rid
-			 WHERE ${containsExpression('other.word', relaxed)}${exactRid ? ' OR other.rowid = ?' : ''}
-		)`);
-		params.push(needle);
-		if (exactRid) params.push(exactRid);
-		params.push(needle);
-		if (exactRid) params.push(exactRid);
+		any.push(contains('phonemic', needle, relaxed), contains('notes', needle, relaxed));
+		// The own-language column is hidden in a per-language lexicon.
+		if (mode !== 'lexicon' && languages.length) any.push({ listed: 'lang_lex', owners: languages });
+		if (sources.length) any.push({ listed: 'ref_lex', owners: sources });
+		any.push({ origin: { any: [contains('word', needle, relaxed), inLanguages(languages)] } });
+		if (exactRid) any.push({ origin: { rows: [exactRid] } });
+		return { any };
 	}
 
-	// Count columns are textual table values from a user's point of view. Ignore punctuation in
-	// the search term so both "1200" and the rendered "1,200" find the same rows.
-	const numericNeedle = needle.replaceAll(',', '');
-	if (/^\d+$/.test(numericNeedle)) {
-		if (mode === 'entries') {
-			parts.push(`instr(CAST((l.counts % 1024) AS TEXT), ?) > 0`);
-			params.push(numericNeedle);
-			parts.push(`instr(CAST((l.counts / 1024) AS TEXT), ?) > 0`);
-			params.push(numericNeedle);
-			parts.push(`l.rowid IN (
-				SELECT d.parent_rid FROM edges d JOIN lem child ON child.rowid = d.child_rid
-				WHERE d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-				  AND child.origin_rid IS NULL
-				GROUP BY d.parent_rid HAVING instr(CAST(COUNT(*) AS TEXT), ?) > 0
-			)`);
-			params.push(numericNeedle);
-		}
-	}
-
-	return { sql: `(${parts.join(' OR ')})`, params, sets };
-}
-
-async function lemmaConditions(p: ListParams, mode: ListOpts['mode']): Promise<{ conds: Cond[]; needsLangJoin: boolean }> {
-	const conds: Cond[] = [];
-	let needsLangJoin = false;
-
-	const global = (p.word ?? '').trim();
-	if (global.length >= MIN_SEARCH_CHARS) {
-		conds.push(await globalLemmaCond(global, mode, !!p.relaxed));
-		needsLangJoin = mode !== 'lexicon';
-	}
-
-	// Unlike the toolbar's broad `word` search, this filter is scoped to the row's own form.
-	const form = (p.form ?? '').trim();
-	if (form.length >= MIN_SEARCH_CHARS) {
-		conds.push({
-			sql: containsExpression('l.word', !!p.relaxed),
-			params: [searchNeedle(form, !!p.relaxed)]
-		});
-	}
-
-	// Case-insensitive column-level substring terms over the base text columns.
-	for (const [key, col] of [
-		['gloss', 'gloss'],
-		['notes', 'notes']
-	] as const) {
-		const v = (p[key] ?? '').trim();
-		if (v.length >= MIN_SEARCH_CHARS) {
-			conds.push({
-				sql: containsExpression(`l.${col}`, !!p.relaxed),
-				params: [searchNeedle(v, !!p.relaxed)]
-			});
-		}
-	}
-	if (mode === 'entries' && (p.etymology ?? '').trim().length >= MIN_SEARCH_CHARS) {
-		const needle = searchNeedle(p.etymology!.trim(), !!p.relaxed);
-		const exactRid = ids?.ridOf(p.etymology!.trim()) ?? ids?.ridOf(needle);
-		const exactOrigin = exactRid ? ' OR p.rowid = ?' : '';
-		const params: unknown[] = [needle, needle, needle, needle];
-		if (exactRid) params.push(exactRid);
-		params.push(needle, needle, needle, needle);
-		if (exactRid) params.push(exactRid);
-		params.push(needle);
-		if (exactRid) params.push(exactRid);
-		params.push(needle);
-		if (exactRid) params.push(exactRid);
-		conds.push({
-			sql: `(
-				EXISTS (
-					SELECT 1 FROM lem p LEFT JOIN languages pl ON pl.rowid = p.lang_rid
-					WHERE p.rowid = l.origin_rid AND (
-						${containsExpression('p.word', !!p.relaxed)} OR
-						${containsExpression('pl.name', !!p.relaxed)} OR
-						${containsExpression('pl.language', !!p.relaxed)} OR
-						${containsExpression('pl.dialect', !!p.relaxed)}${exactOrigin}
-					)
-				) OR l.rowid IN (
-					SELECT d.child_rid FROM edges d JOIN lem p ON p.rowid = d.parent_rid
-					LEFT JOIN languages pl ON pl.rowid = p.lang_rid
-					WHERE d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1 AND (
-						${containsExpression('p.word', !!p.relaxed)} OR
-						${containsExpression('pl.name', !!p.relaxed)} OR
-						${containsExpression('pl.language', !!p.relaxed)} OR
-						${containsExpression('pl.dialect', !!p.relaxed)}${exactOrigin}
-					)
-				) OR l.rowid IN (
-					SELECT c.entry_rid FROM comparisons c JOIN lem other ON other.rowid = c.compared_rid
-					 WHERE ${containsExpression('other.word', !!p.relaxed)}${exactRid ? ' OR other.rowid = ?' : ''}
-					UNION
-					SELECT c.compared_rid FROM comparisons c JOIN lem other ON other.rowid = c.entry_rid
-					 WHERE ${containsExpression('other.word', !!p.relaxed)}${exactRid ? ' OR other.rowid = ?' : ''}
-				)
-			)`,
-			params
-		});
-	}
-
-	if (p.lang?.trim()) {
-		conds.push({
-			sql: containsExpression('lang.name', !!p.relaxed),
-			params: [searchNeedle(p.lang.trim(), !!p.relaxed)]
-		});
-		needsLangJoin = true;
-	}
-	if (p.clade?.trim()) {
-		conds.push({
-			sql: containsExpression('lang.clade', !!p.relaxed),
-			params: [searchNeedle(p.clade.trim(), !!p.relaxed)]
-		});
-		needsLangJoin = true;
-	}
-	if (p.origin_lang?.trim()) {
-		const selected = p.origin_lang.trim();
-		if (selected.startsWith('dialect:')) conds.push(await tagCond(selected));
-		else conds.push({ sql: 'l.lang_rid = ?', params: [langRidOf(selected) ?? -1] });
-	}
-	if (p.etymon_lang?.trim()) {
-		const selected = p.etymon_lang.trim();
-		const tag = selected.startsWith('dialect:') ? await tagCond(selected) : null;
-		conds.push(
-			tag
-				? {
-						sql: `l.origin_rid IN (SELECT l.rowid FROM lem l WHERE ${tag.sql})`,
-						params: tag.params
-					}
-				: { sql: 'l.origin_rid IN (SELECT rowid FROM lem WHERE lang_rid = ?)', params: [langRidOf(selected) ?? -1] }
+	if (languages.length) any.push(inLanguages(languages));
+	if (sources.length) any.push({ list: 'refs', has: sources });
+	// Variant forms, ancestry, and comparison words are rendered into the Etymology/Entry cells.
+	any.push(contains('variant_forms', needle, relaxed), ...(await etymologySearch(needle, relaxed, exactRid)));
+	// Count columns are text from a user's point of view: "1200" and the rendered "1,200" both match.
+	const digits = needle.replaceAll(',', '');
+	if (/^\d+$/.test(digits))
+		any.push(
+			{ digits: 'counts', mod: COUNT_STEP, contains: digits },
+			{ digits: 'counts', div: COUNT_STEP, contains: digits },
+			{ all: [{ digits: 'derived_edges', contains: digits }, { not: { number: 'derived_edges', in: [0] } }] }
 		);
+	return { any };
+}
+
+/** Headwords whose ancestors or cross-family comparisons match. */
+async function etymologySearch(needle: string, relaxed: boolean, exactRid: number | null): Promise<Filter[]> {
+	const any: Filter[] = [
+		contains('parent_words', needle, relaxed),
+		{ list: 'parent_langs', has: languagesMatching(['name', 'language', 'dialect'], needle, relaxed) },
+		contains('comparison_words', needle, relaxed)
+	];
+	if (exactRid) {
+		const [children, derived, compared] = await Promise.all([
+			childrenOf(exactRid),
+			childEdges([exactRid]),
+			comparisonsOf([exactRid])
+		]);
+		any.push({ rows: [...children, ...derived.filter(isFormation).map((e) => e.child)] });
+		const others = (compared.get(exactRid) ?? []).map((c) => ridById.get(c.other_id)!);
+		if (others.length) any.push({ rows: others });
 	}
-	if (p.etymon_langs?.trim()) {
-		const langRids = p.etymon_langs
-			.split(',')
-			.map((id) => langRidOf(id))
-			.filter((rid): rid is number => rid != null);
-		conds.push({
-			sql: `l.origin_rid IN (SELECT rowid FROM lem WHERE lang_rid IN ${IN_JSON})`,
-			params: [jsonList(langRids)]
-		});
+	return any;
+}
+
+async function filtersOf(p: ListParams, mode: Mode): Promise<Filter[]> {
+	await loadLanguages();
+	const relaxed = !!p.relaxed;
+	const filters: Filter[] = [];
+	const typed = (value: string | undefined): string | null => {
+		const text = (value ?? '').trim();
+		return text.length >= MIN_SEARCH_CHARS ? text : null;
+	};
+	const languages = (rids: number[]): Filter =>
+		mode === 'entries' ? inLanguages(rids) : { listed: 'lang_lex', owners: rids };
+	const sources = (rids: number[]): Filter =>
+		mode === 'entries' ? { list: 'refs', has: rids } : { listed: 'ref_lex', owners: rids };
+
+	const global = typed(p.word);
+	if (global) filters.push(await globalSearch(global, mode, relaxed));
+	// Unlike the toolbar's broad `word` search, this filter is scoped to the row's own form.
+	for (const [value, column] of [[p.form, 'word'], [p.gloss, 'gloss'], [p.notes, 'notes']] as const) {
+		const needle = typed(value);
+		if (needle) filters.push(contains(column, needle, relaxed));
 	}
-	if (p.unetymologised) {
-		conds.push({ sql: `(l.flags & 7) = ${REL_UNLINKED}`, params: [] });
+	const etymology = mode === 'entries' ? typed(p.etymology) : null;
+	if (etymology) {
+		const exactRid = (await currentRid(etymology)) ?? (await currentRid(etymology.toLocaleLowerCase()));
+		filters.push({ any: await etymologySearch(etymology, relaxed, exactRid) });
 	}
-	if (p.dialect?.trim()) {
-		conds.push(await tagCond(p.dialect.trim()));
-	}
-	if ((p.origin ?? '').trim().length >= MIN_SEARCH_CHARS) {
-		conds.push({
-			sql: `l.origin_rid IN (SELECT rowid FROM lem WHERE ${containsExpression('word', !!p.relaxed)})`,
-			params: [searchNeedle(p.origin!.trim(), !!p.relaxed)]
-		});
-	}
+	if (p.lang?.trim()) filters.push(languages(languagesMatching(['name'], p.lang.trim(), relaxed)));
+	if (p.clade?.trim()) filters.push(languages(languagesMatching(['clade'], p.clade.trim(), relaxed)));
+	const ownLanguage = p.origin_lang?.trim();
+	if (ownLanguage)
+		filters.push(ownLanguage.startsWith('dialect:') ? await tagged(ownLanguage) : languages([languageRid(ownLanguage)]));
+	const etymonLanguage = p.etymon_lang?.trim();
+	if (etymonLanguage)
+		filters.push(
+			originIs(etymonLanguage.startsWith('dialect:') ? await tagged(etymonLanguage) : inLanguages([languageRid(etymonLanguage)])
+			)
+		);
+	if (p.etymon_langs?.trim())
+		filters.push(originIs(inLanguages(p.etymon_langs.split(',').map(languageRid))));
+	if (p.unetymologised) filters.push({ number: 'flags', mask: RELATION, in: [REL_UNLINKED] });
+	if (p.dialect?.trim()) filters.push(await tagged(p.dialect.trim()));
+	const origin = typed(p.origin);
+	if (origin) filters.push(originIs(contains('word', origin, relaxed)));
 	if (p.source?.trim()) {
 		const needle = p.source.trim();
-		const cids = await citeIdsWhere((r) =>
-			[r.id, r.short, r.source, r.editor].some((field) =>
-				unicodeSearchIncludes(field ?? '', needle, !!p.relaxed)
+		filters.push(
+			sources(
+				await referencesWhere((r) =>
+					[r.id, r.short, r.source, r.editor].some((field) => unicodeSearchIncludes(field ?? '', needle, relaxed))
+				)
 			)
 		);
-		conds.push(vinIn('l.cites', cids));
 	}
 	if (p.source_ids?.trim()) {
 		const ids = new Set(p.source_ids.split(',').filter(Boolean));
-		const cids = await citeIdsWhere((r) => ids.has(r.id));
-		conds.push(vinIn('l.cites', cids));
+		filters.push(sources(await referencesWhere((r) => ids.has(r.id))));
 	}
 	// tags: whole-token match (AND across the selected tags)
-	if (p.tags?.trim()) {
-		for (const t of p.tags.trim().split(/\s+/)) conds.push(await tagCond(t));
+	for (const tag of p.tags?.trim().split(/\s+/).filter(Boolean) ?? []) filters.push(await tagged(tag));
+	if (mode === 'entries') {
+		// root nodes only: entries not derived from any other etymon
+		if (p.rootsOnly) filters.push({ number: 'parents', in: [0] });
+		// Either endpoint can be the current entry: the claim may have been printed in DEDR or CDIAL.
+		if (p.crossFamilyOnly) filters.push({ not: { number: 'compared', in: [0] } });
 	}
-
-	// root nodes only: entries not derived from any other etymon (no incoming derivation edge)
-	if (p.rootsOnly) {
-		conds.push({
-			sql: `l.origin_rid IS NULL AND NOT EXISTS (SELECT 1 FROM edges WHERE child_rid = l.rowid AND kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND rank = 1)`,
-			params: []
-		});
-	}
-
 	// CDIAL section-forms only (precomputed flag; ids like `<etymon>-<n>`)
-	if (p.sectionsOnly) {
-		conds.push({ sql: `(l.flags & ${FLAG_SECTION}) != 0`, params: [] });
-	}
-
-	// Either endpoint can be the current entry: the claim may have been printed in DEDR or CDIAL.
-	if (p.crossFamilyOnly) {
-		conds.push({
-			sql: `l.rowid IN (
-				SELECT entry_rid FROM comparisons
-				UNION SELECT compared_rid FROM comparisons
-			)`,
-			params: []
-		});
-	}
-
-	// a sort on a language column also needs the join
-	const sortCol = p.sort?.split('-')[1];
-	if (sortCol && NEEDS_LANG_JOIN.has(sortCol)) needsLangJoin = true;
-
-	return { conds, needsLangJoin };
+	if (p.sectionsOnly) filters.push(flagged(FLAG_SECTION));
+	return filters;
 }
 
-function orderBy(p: ListParams, fallback: string): string {
-	const s = (p.sort ?? '').trim();
-	if (s) {
-		const [dir, col] = s.split('-');
-		const sqlCol = SORT_COLUMNS[col];
-		if (sqlCol && (dir === 'asc' || dir === 'desc')) {
-			return `${sqlCol} ${dir === 'desc' ? 'DESC' : 'ASC'}, l.ord`;
-		}
-	}
-	return fallback;
+/** What makes a row belong on the headword list in the first place. */
+function entryKind(params: ListParams, conceptId?: string): Filter {
+	if (params.loanSourcesOnly) return flagged(FLAG_LOAN_SOURCE);
+	if (params.sectionsOnly) return flagged(FLAG_SECTION);
+	if (conceptId) return { not: { number: 'flags', mask: RELATION, in: [REL_UNLINKED] } };
+	return flagged(FLAG_ENTRY);
+}
+const NOT_REDIRECT: Filter = { not: { redirect: true } };
+
+/** Same search, field filters, entry types and Unicode matching as the Entries toolbar. */
+async function soundAncestors(proto: string, params: ListParams): Promise<number[]> {
+	const filters = await filtersOf(params, 'entries');
+	const { rids } = await select({
+		from: 'heads',
+		where: { all: [inLanguages([languageRid(proto)]), NOT_REDIRECT, entryKind(params), ...filters] }
+	});
+	return [...rids];
+}
+export async function getSoundAncestorIds(proto: string, params: ListParams): Promise<string[]> {
+	await loadLanguages();
+	return publicIds(await soundAncestors(proto, params));
 }
 
 // ---- list views (reflexes / entries / language lexicon) ------------------
@@ -815,530 +671,391 @@ export interface ListResult {
 }
 
 interface ListOpts {
-	mode: 'reflexes' | 'entries' | 'lexicon';
+	mode: Mode;
 	languageId?: string;
 	referenceId?: string;
 	conceptId?: string; // restrict to entries expressing this Concepticon concept
 	params: ListParams;
-	withOrigin?: boolean; // attach origin_lemma (reflexes/lexicon show it)
-}
-
-/** Per-entry extras for the entries view: parsed immediate ancestors, derived-term counts,
- * cross-family comparisons, and variant word lists, computed from the page's rows. */
-async function attachEntryExtras(rows: HLemma[]): Promise<void> {
-	if (!rows.length) return;
-	const idx = await ensureCore();
-	const rids = rows.map((r) => r.rid);
-	const [derived, parents, comparisons] = await Promise.all([
-		query<{ p: number; c: number }>(
-			`SELECT d.parent_rid AS p, COUNT(DISTINCT d.child_rid) AS c FROM edges d
-			 JOIN lem c2 ON c2.rowid = d.child_rid JOIN lem p2 ON p2.rowid = d.parent_rid
-			 WHERE d.parent_rid IN ${IN_JSON} AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-			   AND c2.origin_rid IS NULL AND c2.lang_rid IS p2.lang_rid GROUP BY d.parent_rid`,
-			[jsonList(rids)]
-		),
-		query<{
-			child: number;
-			rid: number;
-			word: string;
-			lang_rid: number | null;
-			origin_rid: number | null;
-			flags: number;
-			pos: number;
-		}>(
-			`SELECT child, rid, word, lang_rid, origin_rid, flags, pos FROM (
-			   SELECT c.rowid AS child, p.rowid AS rid, p.word, p.lang_rid, p.origin_rid,
-			          p.flags, -1 AS pos
-			     FROM lem c JOIN lem p ON p.rowid = c.origin_rid
-			    WHERE c.rowid IN ${IN_JSON}
-			   UNION ALL
-			   SELECT d.child_rid AS child, p.rowid AS rid, p.word, p.lang_rid, p.origin_rid,
-			          p.flags, COALESCE(d.pos, 0) AS pos
-			     FROM edges d JOIN lem p ON p.rowid = d.parent_rid
-			    WHERE d.child_rid IN ${IN_JSON}
-			      AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-			 ) ORDER BY child, pos, rid`,
-			[jsonList(rids), jsonList(rids)]
-		),
-		crossFamilyComparisonsByRid(rids)
-	]);
-	const dMap = new Map(derived.map((r) => [r.p, r.c]));
-	const ancestry = new Map<number, AncestorRef[]>();
-	for (const p of parents) {
-		const level = ancestry.get(p.child) ?? [];
-		const id = idx.idOf(p.rid);
-		if (!level.some((a) => a.id === id)) {
-			level.push({
-				id,
-				word: p.word,
-				lang: p.lang_rid != null ? langByRid(p.lang_rid)?.name : null,
-				kind: p.origin_rid ? 'reflex' : 'entry',
-				ocr: !!(p.flags & FLAG_OCR)
-			});
-			ancestry.set(p.child, level);
-		}
-	}
-	const parentOf = new Map<number, HLemma>();
-	for (const r of rows) for (const k of r.childRids) parentOf.set(k, r);
-	const allKids = [...parentOf.keys()];
-	const variants = allKids.length
-		? await query<{ rid: number; word: string; flags: number }>(
-				`SELECT rowid AS rid, word, flags FROM lem
-				 WHERE rowid IN ${IN_JSON} AND (flags & 7) = ${REL_VARIANT} AND link_rid IS NULL
-				 ORDER BY ord`,
-				[jsonList(allKids)]
-			)
-		: [];
-	const vf = new Map<number, string[]>();
-	const ovf = new Map<number, string[]>();
-	for (const v of variants) {
-		const parent = parentOf.get(v.rid);
-		if (!parent) continue;
-		(vf.get(parent.rid) ?? vf.set(parent.rid, []).get(parent.rid)!).push(v.word);
-		if (v.flags & FLAG_OCR)
-			(ovf.get(parent.rid) ?? ovf.set(parent.rid, []).get(parent.rid)!).push(v.word);
-	}
-	for (const r of rows) {
-		r.derived_count = dMap.get(r.rid) ?? 0;
-		r.variant_forms = vf.get(r.rid)?.join('\x1f') ?? null;
-		r.ocr_variant_forms = ovf.get(r.rid)?.join('\x1f') ?? null;
-		r.ancestry = ancestry.has(r.rid) ? [ancestry.get(r.rid)!] : [];
-		r.comparisons = comparisons.get(r.rid) ?? [];
-	}
-}
-
-function entryKindCondition(params: ListParams, conceptId?: string): Cond {
-	if (params.loanSourcesOnly) return { sql: `(l.flags & ${FLAG_LOAN_SOURCE}) != 0`, params: [] };
-	if (params.sectionsOnly) return { sql: `(l.flags & ${FLAG_SECTION}) != 0`, params: [] };
-	if (conceptId) return { sql: `(l.flags & 7) != ${REL_UNLINKED}`, params: [] };
-	return { sql: `(l.flags & ${FLAG_ENTRY}) != 0`, params: [] };
-}
-
-/** Same search, field filters, entry types and Unicode matching as the Entries toolbar. */
-export async function getSoundAncestorIds(proto: string, params: ListParams): Promise<string[]> {
-	const idx = await ensureCore();
-	const { conds } = await lemmaConditions(params, 'entries');
-	const all = [{ sql: NOT_REDIRECT, params: [] }, entryKindCondition(params), ...conds];
-	const rows = await query<{rid:number}>(
-		`SELECT l.rowid AS rid FROM lem l JOIN languages lang ON lang.rowid = l.lang_rid
-		 WHERE lang.id = ? AND ${all.map(c=>c.sql).join(' AND ')}`,
-		[proto,...all.flatMap(c=>c.params)], all.flatMap(c=>c.sets ?? [])
-	);
-	return rows.map(r=>idx.idOf(r.rid));
+	withOrigin?: boolean; // attach origin_lemma (not in mode 'entries')
 }
 
 export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 	const { mode, languageId, referenceId, conceptId, params } = opts;
-	await ensureCore();
 	const page = Math.max(1, params.page ?? 1);
-	const { conds, needsLangJoin } = await lemmaConditions(params, mode);
-
-	// base mode condition (see the v1 layer for semantics; redirect stubs are never listed)
-	const modeConds: Cond[] = [{ sql: NOT_REDIRECT, params: [] }];
-	if (mode === 'entries') modeConds.push(entryKindCondition(params, conceptId));
-	if (mode === 'lexicon' && languageId)
-		modeConds.push({ sql: 'l.lang_rid = ?', params: [langRidOf(languageId) ?? -1] });
-	// The reference's form list is precomputed (ref_lex) and already excludes redirect stubs, so
-	// even the filtered path is a rowid restriction rather than a scan of every lemma's citations.
-	let refRids: number[] | null = null;
-	if (referenceId) {
-		refRids = await referenceFormRids(referenceId);
-		modeConds.push({ sql: `l.rowid IN ${IN_JSON}`, params: [jsonList(refRids)] });
-	}
-
-	// concept restriction: entries that are the immediate etymon of a form mapped to the concept.
-	// The matching entry set is small, so it is resolved in JS (also yielding concept_match).
-	let conceptMatch: Map<number, number> | null = null;
-	let conceptLangMatch: Map<number, Set<number>> | null = null;
-	if (conceptId) {
-		const blob = await queryOne<{ rids: Uint8Array | null }>(
-			'SELECT rids FROM concepts WHERE id = ?',
-			[conceptId]
-		);
-		conceptMatch = new Map();
-		conceptLangMatch = new Map();
-		const linked = blob?.rids ? readDeltas(blob.rids) : [];
-		if (linked.length) {
-			const rows = await query<{ rid: number; origin_rid: number | null; lang_rid: number | null; flags: number }>(
-				`SELECT rowid AS rid, origin_rid, lang_rid, flags FROM lem WHERE rowid IN ${IN_JSON}`,
-				[jsonList(linked)]
-			);
-			for (const r of rows) {
-				if ((r.flags & 7) === REL_UNLINKED) continue;
-				const entry = r.origin_rid ?? r.rid;
-				conceptMatch.set(entry, (conceptMatch.get(entry) ?? 0) + 1);
-				if (r.lang_rid != null) {
-					const langs = conceptLangMatch.get(entry) ?? new Set<number>();
-					langs.add(r.lang_rid);
-					conceptLangMatch.set(entry, langs);
-				}
-			}
-		}
-		modeConds.push({ sql: `l.rowid IN ${IN_JSON}`, params: [jsonList([...conceptMatch.keys()])] });
-	}
-
-	const all = [...modeConds, ...conds];
-	const whereParams = all.flatMap((c) => c.params);
-	const whereSets = all.flatMap((c) => c.sets ?? []);
-	const whereSql = all.length ? 'WHERE ' + all.map((c) => c.sql).join(' AND ') : '';
-	const join = needsLangJoin ? 'JOIN languages lang ON lang.rowid = l.lang_rid' : '';
-
-	// Fast path 1: entries list with no filters/sort → partial index, no join, no temp sort.
-	const isDefaultEntries =
-		mode === 'entries' &&
-		!referenceId &&
-		!conceptId &&
-		!needsLangJoin &&
-		conds.length === 0 &&
-		!params.loanSourcesOnly &&
-		!(params.sort ?? '').trim();
-	// Fast path 2: per-language lexicon with no filters/sort → the language's `lex` rowid list.
-	const isDefaultLexicon =
-		mode === 'lexicon' &&
-		!!languageId &&
-		!referenceId &&
-		!conceptId &&
-		!needsLangJoin &&
-		conds.length === 0 &&
-		!(params.sort ?? '').trim();
-	// Fast path 3: a source's cited forms with no filters/sort → the reference's `lex` rowid list.
-	const isDefaultReference =
-		mode === 'reflexes' &&
-		!!refRids &&
-		!conceptId &&
-		!needsLangJoin &&
-		conds.length === 0 &&
-		!(params.sort ?? '').trim();
-
-	const hasFilters = conds.length > 0 || !!params.loanSourcesOnly || !!referenceId || !!conceptId;
-	let count: number;
-	if (refRids && conds.length === 0 && !conceptId && mode === 'reflexes') {
-		count = refRids.length; // ref_lex.lex already applies the listing's redirect exclusion
-	} else if (!hasFilters && mode === 'entries') {
-		count = await metaCount('total_entries');
-	} else if (!hasFilters && mode === 'reflexes') {
-		count = await metaCount('total_lexicon');
-	} else if (!hasFilters && mode === 'lexicon' && languageId) {
-		const r = await queryOne<{ c: number }>('SELECT lemma_count AS c FROM languages WHERE id = ?', [
-			languageId
-		]);
-		count = r?.c ?? 0;
-	} else if (conceptId) {
-		count = -1; // resolved below from the full matching set
-	} else {
-		const countRow = await queryOne<{ c: number }>(
-			`SELECT COUNT(*) AS c FROM lem l ${join} ${whereSql}`,
-			whereParams,
-			whereSets
-		);
-		count = countRow?.c ?? 0;
-	}
-
 	const offset = (page - 1) * PAGE_SIZE;
-	const fallbackOrder = 'l.ord';
-	const order = orderBy(params, fallbackOrder);
+	const [filters] = await Promise.all([filtersOf(params, mode), loadLanguages()]);
+	const order = sortOrder(params);
 
-	let rows: HLemma[];
-	if (isDefaultReference) {
-		rows = await lemmasByRids(refRids!.slice(offset, offset + PAGE_SIZE));
-	} else if (isDefaultLexicon) {
-		const lex = await queryOne<{ lex: Uint8Array | null }>(
-			'SELECT lex FROM languages WHERE id = ?',
-			[languageId]
-		);
-		const rids = readVarints(lex?.lex);
-		rows = await lemmasByRids(rids.slice(offset, offset + PAGE_SIZE));
-	} else if (isDefaultEntries) {
-		const raw = await query<RawLem>(
-			`SELECT ${LEM_COLS} FROM lem l INDEXED BY idx_entries_ord ${LEM_JOINS}
-			 WHERE (l.flags & ${FLAG_ENTRY}) != 0 AND l.link_rid IS NULL
-			 ORDER BY l.ord LIMIT ${PAGE_SIZE} OFFSET ${offset}`
-		);
-		rows = raw.map(hydrate);
-	} else if (conceptId && conceptMatch) {
-		// bounded set: fetch all matches, order + paginate here so concept_match can sort
-		const raw = await query<RawLem>(
-			`${LEM_SELECT} ${join} ${whereSql} ORDER BY ${order}`,
-			whereParams,
-			whereSets
-		);
-		let full = raw.map(hydrate);
-		for (const r of full) {
-			r.concept_match = conceptMatch.get(r.rid) ?? 0;
-			r.lang_count = conceptLangMatch?.get(r.rid)?.size ?? 0;
-		}
-		if (!(params.sort ?? '').trim())
-			full = full.sort((a, b) => (b.concept_match! - a.concept_match!) || a.order - b.order);
-		count = full.length;
-		rows = full.slice(offset, offset + PAGE_SIZE);
+	let count: number;
+	let rids: number[];
+	let matches: Map<number, { forms: number; langs: number }> | null = null;
+	const plain = !filters.length && !order && !conceptId && !params.loanSourcesOnly;
+	if (plain && (mode !== 'reflexes' || referenceId)) {
+		// An unfiltered list is stored, in parts, so only the part with this page is read.
+		const [table, owner, total] = await storedList(opts);
+		count = total;
+		rids = await listPage(table, owner, offset);
+	} else if (plain) {
+		const meta = await metadata();
+		count = meta.total_lexicon;
+		rids = await allWordsPage(offset);
 	} else {
-		const raw = await query<RawLem>(
-			`${LEM_SELECT} ${join} ${whereSql} ORDER BY ${order} LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
-			whereParams,
-			whereSets
-		);
-		rows = raw.map(hydrate);
+		const all: Filter[] = [NOT_REDIRECT];
+		if (mode === 'entries') all.push(entryKind(params, conceptId));
+		if (mode === 'lexicon' && languageId) all.push({ listed: 'lang_lex', owners: [languageRid(languageId)] });
+		if (referenceId) all.push({ listed: 'ref_lex', owners: await referencesWhere((r) => r.id === referenceId) });
+		if (conceptId) {
+			matches = await conceptEtyma(conceptId);
+			all.push({ rows: [...matches.keys()] });
+		}
+		const everything = !!matches && !order; // sorted here, by how many words match the concept
+		const found = await select({
+			from: mode === 'entries' ? 'heads' : 'lem',
+			where: { all: [...all, ...filters] },
+			order,
+			...(everything ? {} : { offset, limit: PAGE_SIZE })
+		});
+		count = found.count;
+		rids = [...found.rids];
+		if (matches && everything) {
+			const forms = (rid: number) => matches!.get(rid)?.forms ?? 0;
+			rids = rids.sort((a, b) => forms(b) - forms(a) || a - b).slice(offset, offset + PAGE_SIZE);
+		}
 	}
 
-	await attachLanguages(rows);
-	if (opts.withOrigin) await attachOrigin(rows);
-	await attachReferences(rows);
-	if (mode !== 'entries') await attachSubCounts(rows);
-	if (mode === 'entries') await attachEntryExtras(rows);
-
+	const rows = await (mode === 'entries'
+		? headsByRids(rids)
+		: lemmasByRids(rids, { origins: opts.withOrigin, subCounts: true }));
+	if (matches)
+		for (const r of rows) {
+			r.concept_match = matches.get(r.rid)?.forms ?? 0;
+			r.lang_count = matches.get(r.rid)?.langs ?? 0;
+		}
 	return { rows, count, page };
 }
 
-// ---- single-record lookups ------------------------------------------------
-
-const aliasGroupCache = new Map<string, Uint8Array | null>();
-
-/** Resolve a public id to its lem rowid, following legacy-id aliases first (they shadow). */
-async function canonicalRid(id: string): Promise<number | null> {
-	const idx = await ensureCore();
-	const key = aliasGroupKey(id);
-	if (key) {
-		if (!aliasGroupCache.has(key.prefix)) {
-			const g = await queryOne<{ data: Uint8Array }>('SELECT data FROM aliases WHERE prefix = ?', [
-				key.prefix
-			]);
-			aliasGroupCache.set(key.prefix, g?.data ?? null);
-		}
-		const g = aliasGroupCache.get(key.prefix);
-		if (g) {
-			const rid = aliasLookup(g, key.m);
-			if (rid != null) return rid;
-		}
+/** Which stored list an unfiltered view shows, and how long it is. */
+async function storedList(opts: ListOpts): Promise<[table: string, owner: number, count: number]> {
+	if (opts.referenceId) {
+		const [owner = -1] = await referencesWhere((r) => r.id === opts.referenceId);
+		const row = await queryOne<{ forms: number }>('SELECT forms FROM ref_stats WHERE ref_rid = ?', [owner]);
+		return ['ref_lex', owner, row?.forms ?? 0];
 	}
-	const miscAlias = await queryOne<{ lemma_rid: number }>(
-		'SELECT lemma_rid FROM aliases_misc WHERE alias = ?',
-		[id]
-	);
-	if (miscAlias) return miscAlias.lemma_rid;
-	return idx.ridOf(id);
+	if (opts.mode === 'lexicon') {
+		const language = languagesById.get(opts.languageId ?? '');
+		return ['lang_lex', language?.rid ?? -1, language?.lemma_count ?? 0];
+	}
+	return ['entry_lex', 0, (await metadata()).total_entries];
 }
+
+/** One page of a stored list, which may begin in one part and end in the next. */
+async function listPage(table: string, owner: number, offset: number): Promise<number[]> {
+	const first = Math.floor(offset / LIST_PART);
+	const last = Math.floor((offset + PAGE_SIZE - 1) / LIST_PART);
+	const parts = await query<{ data: Uint8Array }>(
+		`SELECT data FROM ${table} WHERE part BETWEEN ? AND ? ORDER BY part`,
+		[owner * LIST_PART + first, owner * LIST_PART + last]
+	);
+	const start = offset - first * LIST_PART;
+	return parts.flatMap((p) => readDeltas(p.data)).slice(start, start + PAGE_SIZE);
+}
+
+const redirects = once(async () =>
+	readDeltas((await queryOne<{ value: Uint8Array }>("SELECT value FROM meta WHERE key = 'redirects'"))?.value)
+);
+/** Every word is listed in display order except the retired entries that point elsewhere. */
+async function allWordsPage(offset: number): Promise<number[]> {
+	const [skipped, { total_lemmas }] = await Promise.all([redirects(), metadata()]);
+	let rid = offset + 1;
+	let i = 0;
+	while (i < skipped.length && skipped[i] <= rid) {
+		rid++;
+		i++;
+	}
+	const out: number[] = [];
+	for (; out.length < PAGE_SIZE && rid <= total_lemmas; rid++) {
+		if (skipped[i] === rid) i++;
+		else out.push(rid);
+	}
+	return out;
+}
+
+/** The headwords whose descendants express a concept, with how many words and languages do. */
+async function conceptEtyma(conceptId: string): Promise<Map<number, { forms: number; langs: number }>> {
+	const row = await queryOne<{ data: Uint8Array }>('SELECT data FROM concept_etyma WHERE concept_id = ?', [conceptId]);
+	const values = readVarints(row?.data);
+	const out = new Map<number, { forms: number; langs: number }>();
+	for (let i = 0, rid = 0; i < values.length; i += 3)
+		out.set((rid += values[i]), { forms: values[i + 1], langs: values[i + 2] });
+	return out;
+}
+
+// ---- single words ---------------------------------------------------------
 
 export async function getLemma(id: string): Promise<Lemma | null> {
 	const rid = await canonicalRid(id);
 	if (!rid) return null;
-	const [l] = await lemmasByRids([rid]);
-	if (!l) return null;
-	await attachLanguages([l]);
-	await attachOrigin([l]);
-	await Promise.all([attachReferences([l]), attachTextBlocks(l)]);
-	return l;
+	const [[lemma], texts] = await Promise.all([lemmasByRids([rid], { origins: true }), textsOf(rid)]);
+	if (lemma) attachTexts(lemma, texts);
+	return lemma ?? null;
 }
 
-interface RawComparisonPair {
-	id: string;
-	entry_rid: number;
-	compared_rid: number;
-	entry_word: string;
-	entry_gloss: string;
-	entry_language_id: string | null;
-	entry_language: string | null;
-	compared_word: string;
-	compared_gloss: string;
-	compared_language_id: string | null;
-	compared_language: string | null;
-	relation: CrossFamilyComparison['relation'];
-	direction: CrossFamilyComparison['direction'];
-	confidence: CrossFamilyComparison['confidence'];
-	evidence: string;
-	ref_id: string;
-	ref_short: string | null;
-	ref_source: string | null;
-	ref_progress: string | null;
-	ref_provenance: string | null;
-	ref_editor: string | null;
-	ref_ocr: boolean | number;
-	ref_lemma_count: number;
-	ref_unetymologised_count: number;
-	locator: string;
+interface TextRow {
+	position: number;
+	kind: string;
+	format: EntryTextBlock['format'];
+	content: string;
+	/** 1: part of the plain `etymology`; 2: all of it, and not a block of its own */
+	main: number;
+	/** the word's citation it belongs to, or else its own */
+	cite: number | null;
+	ref_rid: number | null;
+	locator: string | null;
 }
-
-/** Batch every comparison touching any requested entry, keyed from each endpoint's perspective. */
-async function crossFamilyComparisonsByRid(
-	rids: number[]
-): Promise<Map<number, CrossFamilyComparison[]>> {
-	const idx = await ensureCore();
-	const result = new Map<number, CrossFamilyComparison[]>();
-	if (!rids.length) return result;
-	const requested = new Set(rids);
-	const packed = jsonList(rids);
-	const rows = await query<RawComparisonPair>(
-		`SELECT c.id, c.entry_rid, c.compared_rid,
-		        source.word AS entry_word, source.gloss AS entry_gloss,
-		        source_lang.id AS entry_language_id, source_lang.name AS entry_language,
-		        compared.word AS compared_word, compared.gloss AS compared_gloss,
-		        compared_lang.id AS compared_language_id, compared_lang.name AS compared_language,
-		        c.relation, c.direction, c.confidence, c.evidence,
-		        r.id AS ref_id, r.short AS ref_short, r.source AS ref_source,
-		        r.progress AS ref_progress, r.provenance AS ref_provenance,
-		        r.editor AS ref_editor, r.ocr AS ref_ocr,
-		        r.lemma_count AS ref_lemma_count,
-		        r.unetymologised_count AS ref_unetymologised_count, c.locator
-		 FROM comparisons c
-		 JOIN lem source ON source.rowid = c.entry_rid
-		 JOIN lem compared ON compared.rowid = c.compared_rid
-		 LEFT JOIN languages source_lang ON source_lang.rowid = source.lang_rid
-		 LEFT JOIN languages compared_lang ON compared_lang.rowid = compared.lang_rid
-		 JOIN "references" r ON r.rowid = c.reference_rid
-		 WHERE c.entry_rid IN ${IN_JSON} OR c.compared_rid IN ${IN_JSON}
-		 ORDER BY CASE c.confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
-		          c.relation, c.id`,
-		[packed, packed]
+async function textsOf(rid: number): Promise<TextRow[]> {
+	const texts = await query<TextRow>(
+		`SELECT key % ${SLOTS} AS position, k.txt AS kind, f.txt AS format,
+		        COALESCE(texts.txt, (SELECT earlier.txt FROM texts earlier WHERE earlier.key = texts.same_as)) AS content,
+		        main, cite, ref_rid, locator
+		   FROM ${ofWords('texts')} JOIN text_kinds k ON k.rowid = kind_rid
+		   JOIN text_formats f ON f.rowid = format_rid ORDER BY key`,
+		[jsonList([rid])],
+		[rid]
 	);
+	await references.load(texts.map((t) => t.ref_rid));
+	return texts;
+}
+
+function attachTexts(lemma: HLemma, texts: TextRow[]): void {
+	const cited = texts.map((t): Citation | null => {
+		if (t.cite != null) return lemma.citations[t.cite];
+		return t.ref_rid ? { ref: t.ref_rid, locator: t.locator ?? '' } : null;
+	});
+	const main = texts.filter((t) => t.main);
+	if (main.length) lemma.etymology = main.map((t) => t.content).join('<!--addendum-->');
+	lemma.text_blocks = texts.flatMap(({ main, position, kind, format, content }, i): EntryTextBlock[] => {
+		if (main === 2) return [];
+		const reference = references.get(cited[i]?.ref);
+		return [
+			{
+				position,
+				kind,
+				format,
+				content,
+				source_id: reference?.id ?? null,
+				source_label: reference?.short ?? null,
+				source_citation: reference?.source ?? null,
+				source_progress: reference?.progress ?? null,
+				source_provenance: reference?.provenance ?? null,
+				source_editor: reference?.editor ?? null,
+				source_ocr: reference?.ocr ?? null,
+				source_lemma_count: reference?.lemma_count ?? null,
+				source_unetymologised_count: reference?.unetymologised_count ?? null,
+				locator: cited[i]?.locator || null
+			}
+		];
+	});
+}
+
+/** Every comparison touching any of these entries, from each one's point of view. */
+async function comparisonsOf(rids: number[]): Promise<Map<number, CrossFamilyComparison[]>> {
+	interface ComparisonRow extends Omit<CrossFamilyComparison, 'reference'> {
+		key: number;
+		compared_rid: number;
+		reference_rid: number;
+		locator: string;
+		entry_word: string;
+		entry_gloss: string;
+		entry_lang_rid: number | null;
+		compared_id: string;
+		compared_word: string;
+		compared_gloss: string;
+		compared_lang_rid: number | null;
+	}
+	const out = new Map<number, CrossFamilyComparison[]>();
+	if (!rids.length) return out;
+	const rows = await query<ComparisonRow>(
+		`SELECT * FROM comparisons WHERE key IN (
+		    SELECT key FROM ${ofWords('comparisons')} UNION SELECT comparison FROM ${ofWords('compared')})
+		 ORDER BY CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, relation, id`,
+		[jsonList(rids), jsonList(rids)],
+		rids
+	);
+	await Promise.all([loadLanguages(), references.load(rows.map((r) => r.reference_rid))]);
+	const requested = new Set(rids);
 	for (const row of rows) {
-		for (const currentRid of [row.entry_rid, row.compared_rid]) {
-			if (!requested.has(currentRid)) continue;
-			const currentIsSource = currentRid === row.entry_rid;
-			const otherRid = currentIsSource ? row.compared_rid : row.entry_rid;
+		const entryRid = wordOfKey(row.key);
+		remember(entryRid, row.entry_id);
+		remember(row.compared_rid, row.compared_id);
+		for (const rid of new Set([entryRid, row.compared_rid])) {
+			if (!requested.has(rid)) continue;
+			const other = rid === entryRid ? 'compared' : 'entry';
+			const language = languagesByRid.get(row[`${other}_lang_rid`] ?? 0);
 			const comparison: CrossFamilyComparison = {
 				id: row.id,
-				entry_id: idx.idOf(row.entry_rid),
-				compared_entry_id: idx.idOf(row.compared_rid),
-				other_id: idx.idOf(otherRid),
-				other_word: currentIsSource ? row.compared_word : row.entry_word,
-				other_gloss: currentIsSource ? row.compared_gloss : row.entry_gloss,
-				other_language_id: currentIsSource
-					? row.compared_language_id
-					: row.entry_language_id,
-				other_language: currentIsSource ? row.compared_language : row.entry_language,
+				entry_id: row.entry_id,
+				compared_entry_id: row.compared_id,
+				other_id: row[`${other}_id`],
+				other_word: row[`${other}_word`],
+				other_gloss: row[`${other}_gloss`],
+				other_language_id: language?.id ?? null,
+				other_language: language?.name ?? null,
 				relation: row.relation,
 				direction: row.direction,
 				confidence: row.confidence,
 				evidence: row.evidence,
-				reference: {
-					id: row.ref_id,
-					short: row.ref_short,
-					source: row.ref_source,
-					progress: row.ref_progress,
-					provenance: row.ref_provenance,
-					editor: row.ref_editor,
-					ocr: row.ref_ocr,
-					lemma_count: row.ref_lemma_count,
-					unetymologised_count: row.ref_unetymologised_count,
-					locator: row.locator
-				}
+				reference: { ...citedReference(row.reference_rid, null)!, locator: row.locator }
 			};
-			const list = result.get(currentRid) ?? [];
-			list.push(comparison);
-			result.set(currentRid, list);
+			out.set(rid, [...(out.get(rid) ?? []), comparison]);
 		}
 	}
-	return result;
+	return out;
 }
 
 /** Every article comparison touching this entry, regardless of which dictionary printed it. */
 export async function getCrossFamilyComparisons(id: string): Promise<CrossFamilyComparison[]> {
 	const rid = await canonicalRid(id);
-	if (!rid) return [];
-	return (await crossFamilyComparisonsByRid([rid])).get(rid) ?? [];
+	return (rid && (await comparisonsOf([rid])).get(rid)) || [];
 }
 
-async function attachTextBlocks(lemma: HLemma): Promise<void> {
-	lemma.text_blocks = await query<EntryTextBlock>(
-		`SELECT t.pos AS position, tk.txt AS kind, tf.txt AS format, tc.txt AS content,
-		        r.id AS source_id, r.short AS source_label, r.source AS source_citation,
-		        r.progress AS source_progress, r.provenance AS source_provenance,
-		        r.editor AS source_editor, r.ocr AS source_ocr,
-		        r.lemma_count AS source_lemma_count,
-		        r.unetymologised_count AS source_unetymologised_count, tl.txt AS locator
-		 FROM texts t
-		 JOIN text_kinds tk ON tk.rowid = t.kind_rid
-		 JOIN text_formats tf ON tf.rowid = t.format_rid
-		 JOIN text_contents tc ON tc.rowid = t.content_rid
-		 LEFT JOIN text_locators tl ON tl.rowid = t.locator_rid
-		 LEFT JOIN "references" r ON r.rowid = t.ref_rid
-		 WHERE t.lemma_rid = ? ORDER BY t.pos`,
-		[lemma.rid]
-	);
+// ---- the etymology graph --------------------------------------------------
+
+/** What pages show of a word that another one is linked to. */
+interface LinkedWord {
+	id: string;
+	word: string | null;
+	gloss: string | null;
+	lang_rid: number | null;
+	origin_rid: number | null;
+	counts: number | null;
+	flags: number;
 }
+/** A link other than a word's accepted origin: word formation, or an alternative etymology. It
+ *  comes with what pages show of the word at the other end. */
+interface Edge extends LinkedWord {
+	child: number;
+	parent: number;
+	kind: number;
+	rank: number;
+}
+const EDGE = 'kind, rank, id, word, gloss, lang_rid, origin_rid, counts, flags';
+/** The links of these words to their parents, in their original order. */
+async function parentEdges(children: number[]): Promise<(Edge & { pos: number | null; note: string | null })[]> {
+	const edges = await query<Edge & { pos: number | null; note: string | null }>(
+		`SELECT key / ${SLOTS} AS child, parent_rid AS parent, pos, note, ${EDGE}
+		   FROM ${ofWords('edges')} ORDER BY key`,
+		[jsonList(children)],
+		children
+	);
+	for (const e of edges) remember(e.parent, e.id);
+	return edges;
+}
+/** The links of these words to their children, in display order of the children. */
+async function childEdges(parents: number[]): Promise<Edge[]> {
+	const edges = await query<Edge>(
+		`SELECT edge / ${SLOTS} AS child, key / ${SLOTS} AS parent, ${EDGE}
+		   FROM ${ofWords('edges_down')} ORDER BY edge`,
+		[jsonList(parents)],
+		parents
+	);
+	for (const e of edges) remember(e.child, e.id);
+	return edges;
+}
+/** The child is a compound of the parent or derived from it. */
+const isFormation = (e: Edge): boolean => (e.kind === KIND_COMPONENT || e.kind === KIND_DERIVED) && e.rank === 1;
+const byPosition = (a: { pos: number | null }, b: { pos: number | null }): number => (a.pos ?? 0) - (b.pos ?? 0);
+
+/** The origins of those of these words that are stored far away from them, by the word's rid. */
+async function farOrigins(rids: number[]): Promise<Map<number, LinkedWord>> {
+	const rows = await query<LinkedWord & { rid: number }>(
+		`SELECT rid, id, word, gloss, lang_rid, origin_rid, counts, flags
+		   FROM far_origins WHERE rid IN ${IN_JSON}`,
+		[jsonList(rids)],
+		rids
+	);
+	return new Map(rows.map((r) => [r.rid, r]));
+}
+function linkedLemma(word: LinkedWord): LinkedLemma {
+	const language = languagesByRid.get(word.lang_rid ?? 0);
+	return {
+		id: word.id,
+		word: word.word ?? '',
+		gloss: word.gloss ?? '',
+		language_id: language?.id ?? '',
+		language,
+		relation: RELATION_NAME[word.flags & RELATION] ?? null,
+		reflex_count: word.counts === null ? undefined : Math.floor(word.counts / COUNT_STEP),
+		lang_count: word.counts === null ? undefined : word.counts % COUNT_STEP,
+		ocr: word.flags & FLAG_OCR ? 1 : 0
+	};
+}
+/** What links show, for words that are not at the end of one. */
+async function linkedWords(rids: Iterable<number | null>): Promise<Map<number, LinkedWord>> {
+	const [words] = await Promise.all([
+		columnsOf(rids, ['word', 'gloss', 'lang_rid', 'origin_rid', 'counts', 'flags']),
+		loadIds(rids)
+	]);
+	return new Map([...words].map(([rid, word]) => [rid, { id: idOf(rid), ...word }]));
+}
+const countsOf = (counts: number | null) => ({
+	reflex_count: Math.floor((counts ?? 0) / COUNT_STEP),
+	lang_count: (counts ?? 0) % COUNT_STEP
+});
 
 export interface EntryGraph {
 	ancestors: { id: string; word: string }[];
 	derived: { id: string; word: string; gloss: string; reflex_count: number; lang_count: number }[];
 }
 
-/** Client-side counterpart of the prerender query, used when a reflex entry was not emitted as HTML. */
+/** The words an entry is formed from, and those of its own language formed from it. */
 export async function getEntryGraph(id: string): Promise<EntryGraph> {
-	const idx = await ensureCore();
 	const rid = await canonicalRid(id);
 	if (!rid) return { ancestors: [], derived: [] };
-	const [ancestors, derived] = await Promise.all([
-		query<{ rid: number; word: string }>(
-			`SELECT l.rowid AS rid, l.word FROM edges d JOIN lem l ON l.rowid = d.parent_rid
-			 WHERE d.child_rid = ? AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-			 ORDER BY COALESCE(d.pos, 0), d.rowid`,
-			[rid]
-		),
-		query<{ rid: number; word: string; gloss: string; counts: number | null }>(
-			`SELECT DISTINCT l.rowid AS rid, l.word, l.gloss, l.counts
-			 FROM edges d JOIN lem l ON l.rowid = d.child_rid JOIN lem p ON p.rowid = d.parent_rid
-			 WHERE d.parent_rid = ? AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-			   AND l.origin_rid IS NULL AND l.lang_rid IS p.lang_rid ORDER BY l.ord`,
-			[rid]
-		)
-	]);
+	const [own, up, down] = await Promise.all([columnsOf([rid], ['lang_rid']), parentEdges([rid]), childEdges([rid])]);
+	const language = own.get(rid)?.lang_rid;
+	const terms = down.filter((e) => isFormation(e) && !e.origin_rid && e.lang_rid === language);
 	return {
-		ancestors: ancestors.map((r) => ({ id: idx.idOf(r.rid), word: r.word })),
-		derived: derived.map((r) => ({
-			id: idx.idOf(r.rid),
-			word: r.word,
-			gloss: r.gloss,
-			reflex_count: r.counts != null ? r.counts >> 10 : 0,
-			lang_count: r.counts != null ? r.counts % 1024 : 0
+		ancestors: up
+			.filter(isFormation)
+			.sort(byPosition)
+			.map((e) => ({ id: e.id, word: e.word ?? '' })),
+		derived: [...new Map(terms.map((e) => [e.child, e])).values()].map((e) => ({
+			id: e.id,
+			word: e.word ?? '',
+			gloss: e.gloss ?? '',
+			...countsOf(e.counts)
 		}))
 	};
 }
 
-/** Walk up the etymology graph from a node, level by level, nearest first. */
+/** Walk up the etymology graph from a node, level by level, nearest first: the accepted origin and
+ *  the parts a word is formed from. Alternative etymologies stay out of the chain; `getAlternates`
+ *  lists them at the node itself. */
 export async function getAncestryChain(startId: string): Promise<AncestorRef[][]> {
-	const idx = await ensureCore();
-	const startRid = idx.ridOf(startId);
-	if (!startRid) return [];
+	const start = await currentRid(startId);
+	if (!start) return [];
 	const levels: AncestorRef[][] = [];
-	const seen = new Set<number>([startRid]);
-	let frontier = [startRid];
-	for (let depth = 0; depth < 16 && frontier.length; depth++) {
-		// one step up: the rank-1 attestation edge target (uniform for all kinds), plus
-		// rank-1 component/derived parents; rank>=2 alternates stay out of the chain and are
-		// surfaced at the node via getAlternates instead
-		const viaOrigin = await query<{ pid: number }>(
-			`SELECT origin_rid AS pid FROM lem WHERE rowid IN ${IN_JSON} AND origin_rid IS NOT NULL`,
-			[jsonList(frontier)]
-		);
-		const viaDeriv = await query<{ pid: number }>(
-			`SELECT parent_rid AS pid FROM edges
-			 WHERE child_rid IN ${IN_JSON} AND kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND rank = 1`,
-			[jsonList(frontier)]
-		);
-		const pids = [...new Set([...viaOrigin, ...viaDeriv].map((r) => r.pid))].filter(
-			(p) => p && !seen.has(p)
-		);
-		if (!pids.length) break;
-		pids.forEach((p) => seen.add(p));
-		const rows = await query<{
-			rid: number;
-			word: string;
-			lang_rid: number | null;
-			olid: number | null;
-			flags: number;
-		}>(
-			`SELECT rowid AS rid, word, lang_rid, origin_rid AS olid, flags FROM lem WHERE rowid IN ${IN_JSON}`,
-			[jsonList(pids)]
-		);
+	const seen = new Set([start]);
+	let [words] = await Promise.all([linkedWords([start]), loadLanguages()]);
+	for (let depth = 0; depth < 16 && words.size; depth++) {
+		const rids = [...words.keys()].sort((a, b) => a - b);
+		const origins = unique(rids.map((rid) => words.get(rid)!.origin_rid));
+		const [accepted, edges] = await Promise.all([linkedWords(origins), parentEdges(rids)]);
+		words = new Map(origins.map((rid) => [rid, accepted.get(rid)!]));
+		for (const e of edges.filter(isFormation).sort(byPosition)) words.set(e.parent, e);
+		for (const rid of words.keys())
+			if (seen.has(rid)) words.delete(rid);
+			else seen.add(rid);
+		if (!words.size) break;
 		levels.push(
-			rows.map((r) => ({
-				id: idx.idOf(r.rid),
-				word: r.word,
-				lang: r.lang_rid != null ? langByRid(r.lang_rid)?.name : null,
-				kind: r.olid ? ('reflex' as const) : ('entry' as const),
-				ocr: !!(r.flags & FLAG_OCR)
+			[...words.values()].map((word) => ({
+				id: word.id,
+				word: word.word ?? '',
+				lang: languagesByRid.get(word.lang_rid ?? 0)?.name ?? null,
+				kind: word.origin_rid ? 'reflex' : 'entry',
+				ocr: !!(word.flags & FLAG_OCR)
 			}))
 		);
-		frontier = pids;
 	}
 	return levels;
 }
@@ -1357,121 +1074,109 @@ export interface DerivedNode {
  *  root's own language: a compound built on this etymon in a descendant language is one of its
  *  reflexes (see getEntryAlignment's `derivatives`), not a derived term. */
 export async function getDerivedTree(rootId: string, maxNodes = 800): Promise<DerivedNode[]> {
-	const idx = await ensureCore();
-	const rootRid = idx.ridOf(rootId);
-	if (!rootRid) return [];
-	const root = await queryOne<{ lang_rid: number | null }>('SELECT lang_rid FROM lem WHERE rowid = ?', [rootRid]);
-	const childrenOf = new Map<number, number[]>();
-	const seen = new Set<number>([rootRid]);
-	let frontier = [rootRid];
-	let total = 0;
-	for (let depth = 0; depth < 12 && frontier.length && total < maxNodes; depth++) {
-		const edges = await query<{ p: number; c: number }>(
-			`SELECT d.parent_rid AS p, d.child_rid AS c FROM edges d
-			 JOIN lem l ON l.rowid = d.child_rid
-			 WHERE d.parent_rid IN ${IN_JSON} AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-			   AND l.origin_rid IS NULL AND l.lang_rid IS ?
-			 ORDER BY d.child_rid`,
-			[jsonList(frontier), root?.lang_rid ?? null]
-		);
+	const root = await currentRid(rootId);
+	if (!root) return [];
+	const [own, firstEdges] = await Promise.all([columnsOf([root], ['lang_rid']), childEdges([root])]);
+	const language = own.get(root)?.lang_rid ?? null;
+	const placed = new Map<number, DerivedNode>();
+	const top: DerivedNode[] = [];
+	const seen = new Set([root]);
+	let edges = firstEdges;
+	for (let depth = 0; depth < 12 && placed.size < maxNodes; depth++) {
 		const next: number[] = [];
-		for (const { p, c } of edges) {
-			if (seen.has(c) || total >= maxNodes) continue;
-			seen.add(c);
-			total++;
-			const arr = childrenOf.get(p);
-			if (arr) arr.push(c);
-			else childrenOf.set(p, [c]);
-			next.push(c);
+		for (const e of edges) {
+			if (!isFormation(e) || seen.has(e.child) || placed.size >= maxNodes) continue;
+			if (e.origin_rid || e.lang_rid !== language) continue;
+			seen.add(e.child);
+			const { reflex_count, lang_count } = countsOf(e.counts);
+			const term: DerivedNode = {
+				id: e.id,
+				word: e.word ?? '',
+				gloss: e.gloss ?? '',
+				reflex_count: e.counts == null ? undefined : reflex_count,
+				lang_count: e.counts == null ? undefined : lang_count,
+				ocr: !!(e.flags & FLAG_OCR),
+				children: []
+			};
+			placed.set(e.child, term);
+			(placed.get(e.parent)?.children ?? top).push(term);
+			next.push(e.child);
 		}
-		frontier = next;
+		if (!next.length) break;
+		edges = await childEdges(next);
 	}
-	const nodeRids = [...seen].filter((r) => r !== rootRid);
-	const rows = nodeRids.length
-		? await query<{ rid: number; word: string; gloss: string; counts: number | null; ord: number; flags: number }>(
-				`SELECT rowid AS rid, word, gloss, counts, ord, flags FROM lem WHERE rowid IN ${IN_JSON}`,
-				[jsonList(nodeRids)]
-			)
-		: [];
-	const info = new Map(
-		rows.map((r) => [
-			r.rid,
-			{
-				id: idx.idOf(r.rid),
-				word: r.word,
-				gloss: r.gloss,
-				reflex_count: r.counts != null ? r.counts >> 10 : undefined,
-				lang_count: r.counts != null ? r.counts % 1024 : undefined,
-				ocr: !!(r.flags & FLAG_OCR)
-			}
-		])
-	);
-	const orderOf = new Map(rows.map((r) => [r.rid, r.ord]));
-	const build = (rid: number): DerivedNode => {
-		const r = info.get(rid)!;
-		const kids = (childrenOf.get(rid) ?? []).sort(
-			(a, b) => (orderOf.get(a) ?? 0) - (orderOf.get(b) ?? 0)
-		);
-		return { ...r, children: kids.map(build) };
-	};
-	return (childrenOf.get(rootRid) ?? [])
-		.sort((a, b) => (orderOf.get(a) ?? 0) - (orderOf.get(b) ?? 0))
-		.map(build);
+	return top;
 }
 
-/** Comma-listed alternates of a reflex (its reflex-variants), for the reflex page. */
-export async function getReflexVariants(reflexId: string): Promise<Lemma[]> {
-	const idx = await ensureCore();
-	const rid = idx.ridOf(reflexId);
-	if (!rid) return [];
-	const kids = await childRidsOf(rid);
-	if (!kids.length) return [];
-	const rows = await query<RawLem>(
-		`${LEM_SELECT} WHERE l.rowid IN ${IN_JSON} AND (l.flags & 7) = ${REL_VARIANT} ORDER BY l.ord`,
-		[jsonList(kids)]
-	);
-	const vs = rows.map(hydrate);
-	await attachLanguages(vs);
-	await attachReferences(vs);
-	return vs;
+export interface AlternateEtymon {
+	id: string; // proposed parent id
+	word: string;
+	gloss: string;
+	kind: string; // reflex | borrowed | variant
+	rank: number;
+	note: string | null; // review marker or source attribution
+	lang?: string | null;
+	isEntry: boolean; // link to /entries vs /reflexes
 }
+
+/** Rank>=2 alternate-etymology hypotheses of one node ("also proposed: from X"). */
+export async function getAlternates(id: string): Promise<AlternateEtymon[]> {
+	const rid = await currentRid(id);
+	if (!rid) return [];
+	const [edges] = await Promise.all([parentEdges([rid]), loadLanguages()]);
+	const KINDS: Record<number, string> = { 1: 'reflex', 2: 'variant', 3: 'borrowed', 5: 'component', 6: 'derived' };
+	return edges
+		.filter((e) => e.rank >= 2)
+		.sort((a, b) => a.rank - b.rank)
+		.map((e) => ({
+			id: e.id,
+			word: e.word ?? '',
+			gloss: e.gloss ?? '',
+			kind: KINDS[e.kind] ?? String(e.kind),
+			rank: e.rank,
+			note: e.note,
+			lang: languagesByRid.get(e.lang_rid ?? 0)?.name ?? null,
+			isEntry: !e.origin_rid
+		}));
+}
+
+// ---- languages, tags and sources: stored rollups --------------------------
 
 export async function getLanguage(id: string): Promise<Language | null> {
-	return queryOne<Language>(`SELECT ${LANGUAGE_COLS} FROM languages WHERE id = ?`, [id]);
+	await loadLanguages();
+	return languagesById.get(id) ?? null;
+}
+
+interface LanguageStats {
+	forms: number;
+	unlinked: number;
+	tags: Uint8Array;
+	refs: Uint8Array;
+	origins: Uint8Array;
+}
+async function languageStats(languageId: string): Promise<LanguageStats | null> {
+	await loadLanguages();
+	return queryOne<LanguageStats>('SELECT * FROM lang_stats WHERE lang_rid = ?', [languageRid(languageId)]);
 }
 
 /** Structured tags attested by at least one row in a language. */
 export async function getLanguageTags(languageId: string): Promise<string[]> {
-	await ensureCore();
-	const rows = await query<{ tagset_rid: number }>(
-		`SELECT DISTINCT tagset_rid FROM lem WHERE lang_rid = ? AND tagset_rid IS NOT NULL`,
-		[langRidOf(languageId) ?? -1]
-	);
-	return [...new Set(rows.flatMap((r) => (tagsetsByRid[r.tagset_rid - 1] ?? '').split(/\s+/).filter(Boolean)))];
+	const rids = readVarints((await languageStats(languageId))?.tags);
+	await tags.load(rids);
+	return rids.map((rid) => tags.get(rid)!.txt);
 }
 
 /** Every structured tag in the corpus with its row count — for the (auto-built) tag filter. */
 export async function getAllTags(): Promise<{ tag: string; count: number }[]> {
-	await ensureCore();
-	const rows = await query<{ tagset_rid: number; c: number }>(
-		`SELECT tagset_rid, COUNT(*) AS c FROM lem WHERE tagset_rid IS NOT NULL GROUP BY tagset_rid`
-	);
-	const counts = new Map<string, number>();
-	for (const r of rows)
-		for (const t of (tagsetsByRid[r.tagset_rid - 1] ?? '').split(/\s+/).filter(Boolean))
-			counts.set(t, (counts.get(t) ?? 0) + r.c);
-	return [...counts.entries()]
-		.map(([tag, count]) => ({ tag, count }))
+	return (await tags.all())
+		.filter((t) => t.forms)
+		.map((t) => ({ tag: t.txt, count: t.forms }))
 		.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
 /** Dialect-tag definitions retain the geography and Glottolog metadata removed from languages. */
 export async function getLanguageDialects(languageId: string): Promise<Dialect[]> {
-	return query<Dialect>(
-		`SELECT * FROM dialects WHERE language_id = ? AND lemma_count > 0
-		 ORDER BY name, id`,
-		[languageId]
-	);
+	return (await getAllDialects()).filter((d) => d.language_id === languageId);
 }
 
 export interface OriginSlice {
@@ -1482,6 +1187,10 @@ export interface OriginSlice {
 	color?: string; // explicit slice colour (used by the references donut; else clade-derived)
 	reference?: Reference; // when the slice *is* a source, so a legend can show its pill and card
 }
+const languageSlice = ([rid, count]: [number, number]): OriginSlice => {
+	const l = languagesByRid.get(rid);
+	return { lang: l?.id ?? String(rid), name: l?.name ?? String(rid), clade: l?.clade ?? null, count };
+};
 
 /** Deterministic distinct colour for a reference slice (no clade to key off). */
 function refColor(s: string): string {
@@ -1492,96 +1201,69 @@ function refColor(s: string): string {
 
 /** For one language, the distribution of its reflexes across the references that cite them. */
 export async function getReferenceDistribution(languageId: string): Promise<OriginSlice[]> {
-	await ensureCore();
-	await ensureCites();
-	const rows = await query<{ cites: Uint8Array }>(
-		'SELECT cites FROM lem WHERE lang_rid = ? AND cites IS NOT NULL',
-		[langRidOf(languageId) ?? -1]
-	);
-	const perRef = new Map<number, number>(); // ref rowid → cited-lemma count
-	for (const r of rows) {
-		const refs = new Set<number>();
-		for (const cid of readVarints(r.cites)) {
-			const c = citesCache!.get(cid);
-			if (c) refs.add(c.ref);
-		}
-		for (const ref of refs) perRef.set(ref, (perRef.get(ref) ?? 0) + 1);
-	}
-	return [...perRef.entries()]
-		.map(([refRid, c]) => {
-			const ref = referencesByRid!.get(refRid);
-			const short = ref?.short || ref?.id || String(refRid);
-			return {
-				lang: ref?.id ?? String(refRid),
-				name: short,
-				clade: null,
-				count: c,
-				color: refColor(short),
-				reference: ref
-			};
+	const counts = readPairs((await languageStats(languageId))?.refs);
+	await references.load(counts.map(([rid]) => rid));
+	return counts
+		.map(([rid, count]) => {
+			const reference = references.get(rid);
+			const name = reference?.short || reference?.id || String(rid);
+			return { lang: reference?.id ?? String(rid), name, clade: null, count, color: refColor(name), reference };
 		})
 		.sort((a, b) => b.count - a.count);
 }
 
 /** For one language, the distribution of its reflexes by the language of their immediate origin. */
 export async function getOriginLangDistribution(languageId: string): Promise<OriginSlice[]> {
-	await ensureCore();
-	const rows = await query<{ lrid: number; c: number }>(
-		`SELECT o.lang_rid AS lrid, COUNT(*) AS c
-		 FROM lem r JOIN lem o ON o.rowid = r.origin_rid
-		 WHERE r.lang_rid = ? AND (r.flags & 7) IN (${REL_REFLEX}, ${REL_BORROWED})
-		 GROUP BY o.lang_rid ORDER BY c DESC`,
-		[langRidOf(languageId) ?? -1]
-	);
-	const slices: OriginSlice[] = rows.map((r) => {
-		const l = langByRid(r.lrid);
-		return { lang: l?.id ?? String(r.lrid), name: l?.name ?? String(r.lrid), clade: l?.clade ?? null, count: r.c };
-	});
-	const un = await queryOne<{ c: number }>(
-		`SELECT COUNT(*) AS c FROM lem WHERE lang_rid = ? AND (flags & 7) = ${REL_UNLINKED}`,
-		[langRidOf(languageId) ?? -1]
-	);
-	if (un?.c) slices.push({ lang: '__unetym', name: 'unetymologised', clade: null, count: un.c });
+	const stats = await languageStats(languageId);
+	const slices = readPairs(stats?.origins).map(languageSlice).sort((a, b) => b.count - a.count);
+	if (stats?.unlinked)
+		slices.push({ lang: '__unetym', name: 'unetymologised', clade: null, count: stats.unlinked });
 	return slices;
 }
 
 export async function getReference(id: string): Promise<Reference | null> {
-	return queryOne<Reference>('SELECT * FROM "references" WHERE id = ?', [id]);
+	return (await references.all()).find((r) => r.id === id) ?? null;
 }
 
 export async function listReferences(): Promise<Reference[]> {
-	return query<Reference>('SELECT * FROM "references" ORDER BY short');
+	return query<Reference>('SELECT * FROM "references" ORDER BY short, id');
 }
 
-/** Reference choices for the Source column filters. Uses the citation cache already needed by
- * list queries, avoiding a second copy of the bibliography in browser memory. */
+/** Reference choices for the Source column filters. */
 export async function getFilterReferences(): Promise<Reference[]> {
-	await ensureCites();
-	return [...referencesByRid!.values()].sort((a, b) =>
-		(a.short || a.id).localeCompare(b.short || b.id)
+	return [...(await references.all())].sort(
+		(a, b) => (a.short || a.id).localeCompare(b.short || b.id) || a.id.localeCompare(b.id)
 	);
 }
 
-/** Distribution of every lemma cited by one reference over its attested languages, read from the
- *  reference's precomputed rollup (`ref_lex.langs`) rather than counted by scanning `lem`. */
+/** Distribution of every lemma cited by one reference over its attested languages. */
 export async function getReferenceLanguageDistribution(referenceId: string): Promise<OriginSlice[]> {
-	await ensureCore();
-	await ensureCites();
-	const rid = refRidOf(referenceId);
-	if (rid == null) return [];
-	const row = await queryOne<{ langs: Uint8Array | null }>(
-		'SELECT langs FROM ref_lex WHERE ref_rid = ?',
-		[rid]
-	);
-	return readVarintPairs(row?.langs)
-		.map(([lrid, count]) => {
-			const l = langByRid(lrid);
-			return { lang: l?.id ?? String(lrid), name: l?.name ?? String(lrid), clade: l?.clade ?? null, count };
-		})
+	const [row] = await Promise.all([
+		queryOne<{ langs: Uint8Array }>(
+			'SELECT langs FROM ref_stats WHERE ref_rid = (SELECT rowid FROM "references" WHERE id = ?)',
+			[referenceId]
+		),
+		loadLanguages()
+	]);
+	return readPairs(row?.langs)
+		.map(languageSlice)
 		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-// ---- entry page (headword + grouped reflexes + map dots) -----------------
+/** Languages that carry rows in a list view, for the Language column's picker: those with a
+ *  headword or loan source, or all with any word. */
+export async function getFilterLanguages(mode: 'entries' | 'reflexes'): Promise<Language[]> {
+	return (await loadLanguages())
+		.filter((l) => (mode === 'entries' ? l.has_heads : l.lemma_count > 0))
+		.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+/** Dialects actually present in a list mode, for inclusion beside base languages in its picker. */
+export async function getFilterDialects(mode: 'entries' | 'reflexes'): Promise<Dialect[]> {
+	return (await getAllDialects()).filter((d) => mode === 'reflexes' || d.entry_count > 0);
+}
+
+// ---- entry page: reflexes, variants and alignments ------------------------
 
 export interface EntryReflexes {
 	groups: CognateGroup[];
@@ -1597,96 +1279,83 @@ export function parseCognateset(key: string | null): { code: string | null; labe
 	return { code: key.slice(0, idx), label: key.slice(idx + 1) };
 }
 
-/** Variant forms of a node = its variant-kind children (in v3 a variant's edge points at its
- *  true target, so head variants of an entry and alternates of a reflex are one shape). */
+/** Variant forms of a node: head variants of an entry and alternates of a reflex are one shape. */
 export async function getEntryVariants(entryId: string): Promise<Lemma[]> {
-	const idx = await ensureCore();
-	const rid = idx.ridOf(entryId);
+	const rid = await currentRid(entryId);
 	if (!rid) return [];
-	const kids = await childRidsOf(rid);
-	if (!kids.length) return [];
-	const rows = await query<RawLem>(
-		`${LEM_SELECT} WHERE l.rowid IN ${IN_JSON} AND (l.flags & 7) = ${REL_VARIANT}
-		 ORDER BY l.ord`,
-		[jsonList(kids)]
-	);
-	const variants = rows.map(hydrate);
-	await attachLanguages(variants);
-	await attachReferences(variants);
-	return variants;
+	const children = await columnsOf(await childrenOf(rid), ['flags']);
+	return lemmasByRids(withRelation(children, [REL_VARIANT]));
+}
+export const getReflexVariants = getEntryVariants;
+
+/** Words borrowed from this one. */
+export async function getBorrowedReflexes(reflexId: string): Promise<Lemma[]> {
+	const rid = await currentRid(reflexId);
+	if (!rid) return [];
+	const children = await columnsOf(await childrenOf(rid), ['flags']);
+	return lemmasByRids(withRelation(children, [REL_BORROWED]));
 }
 
-/** The reflexes of an entry: its rank-1 children plus SECONDARY reflexes — forms whose accepted
- *  etymon is elsewhere but which carry a rank>=2 alternate-etymology edge into this entry. */
-async function entryChildRows(entryRid: number, relations: number[]): Promise<HLemma[]> {
-	const kids = await childRidsOf(entryRid);
-	const relList = relations.join(', ');
-	const rows = await query<RawLem & { secondary: number }>(
-		`SELECT ${LEM_COLS}, 0 AS secondary FROM lem l ${LEM_JOINS}
-		   WHERE l.rowid IN ${IN_JSON} AND (l.flags & 7) IN (${relList})
-		 UNION ALL
-		 SELECT ${LEM_COLS}, 1 AS secondary FROM lem l ${LEM_JOINS}
-		   WHERE l.origin_rid IS NOT NULL AND (l.flags & 7) IN (${relList})
-		     AND l.rowid IN (SELECT child_rid FROM edges WHERE parent_rid = ? AND rank >= 2)
-		 ORDER BY l.ord`,
-		[jsonList(kids), entryRid]
-	);
-	return rows.map(hydrate);
+/**
+ * The words that may be reflexes of an entry or formed from it. `sort` tells which are: the
+ * reflexes, and the forms of other languages that are built on the entry.
+ * `secondary` reflexes have their accepted etymon elsewhere but carry an alternative etymology
+ * that leads here.
+ */
+async function descendantsOf(entryRid: number) {
+	const [own, children, edges] = await Promise.all([
+		columnsOf([entryRid], ['lang_rid']),
+		childrenOf(entryRid),
+		childEdges([entryRid])
+	]);
+	const direct = new Set(children);
+	const proposed = new Set(edges.filter((e) => e.rank >= 2).map((e) => e.child));
+	// A component repeated within a word counts once, and as a component rather than a base.
+	const formed = new Map<number, number>();
+	for (const e of edges.filter(isFormation)) formed.set(e.child, Math.min(e.kind, formed.get(e.child) ?? e.kind));
+	const sort = (words: HLemma[]) => {
+		const language = languagesByRid.get(own.get(entryRid)?.lang_rid ?? 0)?.id;
+		const reflexes: HLemma[] = [];
+		const derivatives = new Map<HLemma, number>();
+		for (const word of words) {
+			if (word.origin_lemma_id && (word.relation === 'reflex' || word.relation === 'borrowed')) {
+				if (direct.has(word.rid)) reflexes.push(word);
+				else if (proposed.has(word.rid)) reflexes.push(Object.assign(word, { secondary: 1 }));
+			}
+			const kind = formed.get(word.rid);
+			if (kind && !word.origin_lemma_id && word.language_id !== language) derivatives.set(word, kind);
+		}
+		return { reflexes, derivatives };
+	};
+	return { rids: unique([...children, ...proposed, ...formed.keys()]).sort((a, b) => a - b), sort };
 }
 
 export async function getEntryReflexes(entryId: string): Promise<EntryReflexes> {
-	const idx = await ensureCore();
-	const entryRid = idx.ridOf(entryId);
+	const entryRid = await currentRid(entryId);
 	if (!entryRid) return { groups: [], langGroups: [], total: 0 };
-	const reflexes = await entryChildRows(entryRid, [REL_REFLEX, REL_BORROWED]);
-	await attachLanguages(reflexes);
-	await attachReferences(reflexes);
-	await attachSubCounts(reflexes);
-	const total = reflexes.length;
+	const { rids, sort } = await descendantsOf(entryRid);
+	const { reflexes } = sort(await lemmasByRids(rids, { subCounts: true }));
 
-	// group by cognateset, then by language (mirrors app.py:336-381)
-	const byCog = new Map<string | null, Lemma[]>();
-	for (const r of reflexes) {
-		const key = r.cognateset || null;
-		const arr = byCog.get(key);
-		if (arr) arr.push(r);
-		else byCog.set(key, [r]);
-	}
-	const groups: CognateGroup[] = [];
-	const keys = [...byCog.keys()].sort((a, b) => {
-		if (a === null) return 1;
-		if (b === null) return -1;
-		return (byCog.get(a)![0].id ?? '').localeCompare(byCog.get(b)![0].id ?? '');
-	});
-	const langComparator = (a: Lemma, b: Lemma) =>
-		(a.language!.order - b.language!.order) || a.language!.name.localeCompare(b.language!.name);
-	for (const key of keys) {
-		const members = byCog.get(key)!.slice().sort(langComparator);
-		const byLang: Array<[Language, Lemma[]]> = [];
-		let cur: [Language, Lemma[]] | null = null;
-		for (const m of members) {
-			if (!cur || cur[0].id !== m.language!.id) {
-				cur = [m.language!, [m]];
-				byLang.push(cur);
-			} else cur[1].push(m);
+	const byLanguage = (rows: HLemma[]): Array<[Language, Lemma[]]> => {
+		const out: Array<[Language, Lemma[]]> = [];
+		const sorted = [...rows].sort(
+			(a, b) => a.language!.order - b.language!.order || a.language!.name.localeCompare(b.language!.name)
+		);
+		for (const row of sorted) {
+			if (out.at(-1)?.[0].id === row.language!.id) out.at(-1)![1].push(row);
+			else out.push([row.language!, [row]]);
 		}
-		groups.push([key, byLang]);
-	}
-
-	const langSorted = reflexes.slice().sort(langComparator);
-	const langGroups: Array<[Language, Lemma[]]> = [];
-	let curL: [Language, Lemma[]] | null = null;
-	for (const r of langSorted) {
-		if (!curL || curL[0].id !== r.language!.id) {
-			curL = [r.language!, [r]];
-			langGroups.push(curL);
-		} else curL[1].push(r);
-	}
-
-	return { groups, langGroups, total };
+		return out;
+	};
+	const bySet = new Map<string | null, HLemma[]>();
+	for (const r of reflexes) bySet.set(r.cognateset || null, [...(bySet.get(r.cognateset || null) ?? []), r]);
+	const groups = [...bySet.entries()]
+		.sort(([a, [first]], [b, [second]]) =>
+			a === null ? 1 : b === null ? -1 : (first.id ?? '').localeCompare(second.id ?? '')
+		)
+		.map(([key, rows]): CognateGroup => [key, byLanguage(rows)]);
+	return { groups, langGroups: byLanguage(reflexes), total: reflexes.length };
 }
-
-// ---- descent + sound-change (materialised alignments) --------------------
 
 export interface AlignSeg {
 	pos: number;
@@ -1717,360 +1386,75 @@ export interface ReflexConcept {
 	category: string;
 }
 
-// alignment metadata caches (symbols / pairs / contexts / the cell dictionary)
-interface AlignMeta {
-	symbol: Map<number, string>;
-	symbolIdOf: Map<string, number>;
-	pair: Map<number, { e: number; r: number; c: number }>;
-	context: Map<number, { p: number; n: number }>;
-	cells: { pairId: number; ctxId: number }[];
-}
-let alignMeta: AlignMeta | null = null;
-let alignMetaPromise: Promise<AlignMeta> | null = null;
-
-async function ensureAlignMeta(): Promise<AlignMeta> {
-	if (alignMeta) return alignMeta;
-	if (!alignMetaPromise) {
-		alignMetaPromise = (async () => {
-			const [symbols, pairs, contexts, cellsRow] = await Promise.all([
-				query<{ id: number; value: string }>('SELECT id, value FROM symbols'),
-				query<{ id: number; etymon_sid: number; reflex_sid: number; change_sid: number }>(
-					'SELECT id, etymon_sid, reflex_sid, change_sid FROM align_pair'
-				),
-				query<{ id: number; prev_sid: number; next_sid: number }>(
-					'SELECT id, prev_sid, next_sid FROM align_context'
-				),
-				queryOne<{ data: Uint8Array }>('SELECT data FROM cells')
-			]);
-			alignMeta = {
-				symbol: new Map(symbols.map((s) => [s.id, s.value])),
-				symbolIdOf: new Map(symbols.map((s) => [s.value, s.id])),
-				pair: new Map(pairs.map((p) => [p.id, { e: p.etymon_sid, r: p.reflex_sid, c: p.change_sid }])),
-				context: new Map(contexts.map((c) => [c.id, { p: c.prev_sid, n: c.next_sid }])),
-				cells: cellsRow ? readCellDict(cellsRow.data) : []
-			};
-			return alignMeta;
-		})();
-	}
-	return alignMetaPromise;
-}
-
-/** Decode one form's segs blob into AlignSeg[] (etymonIdx = running non-gap count). */
-function decodeSegs(meta: AlignMeta, blob: Uint8Array | null): AlignSeg[] {
-	const cellIds = readVarints(blob);
-	const out: AlignSeg[] = [];
-	let idxCount = 0;
-	for (let pos = 0; pos < cellIds.length; pos++) {
-		const cell = meta.cells[cellIds[pos] - 1];
-		const pair = meta.pair.get(cell.pairId)!;
-		const etymonSeg = meta.symbol.get(pair.e) ?? '';
-		let etymonIdx = -1;
-		if (etymonSeg !== '') {
-			etymonIdx = idxCount;
-			idxCount++;
-		}
-		out.push({
-			pos,
-			etymonIdx,
-			etymonSeg,
-			reflexSeg: meta.symbol.get(pair.r) ?? '',
-			change: etymonSeg && segmentKey(etymonSeg) === segmentKey(meta.symbol.get(pair.r) ?? '')
-				? 'kept' : meta.symbol.get(pair.c) ?? ''
+/** The alignment of each word to its origin, segment by segment (empty where there is none). */
+async function segmentsOf(rids: number[]): Promise<AlignSeg[][]> {
+	if (!rids.length) return [];
+	const { starts, members, pairs } = await alignments(rids);
+	const kinds = pairs.map((p) => ({
+		etymonSeg: p.etymon,
+		reflexSeg: p.reflex,
+		change: p.etymon && segmentKey(p.etymon) === segmentKey(p.reflex) ? 'kept' : p.change
+	}));
+	return rids.map((_, i) => {
+		let next = 0; // etymon segments so far
+		return Array.from(members.subarray(starts[i], starts[i + 1]), (pair, pos) => {
+			const kind = kinds[pair];
+			return { pos, etymonIdx: kind.etymonSeg ? next++ : -1, ...kind };
 		});
-	}
-	return out;
+	});
+}
+
+/** The curated meanings of these words, by rid; each list is in alphabetical order. */
+async function conceptsOf(rids: number[]): Promise<Map<number, ReflexConcept[]>> {
+	if (!rids.length) return new Map();
+	const rows = await query<{ rid: number; data: Uint8Array }>(
+		`SELECT rid, data FROM form_concepts WHERE rid IN ${IN_JSON}`,
+		[jsonList(rids)],
+		rids
+	);
+	const lists = new Map(rows.map((r) => [r.rid, readVarints(r.data)]));
+	await concepts.load([...lists.values()].flat());
+	const pick = (id: number): ReflexConcept => ({ id, name: concepts.get(id)!.name, category: concepts.get(id)!.category });
+	return new Map([...lists].map(([rid, ids]) => [rid, ids.map(pick)]));
 }
 
 export async function getEntryAlignment(entryId: string): Promise<EntryAlignment> {
-	const idx = await ensureCore();
-	const meta = await ensureAlignMeta();
-	const entryRid = idx.ridOf(entryId);
+	const entryRid = await currentRid(entryId);
 	if (!entryRid) return { etymon: [], reflexes: [], derivatives: [] };
-	const direct = await entryChildRows(entryRid, [REL_REFLEX, REL_BORROWED]);
-	// cross-language derivatives ride along for language/reference/concept attachment and are
-	// split back out at the end. A repeated component may occupy several positions;
-	// list its child once here while retaining every position in the graph itself.
-	// If both edge kinds apply, the component badge takes precedence (kind 5).
-	const derivativeRows = await query<RawLem & { derivation: number }>(
-		`SELECT ${LEM_COLS}, MIN(d.kind) AS derivation FROM edges d
-		   JOIN lem l ON l.rowid = d.child_rid ${LEM_JOINS}
-		   JOIN lem p ON p.rowid = d.parent_rid
-		 WHERE d.parent_rid = ? AND d.kind IN (${KIND_COMPONENT}, ${KIND_DERIVED}) AND d.rank = 1
-		   AND l.origin_rid IS NULL AND l.lang_rid IS NOT p.lang_rid
-		 GROUP BY l.rowid
-		 ORDER BY l.ord`,
-		[entryRid]
-	);
-	const derivationOf = new Map(derivativeRows.map((r) => [r.rid, r.derivation]));
-	const reflexes = [...direct, ...derivativeRows.map(({ derivation: _, ...r }) => hydrate(r))];
-	await attachLanguages(reflexes);
-	await attachReferences(reflexes);
-	await attachSubCounts(reflexes);
-
-	// attach each main reflex's comma-listed alternates: its own variant-kind children
-	const reflexKids = [...new Set(reflexes.flatMap((r) => r.childRids))];
-	const rvarRows = reflexKids.length
-		? await query<RawLem>(
-				`${LEM_SELECT} WHERE l.rowid IN ${IN_JSON} AND (l.flags & 7) = ${REL_VARIANT}
-				 ORDER BY l.ord`,
-				[jsonList(reflexKids)]
-			)
-		: [];
-	const rvars = rvarRows.map(hydrate);
-	await attachReferences(rvars);
-	const byMain = new Map<string, Lemma[]>();
-	for (const v of rvars) {
-		const arr = byMain.get(v.variant_of!);
-		if (arr) arr.push(v);
-		else byMain.set(v.variant_of!, [v]);
-	}
-	for (const r of reflexes) r.variants = byMain.get(r.id) ?? [];
-
-	// alignment blobs for all shown reflexes
-	const rids = reflexes.map((r) => r.rid);
-	const blobs = rids.length
-		? await query<{ form_rid: number; segs: Uint8Array }>(
-				`SELECT form_rid, segs FROM alignment WHERE form_rid IN ${IN_JSON}`,
-				[jsonList(rids)]
-			)
-		: [];
-	const segsByRid = new Map(blobs.map((b) => [b.form_rid, decodeSegs(meta, b.segs)]));
-	// Concept membership is stored compactly as one delta-coded form set per concept. Ask the
-	// vin_in UDF for only the concepts touching this entry, then invert those few sets for rows.
-	const conceptsByRid = new Map<number, ReflexConcept[]>();
-	if (rids.length) {
-		const matching = vdeltaIn('rids', rids);
-		const conceptRows = await query<ReflexConcept & { rids: Uint8Array }>(
-			`SELECT id, name, category, rids FROM concepts WHERE ${matching.sql} ORDER BY name`,
-			matching.params,
-			matching.sets
-		);
-		const shown = new Set(rids);
-		for (const concept of conceptRows) {
-			for (const rid of readDeltas(concept.rids)) {
-				if (!shown.has(rid)) continue;
-				const list = conceptsByRid.get(rid) ?? [];
-				list.push({ id: concept.id, name: concept.name, category: concept.category });
-				conceptsByRid.set(rid, list);
-			}
-		}
-	}
-	const etymonMap = new Map<number, string>();
-	for (const segs of segsByRid.values()) {
-		for (const s of segs) if (s.etymonIdx >= 0 && !etymonMap.has(s.etymonIdx)) etymonMap.set(s.etymonIdx, s.etymonSeg);
-	}
-	const etymon = [...etymonMap.entries()]
-		.sort((a, b) => a[0] - b[0])
-		.map(([i, seg]) => ({ idx: i, seg }));
-	const aligned = reflexes.map((l): AlignedReflex => {
-		const kind = derivationOf.get(l.rid);
+	const { rids, sort } = await descendantsOf(entryRid);
+	const [words, segments, meanings] = await Promise.all([
+		lemmasByRids(rids, { subCounts: true, variants: true }),
+		segmentsOf(rids),
+		conceptsOf(rids)
+	]);
+	const { reflexes, derivatives } = sort(words);
+	const segmentsByRid = new Map(rids.map((rid, i) => [rid, segments[i]]));
+	const aligned = [...reflexes, ...derivatives.keys()].map((lemma): AlignedReflex => {
+		const kind = derivatives.get(lemma);
 		return {
-			lemma: l as Lemma,
-			segs: segsByRid.get(l.rid) ?? [],
-			concepts: conceptsByRid.get(l.rid) ?? [],
+			lemma,
+			segs: segmentsByRid.get(lemma.rid)!,
+			concepts: meanings.get(lemma.rid) ?? [],
 			...(kind ? { derivation: kind === KIND_COMPONENT ? 'component' : 'derived' } : {})
 		};
 	});
+	const etymon = new Map<number, string>();
+	for (const { segs } of aligned)
+		for (const s of segs) if (s.etymonIdx >= 0 && !etymon.has(s.etymonIdx)) etymon.set(s.etymonIdx, s.etymonSeg);
 	return {
-		etymon,
-		reflexes: aligned.filter((r) => !r.derivation),
-		derivatives: aligned.filter((r) => !!r.derivation)
+		etymon: [...etymon].sort(([a], [b]) => a - b).map(([idx, seg]) => ({ idx, seg })),
+		reflexes: aligned.slice(0, reflexes.length),
+		derivatives: aligned.slice(reflexes.length)
 	};
 }
 
 /** The materialised alignment (etymon→reflex sound-change steps) for a single reflex. */
 export async function getReflexAlignment(formId: string): Promise<AlignSeg[]> {
-	const idx = await ensureCore();
-	const meta = await ensureAlignMeta();
-	const rid = idx.ridOf(formId);
-	if (!rid) return [];
-	const row = await queryOne<{ segs: Uint8Array }>(
-		'SELECT segs FROM alignment WHERE form_rid = ?',
-		[rid]
-	);
-	return row ? decodeSegs(meta, row.segs) : [];
-}
-
-export interface AlternateEtymon {
-	id: string; // proposed parent id
-	word: string;
-	gloss: string;
-	kind: string; // reflex | borrowed | variant
-	rank: number;
-	note: string | null; // review marker or source attribution
-	lang?: string | null;
-	isEntry: boolean; // link to /entries vs /reflexes
-}
-
-/** Rank>=2 alternate-etymology hypotheses of one node ("also proposed: from X"). */
-export async function getAlternates(id: string): Promise<AlternateEtymon[]> {
-	const idx = await ensureCore();
-	const rid = idx.ridOf(id);
-	if (!rid) return [];
-	const rows = await query<{
-		prid: number;
-		kind: number;
-		rank: number;
-		note: string | null;
-		word: string;
-		gloss: string;
-		lang_rid: number | null;
-		origin_rid: number | null;
-	}>(
-		`SELECT e.parent_rid AS prid, e.kind AS kind, e.rank AS rank, e.note AS note,
-		        l.word, l.gloss, l.lang_rid, l.origin_rid
-		 FROM edges e JOIN lem l ON l.rowid = e.parent_rid
-		 WHERE e.child_rid = ? AND e.rank >= 2 ORDER BY e.rank, e.rowid`,
-		[rid]
-	);
-	const KINDS: Record<number, string> = { 1: 'reflex', 2: 'variant', 3: 'borrowed', 5: 'component', 6: 'derived' };
-	return rows.map((r) => ({
-		id: idx.idOf(r.prid),
-		word: r.word,
-		gloss: r.gloss,
-		kind: KINDS[r.kind] ?? String(r.kind),
-		rank: r.rank,
-		note: r.note,
-		lang: r.lang_rid != null ? langByRid(r.lang_rid)?.name : null,
-		isEntry: r.origin_rid == null
-	}));
+	const rid = await currentRid(formId);
+	return rid ? (await segmentsOf([rid]))[0] : [];
 }
 
 // ---- sound correspondence explorer ---------------------------------------
-
-/** Fold only accent, keeping quantity and consonantal diacritics distinct. */
-export async function getSoundSegments(proto: string): Promise<ProtoSeg[]> {
-	const segments = await getProtoSegments(proto);
-	const totals = new Map<string, number>();
-	for (const s of segments) {
-		const key = segmentKey(s.seg);
-		if (key && !isDetachedNotation(key)) totals.set(key, (totals.get(key) ?? 0) + s.total);
-	}
-	return [...totals].map(([seg, total]) => ({ seg, total })).sort((a, b) => b.total - a.total);
-}
-
-export async function getSoundLanguages(proto: string): Promise<Language[]> {
-	await ensureCore();
-	const rows = await query<{ lang_rid: number }>('SELECT DISTINCT lang_rid FROM corr_lang2 WHERE proto_rid = (SELECT rowid FROM languages WHERE id = ?)', [proto]);
-	return rows.map(r => langByRid(r.lang_rid)).filter((l): l is Language => !!l).sort((a,b)=>a.name.localeCompare(b.name));
-}
-
-let soundCache: { key: string; promise: Promise<SoundObservation[]> } | null = null;
-let soundGeneration = 0;
-
-/** One selected sound in memory, with full evidence, not a capped sample. No new DB download.
- * Resolve variant chains with the same rule as data/edges_util.py: aligned_parent. The legacy
- * drill-down joined the immediate variant target and could disagree with the summary counts.
- */
-export function getSoundObservations(proto: string, sound: string, options: { languages?: string[]; filters?: Partial<SoundFilters>; entrySearch?: ListParams } = {}): Promise<SoundObservation[]> {
-	const key = `${proto}\0${sound}\0${JSON.stringify(options)}`;
-	if (soundCache?.key === key) return soundCache.promise;
-	const generation = ++soundGeneration;
-	const promise = loadSoundObservations(proto, sound, options, () => generation === soundGeneration);
-	soundCache = { key, promise };
-	promise.catch(() => { if (soundCache?.promise === promise) soundCache = null; });
-	return promise;
-}
-
-async function loadSoundObservations(proto: string, sound: string, options: { languages?: string[]; filters?: Partial<SoundFilters>; entrySearch?: ListParams }, current: () => boolean): Promise<SoundObservation[]> {
-	const idx = await ensureCore();
-	await ensureCites();
-	const meta = await ensureAlignMeta();
-	const old = ['Indo-Aryan', 'OIA', 'PIA'].includes(proto);
-	const pattern = parseSoundPattern(sound, old);
-	if (pattern.error) throw new Error(pattern.error);
-	const anchor = pattern.target ? pattern.tokens[pattern.target.start] : pattern.tokens.find(t => t !== '#');
-	const filters = { ...DEFAULT_SOUND_FILTERS, ...options.filters, p: proto };
-	const candidates: number[] = [];
-	for (let i = 0; i < meta.cells.length; i++) {
-		const p = meta.pair.get(meta.cells[i].pairId)!;
-		const value = meta.symbol.get(p.e) ?? '';
-		if (value && (pattern.whole || anchor && matchesPatternToken(value, anchor, old))) candidates.push(i + 1);
-	}
-	if (!candidates.length) return [];
-	const chosen = vinIn('a.segs', candidates);
-	const languageClause = options.languages?.length ? ` AND rf.lang_rid IN (SELECT rowid FROM languages WHERE id IN ${IN_JSON})` : '';
-	const languageParams = options.languages?.length ? [JSON.stringify(options.languages)] : [];
-	const ancestorIds = options.entrySearch ? await getSoundAncestorIds(proto, options.entrySearch) : null;
-	if (ancestorIds && !ancestorIds.length) return [];
-	const ancestorClause = ancestorIds ? ` AND e.rowid IN ${IN_JSON}` : '';
-	const ancestorParams = ancestorIds ? [jsonList(ancestorIds.map(id=>idx.ridOf(id)!))] : [];
-	const protoIds = "'Indo-Aryan','PDr','PSTDr','PSD1','PSD2','PCDr','PKMDr','PNDr','PMu','PNur','PA','PIA','OIA'";
-	interface RecordRow { rid: number; word: string; gloss: string; lang_rid: number; tagset_rid: number; cites: Uint8Array; flags: number; family: number; origin: number; kind: number; segs: Uint8Array }
-	const records = await query<RecordRow>(
-		`WITH RECURSIVE walk(form, parent, kind, depth) AS (
-		 SELECT rf.rowid, rf.origin_rid, (rf.flags & 7), 0 FROM alignment a JOIN lem rf ON rf.rowid = a.form_rid
-		 WHERE ${chosen.sql} AND rf.origin_rid IS NOT NULL ${languageClause}
-		 UNION ALL
-		 SELECT w.form, p.origin_rid, (p.flags & 7), w.depth + 1 FROM walk w
-		 JOIN lem p ON p.rowid = w.parent JOIN languages pl ON pl.rowid = p.lang_rid
-		 WHERE w.kind = ${REL_VARIANT} AND pl.id NOT IN (${protoIds}) AND p.origin_rid IS NOT NULL AND w.depth < 40
-		)
-		 SELECT rf.rowid AS rid, rf.word, rf.gloss, rf.lang_rid, rf.tagset_rid, rf.cites, rf.flags,
-		 COALESCE(rf.etymon_rid, e.rowid) AS family, e.rowid AS origin, w.kind, a.segs
-		 FROM walk w JOIN lem rf ON rf.rowid = w.form JOIN alignment a ON a.form_rid = rf.rowid
-		 JOIN lem e ON e.rowid = w.parent JOIN languages pl ON pl.rowid = e.lang_rid
-		 WHERE pl.id = ? AND (w.kind != ${REL_VARIANT} OR pl.id IN (${protoIds}) OR e.origin_rid IS NULL) ${ancestorClause}
-		 ORDER BY rf.rowid`, [...chosen.params, ...languageParams, proto, ...ancestorParams], chosen.sets
-	);
-	const originRids = [...new Set(records.map(r => r.origin))];
-	if (!current()) return [];
-	const origins = originRids.length ? await query<{ rid: number; word: string; tagset_rid: number }>(
-		`SELECT rowid AS rid, word, tagset_rid FROM lem WHERE rowid IN ${IN_JSON}`, [jsonList(originRids)]
-	) : [];
-	const parents = new Map(origins.map(r => [r.rid, { id: idx.idOf(r.rid), word: r.word ?? '', tags: (tagsetsByRid[r.tagset_rid - 1] ?? '').split(/\s+/).filter(Boolean) }]));
-	const refLabels = new Map([...referencesByRid!].map(([rid, ref]) => [rid, referenceLabel(ref)]));
-	const sourceCache = new Map<string, SoundSource[]>();
-	const sourceList = (blob: Uint8Array): SoundSource[] => {
-		const ids = readVarints(blob), key = ids.join(',');
-		if (!sourceCache.has(key)) sourceCache.set(key, ids.flatMap(cid => {
-			const cite = citesCache!.get(cid), ref = cite ? referencesByRid!.get(cite.ref) : null;
-			return ref ? [{ id: ref.id, label: refLabels.get(cite!.ref)!, locator: cite!.locator }] : [];
-		}));
-		return sourceCache.get(key)!;
-	};
-	const ancestorCache = new Map<number, ReturnType<typeof analyzeProsody>>();
-	const out: SoundObservation[] = [];
-	for (let ri = 0; ri < records.length; ri++) {
-		// Yield even when every candidate is rejected by the pattern or form filters.
-		if (ri % 1000 === 999) await new Promise(resolve => setTimeout(resolve, 0));
-		if (!current()) return [];
-		const record = records[ri], parent = parents.get(record.origin), lang = langByRid(record.lang_rid);
-		if (!parent || !lang) continue;
-		const columns = decodeSegs(meta, record.segs);
-		const spans = matchPattern(columns, pattern, old);
-		if (!spans.length) continue;
-		const es = columns.filter(c => c.etymonSeg).map(c => c.etymonSeg);
-		const rs = columns.filter(c => c.reflexSeg).map(c => c.reflexSeg);
-		let ancestor = ancestorCache.get(record.origin);
-		if (!ancestor) {
-			ancestor = analyzeProsody(es, { old, word: parent.word });
-			ancestorCache.set(record.origin, ancestor);
-		}
-		if (filters.accent && filters.accent !== ancestor.accentClass || !numberMatches(ancestor.count, filters.syllables)) continue;
-		const sources = sourceList(record.cites);
-		const form: SoundForm = {
-			id: idx.idOf(record.rid), word: record.word ?? '', gloss: record.gloss ?? '',
-			language: lang.id, languageName: lang.name, clade: lang.clade ?? '',
-			parentId: parent.id, parentWord: parent.word, familyId: idx.idOf(record.family),
-			relation: record.kind === REL_BORROWED ? 'borrowed' : 'inherited',
-			tags: (tagsetsByRid[record.tagset_rid - 1] ?? '').split(/\s+/).filter(Boolean),
-			parentTags: parent.tags, sources,
-			ocr: !!(record.flags & FLAG_OCR), ancestor,
-			modern: analyzeProsody(rs, { word: record.word, sources: sources.map(s => s.id) }),
-			columns: columns.map(({ pos, etymonSeg, reflexSeg }) => ({ pos, etymonSeg, reflexSeg }))
-		};
-		if (columns.some(c => c.etymonSeg && isDetachedNotation(c.reflexSeg))) form.modern.issues.push('nonsegment-alignment-needs-review');
-		for (const span of spans) {
-			const changes = columns.filter(c => c.pos >= span.start && c.pos <= span.end).flatMap(c => isDetachedNotation(c.reflexSeg) ? ['unresolved'] : segmentChanges(c.etymonSeg, c.reflexSeg, old));
-			const observation: SoundObservation = { form, pos: span.start, endPos: span.end, positions: span.positions, contextStart: span.contextStart, contextEnd: span.contextEnd, index: span.index, sound: span.sound,
-				outcome: span.outcome, prev: es[span.index - 1] ?? '#', next: es[span.lastIndex + 1] ?? '#',
-				changes: [...new Set(changes)], syllable: ancestor.segmentSyllables[span.index], cluster: clusterAt(es, span.index) };
-			if (matchesObservation(observation, filters)) out.push(observation);
-		}
-	}
-	return out;
-}
 
 export interface ProtoFamily {
 	id: string;
@@ -2080,309 +1464,222 @@ export interface ProtoSeg {
 	seg: string;
 	total: number;
 }
-/** A clade-level, environment-conditioned correspondence cell. */
-export interface CorrCtx {
-	clade: string;
-	prev: string;
-	next: string;
-	reflexSeg: string;
-	change: string;
-	n: number;
-	example: string;
-}
-/** A language-level correspondence cell (for branch expansion). */
-export interface LangCtx extends CorrCtx {
-	lang: string;
-	langName: string;
-}
-/** One reflex row on the correspondence drill-down page. */
-export interface CorrReflex {
-	id: string; // reflex lemma id
-	word: string;
-	gloss: string;
-	phonemic: string;
-	lang: string; // language id
-	langName: string; // full "Language: Dialect" name
-	language: string; // base language
-	dialect: string;
-	color: string; // the language's assigned colour (for the clade-tinted row border)
-	change: string;
-	prev: string;
-	next: string;
-	entryId: string | null; // origin etymon id (link target; headword not fetched here)
-	ocr: boolean | number;
-}
-export interface CorrQuery {
-	proto: string;
-	seg: string;
-	reflexSeg: string;
-	clade?: string | null;
-	lang?: string | null;
-	prev?: string | null;
-	next?: string | null;
-}
-export interface CorrReflexResult {
-	rows: CorrReflex[];
-	total: number; // true match count (may exceed rows.length when capped)
-	truncated: boolean;
-}
 
+const PROTO_FAMILIES = ['Indo-Aryan', 'PDr', 'PMu', 'PNur'];
 export async function getProtoFamilies(): Promise<ProtoFamily[]> {
-	return query<ProtoFamily>(
-		`SELECT p.id, p.name FROM (SELECT DISTINCT proto_rid FROM corr_seg) s
-		 JOIN languages p ON p.rowid = s.proto_rid
-		 WHERE p.id IN ('Indo-Aryan','PDr','PMu','PNur')
-		 ORDER BY CASE p.id WHEN 'Indo-Aryan' THEN 0 WHEN 'PDr' THEN 1 WHEN 'PMu' THEN 2 ELSE 3 END`
-	);
-}
-
-export async function getProtoSegments(proto: string): Promise<ProtoSeg[]> {
-	return query<ProtoSeg>(
-		`SELECT s.value AS seg, c.total FROM corr_seg c JOIN symbols s ON s.id = c.etymon_sid
-		 WHERE c.proto_rid = (SELECT rowid FROM languages WHERE id = ?) ORDER BY c.total DESC`,
-		[proto]
-	);
-}
-
-/** Fetch + decode the corr_lang2 groups for one (proto, segment). */
-async function corrGroups(
-	proto: string,
-	seg: string
-): Promise<{ langRid: number; cells: { cellId: number; n: number; exampleRid: number }[] }[]> {
-	await ensureCore();
-	const meta = await ensureAlignMeta();
-	const sid = meta.symbolIdOf.get(seg);
-	const protoRid = langRidOf(proto);
-	if (sid == null || protoRid == null) return [];
-	const rows = await query<{ lang_rid: number; data: Uint8Array }>(
-		'SELECT lang_rid, data FROM corr_lang2 WHERE proto_rid = ? AND etymon_sid = ?',
-		[protoRid, sid]
-	);
-	return rows.map((r) => ({ langRid: r.lang_rid, cells: readCorrCells(r.data) }));
-}
-
-/** All clade-level context rows for one proto-segment — the clade rollup formerly precomputed
- *  in `corr`, aggregated here from corr_lang2 (identical cells: n summed, example = min id). */
-export async function getSegRows(proto: string, seg: string): Promise<CorrCtx[]> {
-	const idx = await ensureCore();
-	const meta = await ensureAlignMeta();
-	const groups = await corrGroups(proto, seg);
-	const agg = new Map<string, { clade: string; cellId: number; n: number; example: string }>();
-	for (const g of groups) {
-		const clade = langByRid(g.langRid)?.clade ?? '';
-		for (const c of g.cells) {
-			const key = `${clade}|${c.cellId}`;
-			const example = idx.idOf(c.exampleRid);
-			const cur = agg.get(key);
-			if (!cur) agg.set(key, { clade, cellId: c.cellId, n: c.n, example });
-			else {
-				cur.n += c.n;
-				if (example < cur.example) cur.example = example;
-			}
-		}
-	}
-	return [...agg.values()].map((a) => {
-		const cell = meta.cells[a.cellId - 1];
-		const pair = meta.pair.get(cell.pairId)!;
-		const ctx = meta.context.get(cell.ctxId)!;
-		return {
-			clade: a.clade,
-			prev: meta.symbol.get(ctx.p) ?? '',
-			next: meta.symbol.get(ctx.n) ?? '',
-			reflexSeg: meta.symbol.get(pair.r) ?? '',
-			change: meta.symbol.get(pair.c) ?? '',
-			n: a.n,
-			example: a.example
-		};
+	const [protos] = await Promise.all([
+		query<{ rid: number }>('SELECT DISTINCT proto_rid AS rid FROM corr_seg'),
+		loadLanguages()
+	]);
+	const present = new Set(protos.map((p) => p.rid));
+	return PROTO_FAMILIES.flatMap((id) => {
+		const language = languagesById.get(id);
+		return language && present.has(language.rid) ? [{ id, name: language.name }] : [];
 	});
 }
 
-/** Per-language context rows for one clade (loaded when a branch is expanded). */
-/**
- * Every language's outcomes for one proto-segment, corpus-wide — the language-level view the
- * branch expansion gives one clade at a time. The atlas needs all of them at once: a clade has no
- * location of its own, so only languages can be put on a map.
- */
-export async function getSegLangRows(proto: string, seg: string): Promise<LangCtx[]> {
-	const idx = await ensureCore();
-	const meta = await ensureAlignMeta();
-	const groups = await corrGroups(proto, seg);
-	const out: LangCtx[] = [];
-	for (const g of groups) {
-		const lang = langByRid(g.langRid);
-		if (!lang) continue;
-		for (const c of g.cells) {
-			const cell = meta.cells[c.cellId - 1];
-			const pair = meta.pair.get(cell.pairId)!;
-			const ctx = meta.context.get(cell.ctxId)!;
-			out.push({
-				lang: lang.id,
-				langName: lang.name,
-				clade: lang.clade ?? '',
-				prev: meta.symbol.get(ctx.p) ?? '',
-				next: meta.symbol.get(ctx.n) ?? '',
-				reflexSeg: meta.symbol.get(pair.r) ?? '',
-				change: meta.symbol.get(pair.c) ?? '',
-				n: c.n,
-				example: idx.idOf(c.exampleRid)
-			});
-		}
-	}
-	return out;
-}
-
-export async function getCladeLangRows(
-	proto: string,
-	seg: string,
-	clade: string
-): Promise<LangCtx[]> {
-	const idx = await ensureCore();
-	const meta = await ensureAlignMeta();
-	const groups = await corrGroups(proto, seg);
-	const out: LangCtx[] = [];
-	for (const g of groups) {
-		const lang = langByRid(g.langRid);
-		if (!lang || lang.clade !== clade) continue;
-		for (const c of g.cells) {
-			const cell = meta.cells[c.cellId - 1];
-			const pair = meta.pair.get(cell.pairId)!;
-			const ctx = meta.context.get(cell.ctxId)!;
-			out.push({
-				lang: lang.id,
-				langName: lang.name,
-				clade,
-				prev: meta.symbol.get(ctx.p) ?? '',
-				next: meta.symbol.get(ctx.n) ?? '',
-				reflexSeg: meta.symbol.get(pair.r) ?? '',
-				change: meta.symbol.get(pair.c) ?? '',
-				n: c.n,
-				example: idx.idOf(c.exampleRid)
-			});
-		}
-	}
-	return out;
-}
-
-/** True match count for a correspondence query, from the compact summary blobs. */
-async function corrLangTotal(q: CorrQuery): Promise<number> {
-	const meta = await ensureAlignMeta();
-	const groups = await corrGroups(q.proto, q.seg);
-	const rSid = meta.symbolIdOf.get(q.reflexSeg);
-	const pSid = q.prev ? meta.symbolIdOf.get(q.prev) : null;
-	const nSid = q.next ? meta.symbolIdOf.get(q.next) : null;
-	let total = 0;
-	for (const g of groups) {
-		const lang = langByRid(g.langRid);
-		if (q.clade && lang?.clade !== q.clade) continue;
-		if (q.lang && lang?.id !== q.lang) continue;
-		for (const c of g.cells) {
-			const cell = meta.cells[c.cellId - 1];
-			const pair = meta.pair.get(cell.pairId)!;
-			if (pair.r !== rSid) continue;
-			const ctx = meta.context.get(cell.ctxId)!;
-			if (pSid != null && ctx.p !== pSid) continue;
-			if (nSid != null && ctx.n !== nSid) continue;
-			total += c.n;
-		}
-	}
-	return total;
-}
-
-/** Every reflex exhibiting a given correspondence, for the drill-down page. Candidate cells are
- *  resolved in JS from the cell dictionary; matching forms come from a vin_in() scan of the
- *  per-form alignment blobs, then each matching position becomes one row. */
-export async function getCorrespondenceReflexes(
-	q: CorrQuery,
-	limit = 300
-): Promise<CorrReflexResult> {
-	const idx = await ensureCore();
-	const meta = await ensureAlignMeta();
-	const eSid = meta.symbolIdOf.get(q.seg);
-	const rSid = meta.symbolIdOf.get(q.reflexSeg);
-	const protoRid = langRidOf(q.proto);
-	if (eSid == null || rSid == null || protoRid == null)
-		return { rows: [], total: 0, truncated: false };
-	const pSid = q.prev ? meta.symbolIdOf.get(q.prev) : null;
-	const nSid = q.next ? meta.symbolIdOf.get(q.next) : null;
-	const candidates = new Set<number>();
-	for (let cellId = 1; cellId <= meta.cells.length; cellId++) {
-		const cell = meta.cells[cellId - 1];
-		const pair = meta.pair.get(cell.pairId)!;
-		if (pair.e !== eSid || pair.r !== rSid) continue;
-		const ctx = meta.context.get(cell.ctxId)!;
-		if (pSid != null && ctx.p !== pSid) continue;
-		if (nSid != null && ctx.n !== nSid) continue;
-		candidates.add(cellId);
-	}
-	if (!candidates.size) return { rows: [], total: 0, truncated: false };
-
-	const cellSet = vinIn('a.segs', [...candidates]);
-	const conds = [cellSet.sql, 'e.lang_rid = ?'];
-	const params: unknown[] = [...cellSet.params, protoRid];
-	if (q.clade) {
-		conds.push('rl.clade = ?');
-		params.push(q.clade);
-	}
-	if (q.lang) {
-		conds.push('rl.id = ?');
-		params.push(q.lang);
-	}
-	const forms = await query<{
-		rid: number;
-		word: string;
-		gloss: string;
-		phonemic: string;
-		flags: number;
-		lang: string;
-		langName: string;
-		language: string;
-		dialect: string;
-		color: string;
-		origin_rid: number;
-		segs: Uint8Array;
-	}>(
-		`SELECT rf.rowid AS rid, rf.word, rf.gloss, rf.phonemic, rf.flags,
-		        rl.id AS lang, COALESCE(rl.name, rl.id) AS langName,
-		        rl.language AS language, rl.dialect AS dialect, rl.color AS color,
-		        rf.origin_rid AS origin_rid, a.segs AS segs
-		 FROM alignment a
-		 JOIN lem rf ON rf.rowid = a.form_rid
-		 JOIN lem e ON e.rowid = rf.origin_rid
-		 JOIN languages rl ON rl.rowid = rf.lang_rid
-		 WHERE ${conds.join(' AND ')}
-		 ORDER BY rl."order", rl.id, rf.ord
-		 LIMIT ?`,
-		[...params, limit],
-		cellSet.sets
+export async function getProtoSegments(proto: string): Promise<ProtoSeg[]> {
+	await loadLanguages();
+	return query<ProtoSeg>(
+		'SELECT seg, total FROM corr_seg WHERE proto_rid = ? ORDER BY total DESC',
+		[languageRid(proto)]
 	);
-	const rows: CorrReflex[] = [];
-	for (const f of forms) {
-		for (const cellId of readVarints(f.segs)) {
-			if (!candidates.has(cellId)) continue;
-			const cell = meta.cells[cellId - 1];
-			const pair = meta.pair.get(cell.pairId)!;
-			const ctx = meta.context.get(cell.ctxId)!;
-			rows.push({
-				id: idx.idOf(f.rid),
-				word: f.word,
-				gloss: f.gloss,
-				phonemic: f.phonemic,
-				ocr: f.flags & FLAG_OCR ? 1 : 0,
-				lang: f.lang,
-				langName: f.langName,
-				language: f.language,
-				dialect: f.dialect,
-				color: f.color,
-				change: meta.symbol.get(pair.c) ?? '',
-				prev: meta.symbol.get(ctx.p) ?? '',
-				next: meta.symbol.get(ctx.n) ?? '',
-				entryId: f.origin_rid ? idx.idOf(f.origin_rid) : null
-			});
+}
+
+/** Fold only accent, keeping quantity and consonantal diacritics distinct. */
+export async function getSoundSegments(proto: string): Promise<ProtoSeg[]> {
+	const totals = new Map<string, number>();
+	for (const s of await getProtoSegments(proto)) {
+		const key = segmentKey(s.seg);
+		if (key && !isDetachedNotation(key)) totals.set(key, (totals.get(key) ?? 0) + s.total);
+	}
+	return [...totals].map(([seg, total]) => ({ seg, total })).sort((a, b) => b.total - a.total);
+}
+
+export async function getSoundLanguages(proto: string): Promise<Language[]> {
+	await loadLanguages();
+	const rows = await query<{ lang_rid: number }>('SELECT lang_rid FROM corr_langs WHERE proto_rid = ?', [
+		languageRid(proto)
+	]);
+	return rows
+		.map((r) => languagesByRid.get(r.lang_rid))
+		.filter((l): l is LanguageRow => !!l)
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+interface SoundOptions {
+	languages?: string[];
+	filters?: Partial<SoundFilters>;
+	entrySearch?: ListParams;
+}
+let soundCache: { key: string; promise: Promise<SoundObservation[]> } | null = null;
+let soundGeneration = 0;
+
+/** One selected sound in memory, with full evidence, not a capped sample. */
+export function getSoundObservations(proto: string, sound: string, options: SoundOptions = {}): Promise<SoundObservation[]> {
+	const key = `${proto}\0${sound}\0${JSON.stringify(options)}`;
+	if (soundCache?.key === key) return soundCache.promise;
+	const generation = ++soundGeneration;
+	const promise = loadSoundObservations(proto, sound, options, () => generation === soundGeneration);
+	soundCache = { key, promise };
+	promise.catch(() => { if (soundCache?.promise === promise) soundCache = null; });
+	return promise;
+}
+
+/** Languages whose own entries end a chain of variants. */
+const PROTO_LANGUAGES = [
+	'Indo-Aryan', 'PDr', 'PSTDr', 'PSD1', 'PSD2', 'PCDr', 'PKMDr', 'PNDr', 'PMu', 'PNur', 'PA', 'PIA', 'OIA'
+];
+
+/** Which of these words descend from an entry of `proto`, and how. A variant counts as a reflex of
+ *  whatever its main form comes from: the same rule as data/edges_util.py: aligned_parent. */
+async function protoParents(
+	rids: Iterable<number>,
+	proto: string,
+	languages: number[] | null
+): Promise<Map<number, { parent: number; relation: number }>> {
+	const protos = new Set(PROTO_LANGUAGES.map(languageRid));
+	interface Step { language: number; origin: number; relation: number }
+	const known = new Map<number, Step>();
+	const look = async (where: Filter) => {
+		const { rids, numbers } = await pluck('lem', where, ['lang_rid', 'origin_rid', 'flags']);
+		rids.forEach((rid, i) =>
+			known.set(rid, {
+				language: numbers.lang_rid[i],
+				origin: numbers.origin_rid[i],
+				relation: numbers.flags[i] & RELATION
+			})
+		);
+		return rids;
+	};
+	const words: Filter = { rows: [...rids] };
+	const starts = await look(languages ? { all: [words, inLanguages(languages)] } : words);
+	const out = new Map<number, { parent: number; relation: number }>();
+	const walking = new Map<number, Step>();
+	for (const rid of starts) if (known.get(rid)!.origin > 0) walking.set(rid, known.get(rid)!);
+	for (let depth = 0; walking.size && depth <= 40; depth++) {
+		const parents = unique([...walking.values()].map((step) => step.origin)).filter((rid) => !known.has(rid));
+		if (parents.length) await look({ rows: parents });
+		for (const [rid, step] of [...walking]) {
+			const parent = known.get(step.origin)!;
+			if (parent.language === languageRid(proto)) out.set(rid, { parent: step.origin, relation: step.relation });
+			if (step.relation === REL_VARIANT && !protos.has(parent.language) && parent.origin > 0) walking.set(rid, parent);
+			else walking.delete(rid);
 		}
 	}
-	let total = rows.length;
-	if (forms.length >= limit) total = await corrLangTotal(q);
-	return { rows, total, truncated: rows.length < total };
+	return out;
+}
+
+const soundPairs = once(() => query<{ id: number; etymon: string }>("SELECT id, etymon FROM align_pair WHERE etymon != ''"));
+
+/** Lets the page react during a long computation: call it often, it waits only every now and then. */
+function pauses(): () => Promise<void> | undefined {
+	let last = performance.now();
+	return () => {
+		if (performance.now() - last < 50) return;
+		return new Promise((resolve) => setTimeout(() => {
+			last = performance.now();
+			resolve();
+		}, 0));
+	};
+}
+
+async function loadSoundObservations(proto: string, sound: string, options: SoundOptions, current: () => boolean): Promise<SoundObservation[]> {
+	const old = ['Indo-Aryan', 'OIA', 'PIA'].includes(proto);
+	const pattern = parseSoundPattern(sound, old);
+	if (pattern.error) throw new Error(pattern.error);
+	const anchor = pattern.target ? pattern.tokens[pattern.target.start] : pattern.tokens.find(t => t !== '#');
+	const filters = { ...DEFAULT_SOUND_FILTERS, ...options.filters, p: proto };
+	const [pairs, entries] = await Promise.all([
+		soundPairs(),
+		options.entrySearch ? soundAncestors(proto, options.entrySearch) : null,
+		loadLanguages()
+	]);
+	const fits = new Map<string, boolean>();
+	for (const { etymon } of pairs)
+		if (!fits.has(etymon)) fits.set(etymon, pattern.whole || !!anchor && matchesPatternToken(etymon, anchor, old));
+	const anchors = pairs.filter(p => fits.get(p.etymon)).map(p => p.id);
+	if (!anchors.length || entries && !entries.length) return [];
+	const candidates = await select({ from: 'alignment', where: { list: 'segs', has: anchors } });
+	const parentOf = await protoParents(candidates.rids, proto, options.languages?.length ? options.languages.map(languageRid) : null);
+	if (entries) {
+		const wanted = new Set(entries);
+		for (const [rid, { parent }] of parentOf) if (!wanted.has(parent)) parentOf.delete(rid);
+	}
+	if (!current()) return [];
+
+	// The alignments and the ancestors rule most words out, so the words themselves come last.
+	const parentRids = unique([...parentOf.values()].map(p => p.parent));
+	const [segments, parents] = await Promise.all([
+		segmentsOf([...parentOf.keys()]),
+		columnsOf(parentRids, ['word', 'tags'], 'heads')
+	]);
+	const ancestors = new Map<number, ReturnType<typeof analyzeProsody>>();
+	const breathe = pauses();
+	const matched: { rid: number; columns: AlignSeg[]; spans: ReturnType<typeof matchPattern>; es: string[] }[] = [];
+	let n = 0;
+	for (const [rid, { parent }] of parentOf) {
+		// Pause even when every candidate is rejected by the pattern or form filters.
+		if (n % 100 === 99) await breathe();
+		if (!current()) return [];
+		const columns = segments[n++], word = parents.get(parent)?.word;
+		if (word === undefined) continue;
+		const spans = matchPattern(columns, pattern, old);
+		if (!spans.length) continue;
+		const es = columns.filter(c => c.etymonSeg).map(c => c.etymonSeg);
+		let ancestor = ancestors.get(parent);
+		if (!ancestor) ancestors.set(parent, ancestor = analyzeProsody(es, { old, word: word ?? '' }));
+		if (filters.accent && filters.accent !== ancestor.accentClass || !numberMatches(ancestor.count, filters.syllables)) continue;
+		matched.push({ rid, columns, spans, es });
+	}
+	matched.sort((a, b) => a.rid - b.rid); // dictionary order, as in the lists
+
+	const rids = matched.map(m => m.rid);
+	const words = await columnsOf(rids, ['word', 'gloss', 'lang_rid', 'tags', 'flags', 'refs', 'locs', 'etymon_rid']);
+	const families = rids.map(rid => words.get(rid)!.etymon_rid || parentOf.get(rid)!.parent);
+	await Promise.all([
+		loadIds([...rids, ...parentRids, ...families]),
+		tags.all(),
+		references.all()
+	]);
+	const labels = new Map((await references.all()).map((reference) => [reference.rid, referenceLabel(reference)]));
+	const out: SoundObservation[] = [];
+	for (let i = 0; i < matched.length; i++) {
+		if (i % 100 === 99) await breathe();
+		if (!current()) return [];
+		const { rid, columns, spans, es } = matched[i], record = words.get(rid)!;
+		const { parent, relation } = parentOf.get(rid)!, lang = languagesByRid.get(record.lang_rid ?? 0);
+		if (!lang) continue;
+		const ancestor = ancestors.get(parent)!;
+		const sources = citationsOf(record).flatMap(({ ref, locator }): SoundSource[] => {
+			const reference = references.get(ref);
+			return reference ? [{ id: reference.id, label: labels.get(ref)!, locator }] : [];
+		});
+		let modern: ReturnType<typeof analyzeProsody> | undefined;
+		const form: SoundForm = {
+			id: idOf(rid), word: record.word ?? '', gloss: record.gloss ?? '',
+			language: lang.id, languageName: lang.name, clade: lang.clade ?? '',
+			parentId: idOf(parent), parentWord: parents.get(parent)!.word ?? '', familyId: idOf(families[i]),
+			relation: relation === REL_BORROWED ? 'borrowed' : 'inherited',
+			tags: tagsOf(record.tags), parentTags: tagsOf(parents.get(parent)!.tags), sources,
+			ocr: !!(record.flags & FLAG_OCR), ancestor,
+			get modern() {
+				if (modern) return modern;
+				modern = analyzeProsody(columns.filter(c => c.reflexSeg).map(c => c.reflexSeg), { word: record.word ?? '', sources: sources.map(s => s.id) });
+				if (columns.some(c => c.etymonSeg && isDetachedNotation(c.reflexSeg))) modern.issues.push('nonsegment-alignment-needs-review');
+				return modern;
+			},
+			columns
+		};
+		for (const span of spans) {
+			const changes = columns.filter(c => c.pos >= span.start && c.pos <= span.end).flatMap(c => isDetachedNotation(c.reflexSeg) ? ['unresolved'] : segmentChanges(c.etymonSeg, c.reflexSeg, old));
+			const observation: SoundObservation = { form, pos: span.start, endPos: span.end, positions: span.positions, contextStart: span.contextStart, contextEnd: span.contextEnd, index: span.index, sound: span.sound,
+				outcome: span.outcome, prev: es[span.index - 1] ?? '#', next: es[span.lastIndex + 1] ?? '#',
+				changes: [...new Set(changes)], syllable: ancestor.segmentSyllables[span.index], cluster: clusterAt(es, span.index) };
+			if (matchesObservation(observation, filters)) out.push(observation);
+		}
+	}
+	return out;
 }
 
 // ---- compare two languages ------------------------------------------------
@@ -2404,197 +1701,125 @@ export interface ConceptCompareRow {
 	sharedEtyma: Array<{ id: string; word: string; ocr: boolean | number }>;
 }
 
+/** The words of a language, in display order, with the origin of each (0 = none). */
+async function loadOrigins(languageId: string): Promise<Map<number, number>> {
+	const parts = await query<{ data: Uint8Array }>('SELECT data FROM lang_lex WHERE part BETWEEN ? AND ? ORDER BY part', [
+		languageRid(languageId) * LIST_PART,
+		languageRid(languageId) * LIST_PART + LIST_PART - 1
+	]);
+	const rids = parts.flatMap((p) => readDeltas(p.data));
+	const rows = await columnsOf(rids, ['origin_rid']);
+	return new Map(rids.map((rid) => [rid, rows.get(rid)?.origin_rid ?? 0]));
+}
+
+/** Kept for the two languages on the page: both ways of comparing them start from these. */
+const origins = new Map<string, Promise<Map<number, number>>>();
+function originsIn(languageId: string): Promise<Map<number, number>> {
+	let answer = origins.get(languageId);
+	if (!answer) {
+		answer = loadOrigins(languageId);
+		answer.catch(() => origins.delete(languageId));
+	}
+	origins.delete(languageId);
+	origins.set(languageId, answer);
+	if (origins.size > 2) origins.delete(origins.keys().next().value!);
+	return answer;
+}
+
+/** The little that a comparison shows of each word. */
+async function comparedForms(rids: Iterable<number>): Promise<Map<number, Lemma>> {
+	const wanted = [...new Set(rids)];
+	const [rows] = await Promise.all([
+		columnsOf(wanted, ['word', 'gloss', 'phonemic', 'lang_rid', 'origin_rid', 'flags']),
+		loadIds(wanted)
+	]);
+	await loadIds([...rows.values()].map((r) => r.origin_rid));
+	return new Map(
+		[...rows].map(([rid, r]) => [
+			rid,
+			{
+				id: idOf(rid),
+				word: r.word,
+				gloss: r.gloss,
+				phonemic: r.phonemic,
+				order: rid,
+				language_id: languagesByRid.get(r.lang_rid ?? 0)?.id ?? '',
+				origin_lemma_id: r.origin_rid ? idOf(r.origin_rid) : undefined,
+				ocr: r.flags & FLAG_OCR ? 1 : 0
+			} as Lemma
+		])
+	);
+}
+
 export async function compareLanguages(
 	id1: string,
 	id2: string
 ): Promise<{ lang1: Language | null; lang2: Language | null; rows: CompareRow[] }> {
-	const idx = await ensureCore();
 	const [lang1, lang2] = await Promise.all([getLanguage(id1), getLanguage(id2)]);
-	const load = async (lid: string) => {
-		const rows = await query<{
-			rid: number;
-			word: string;
-			gloss: string;
-			phonemic: string;
-			ord: number;
-			lang_rid: number;
-			origin_rid: number;
-			flags: number;
-		}>(
-			`SELECT rowid AS rid, word, gloss, phonemic, ord, lang_rid, origin_rid, flags
-			 FROM lem WHERE lang_rid = ? AND origin_rid IS NOT NULL ORDER BY ord`,
-			[langRidOf(lid) ?? -1]
-		);
-		return rows.map(
-			(r) =>
-				({
-					id: idx.idOf(r.rid),
-					word: r.word,
-					gloss: r.gloss,
-					phonemic: r.phonemic,
-					order: r.ord,
-					language_id: langByRid(r.lang_rid)?.id ?? '',
-					origin_lemma_id: idx.idOf(r.origin_rid),
-					ocr: r.flags & FLAG_OCR ? 1 : 0
-				}) as Lemma
-		);
+	const byOrigin = async (languageId: string) => {
+		const out = new Map<number, number[]>();
+		for (const [rid, origin] of await originsIn(languageId))
+			if (origin) out.set(origin, [...(out.get(origin) ?? []), rid]);
+		return out;
 	};
-	const [r1, r2] = await Promise.all([load(id1), load(id2)]);
-
-	const dict = (rows: Lemma[]) => {
-		const m = new Map<string, Lemma[]>();
-		for (const r of rows) {
-			const k = r.origin_lemma_id!;
-			const a = m.get(k);
-			if (a) a.push(r);
-			else m.set(k, [r]);
-		}
-		return m;
-	};
-	const d1 = dict(r1);
-	const d2 = dict(r2);
-	const shared = [...d1.keys()].filter((k) => d2.has(k));
-
-	const headRids = shared.map((k) => idx.ridOf(k)).filter((r): r is number => r != null);
-	const heads = headRids.length
-		? await query<{ rid: number; word: string; flags: number }>(
-				`SELECT rowid AS rid, word, flags FROM lem WHERE rowid IN ${IN_JSON}`,
-				[jsonList(headRids)]
-			)
-		: [];
-	const headMap = new Map(heads.map((h) => [idx.idOf(h.rid), h]));
-
-	const rows: CompareRow[] = shared
-		.map((k) => ({
-			entryId: k,
-			entryWord: headMap.get(k)?.word ?? k,
-			entryOcr: (headMap.get(k)?.flags ?? 0) & FLAG_OCR ? 1 : 0,
-			left: d1.get(k)!,
-			right: d2.get(k)!
+	const [left, right] = await Promise.all([byOrigin(id1), byOrigin(id2)]);
+	const shared = [...left.keys()].filter((origin) => right.has(origin));
+	const [forms, heads] = await Promise.all([
+		comparedForms(shared.flatMap((origin) => [...left.get(origin)!, ...right.get(origin)!])),
+		linkedWords(shared)
+	]);
+	const rows = shared
+		.map((origin): CompareRow => ({
+			entryId: idOf(origin),
+			entryWord: heads.get(origin)?.word ?? idOf(origin),
+			entryOcr: (heads.get(origin)?.flags ?? 0) & FLAG_OCR ? 1 : 0,
+			left: left.get(origin)!.map((rid) => forms.get(rid)!),
+			right: right.get(origin)!.map((rid) => forms.get(rid)!)
 		}))
 		.sort((a, b) => a.entryId.localeCompare(b.entryId, undefined, { numeric: true }));
-
 	return { lang1, lang2, rows };
 }
 
 /** Pair two language lexicons by their curated concept assignments rather than ancestry. */
-export async function compareLanguageConcepts(
-	id1: string,
-	id2: string
-): Promise<ConceptCompareRow[]> {
-	const idx = await ensureCore();
-	const load = async (languageId: string) => {
-		const rows = await query<{
-			rid: number;
-			word: string;
-			gloss: string;
-			phonemic: string;
-			ord: number;
-			lang_rid: number;
-			origin_rid: number | null;
-			flags: number;
-		}>(
-			`SELECT rowid AS rid, word, gloss, phonemic, ord, lang_rid, origin_rid, flags
-			 FROM lem WHERE lang_rid = ? ORDER BY ord`,
-			[langRidOf(languageId) ?? -1]
-		);
-		return new Map(
-			rows.map((row) => [
-				row.rid,
-				{
-					id: idx.idOf(row.rid),
-					word: row.word,
-					gloss: row.gloss,
-					phonemic: row.phonemic,
-					order: row.ord,
-					language_id: languageId,
-					origin_lemma_id: row.origin_rid == null ? undefined : idx.idOf(row.origin_rid),
-					ocr: row.flags & FLAG_OCR ? 1 : 0
-				} as Lemma
-			])
-		);
-	};
-	const [leftForms, rightForms] = await Promise.all([load(id1), load(id2)]);
-	const concepts = await query<{
-		id: number;
-		name: string;
-		category: string;
-		rids: Uint8Array | null;
-	}>(`SELECT id, name, category, rids FROM concepts WHERE form_count > 0 ORDER BY name`);
-
-	const pending: Array<Omit<ConceptCompareRow, 'sharedEtyma'> & { sharedIds: string[] }> = [];
-	for (const concept of concepts) {
-		const left: Lemma[] = [];
-		const right: Lemma[] = [];
-		for (const rid of readDeltas(concept.rids)) {
-			const leftForm = leftForms.get(rid);
-			if (leftForm) left.push(leftForm);
-			const rightForm = rightForms.get(rid);
-			if (rightForm) right.push(rightForm);
-		}
-		if (left.length && right.length) {
-			const leftOrigins = new Set(left.map((form) => form.origin_lemma_id).filter(Boolean));
-			const rightOrigins = new Set(right.map((form) => form.origin_lemma_id).filter(Boolean));
-			pending.push({
-				conceptId: concept.id,
-				name: concept.name,
-				category: concept.category,
-				left,
-				right,
-				sharedIds: [...leftOrigins].filter((id) => rightOrigins.has(id)) as string[]
-			});
-		}
-	}
-
-	const sharedIds = [...new Set(pending.flatMap((row) => row.sharedIds))];
-	const sharedRids = sharedIds.map((id) => idx.ridOf(id)).filter((rid): rid is number => rid != null);
-	const heads = sharedRids.length
-		? await query<{ rid: number; word: string; flags: number }>(
-				`SELECT rowid AS rid, word, flags FROM lem WHERE rowid IN ${IN_JSON}`,
-				[jsonList(sharedRids)]
-			)
-		: [];
-	const headById = new Map(
-		heads.map((head) => [
-			idx.idOf(head.rid),
-			{ id: idx.idOf(head.rid), word: head.word, ocr: head.flags & FLAG_OCR ? 1 : 0 }
-		])
-	);
-	return pending.map(({ sharedIds: ids, ...row }) => ({
-		...row,
-		sharedEtyma: ids.map((id) => headById.get(id) ?? { id, word: id, ocr: 0 })
-	}));
+export async function compareLanguageConcepts(id1: string, id2: string): Promise<ConceptCompareRow[]> {
+	await loadLanguages();
+	const [left, right, lists] = await Promise.all([
+		originsIn(id1),
+		originsIn(id2),
+		query<{ id: number; data: Uint8Array }>('SELECT concept_id AS id, data FROM concept_forms'),
+		concepts.all()
+	]);
+	const pairs = lists.flatMap(({ id, data }) => {
+		const members = readDeltas(data);
+		const mine = members.filter((rid) => left.has(rid));
+		const theirs = members.filter((rid) => right.has(rid));
+		if (!mine.length || !theirs.length) return [];
+		const origins = new Set(theirs.map((rid) => right.get(rid)!));
+		const shared = unique(mine.map((rid) => left.get(rid)!)).filter((origin) => origins.has(origin));
+		return [{ id, mine, theirs, shared }];
+	});
+	const [forms, heads] = await Promise.all([
+		comparedForms(pairs.flatMap((p) => [...p.mine, ...p.theirs])),
+		linkedWords(pairs.flatMap((p) => p.shared))
+	]);
+	return pairs
+		.map(({ id, mine, theirs, shared }): ConceptCompareRow => ({
+			conceptId: id,
+			name: concepts.get(id)!.name,
+			category: concepts.get(id)!.category,
+			left: mine.map((rid) => forms.get(rid)!),
+			right: theirs.map((rid) => forms.get(rid)!),
+			sharedEtyma: shared.map((origin) => ({
+				id: idOf(origin),
+				word: heads.get(origin)?.word ?? idOf(origin),
+				ocr: (heads.get(origin)?.flags ?? 0) & FLAG_OCR ? 1 : 0
+			}))
+		}))
+		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 export { CLADE_ORDER };
 
-// Languages that actually carry rows in a given list view — for the Language column's dropdown.
-const filterLangsCache = new Map<string, Language[]>();
-export async function getFilterLanguages(mode: 'entries' | 'reflexes'): Promise<Language[]> {
-	if (filterLangsCache.has(mode)) return filterLangsCache.get(mode)!;
-	await ensureCore();
-	// entries → languages with an etymon OR a loan-source reflex; reflexes → every language.
-	const where =
-		mode === 'entries'
-			? `WHERE (flags & ${FLAG_ENTRY}) != 0 OR (flags & ${FLAG_LOAN_SOURCE}) != 0`
-			: '';
-	const rows = await query<{ lang_rid: number }>(`SELECT DISTINCT lang_rid FROM lem ${where}`);
-	const out = rows
-		.map((r) => langByRid(r.lang_rid))
-		.filter((l): l is Language => !!l)
-		.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-	filterLangsCache.set(mode, out);
-	return out;
-}
-
-const filterDialectsCache = new Map<string, Dialect[]>();
-/** Dialects actually present in a list mode, for inclusion beside base languages in its picker. */
-export async function getFilterDialects(mode: 'entries' | 'reflexes'): Promise<Dialect[]> {
-	if (filterDialectsCache.has(mode)) return filterDialectsCache.get(mode)!;
-	const out = (await getAllDialects()).filter((d) => mode === 'reflexes' || d.entry_count > 0);
-	filterDialectsCache.set(mode, out);
-	return out;
-}
 // ---- isoglosses: pairwise coupling between clades / languages -----------------------------------
 //
 // The data are binary presence variables: for each etymon, which clades (or languages) reflect it.
@@ -2878,37 +2103,31 @@ export interface IsoglossData {
 /** Fetch the reflex clade/language incidence for a proto-family's etyma and build the clade-level
  *  Ising coupling; language-level coupling is built on demand (thresholded) via couplingModel. */
 export async function getIsoglossData(family: string): Promise<IsoglossData> {
-	await ensureCore();
-	const rows = await query<{ entry: number; lrid: number }>(
-		`SELECT DISTINCT l.origin_rid AS entry, l.lang_rid AS lrid
-		 FROM lem l JOIN languages lang ON lang.rowid = l.lang_rid
-		 WHERE (l.flags & 7) = ${REL_REFLEX} AND lang.clade IS NOT NULL AND lang.clade != ''
-		   AND l.origin_rid IN (SELECT rowid FROM lem WHERE origin_rid IS NULL AND lang_rid = ?)`,
-		[langRidOf(family) ?? -1]
-	);
-	const cladeByEntry = new Map<number, Set<string>>();
-	const langByEntry = new Map<number, Set<string>>();
+	await loadLanguages();
+	const row = await queryOne<{ data: Uint8Array }>('SELECT data FROM root_langs WHERE family_rid = ?', [
+		languageRid(family)
+	]);
+	const cladeSets: string[][] = [];
+	const langSets: string[][] = [];
+	const langCount = new Map<string, number>();
 	const langName: Record<string, string> = {};
 	const langClade: Record<string, string> = {};
-	for (const r of rows) {
-		const lang = langByRid(r.lrid);
-		if (!lang?.clade) continue;
-		let cs = cladeByEntry.get(r.entry);
-		if (!cs) cladeByEntry.set(r.entry, (cs = new Set()));
-		cs.add(lang.clade);
-		let ls = langByEntry.get(r.entry);
-		if (!ls) langByEntry.set(r.entry, (ls = new Set()));
-		ls.add(lang.id);
-		langName[lang.id] = lang.name;
-		langClade[lang.id] = lang.clade;
+	const values = readVarints(row?.data);
+	for (let i = 0; i < values.length; ) {
+		const members = values.slice(i + 1, (i += 1 + values[i]));
+		const languages = members.map((rid) => languagesByRid.get(rid)).filter((l): l is LanguageRow => !!l?.clade);
+		if (!languages.length) continue;
+		cladeSets.push([...new Set(languages.map((l) => l.clade!))]);
+		langSets.push(languages.map((l) => l.id));
+		for (const l of languages) {
+			langCount.set(l.id, (langCount.get(l.id) ?? 0) + 1);
+			langName[l.id] = l.name;
+			langClade[l.id] = l.clade!;
+		}
 	}
-	const cladeSets = [...cladeByEntry.values()].map((s) => [...s]);
-	const langSets = [...langByEntry.values()].map((s) => [...s]);
-	const langCount = new Map<string, number>();
-	for (const s of langSets) for (const l of s) langCount.set(l, (langCount.get(l) ?? 0) + 1);
 	return {
 		family,
-		entryCount: cladeByEntry.size,
+		entryCount: langSets.length,
 		cladeSets,
 		langSets,
 		langCount: [...langCount.entries()],
@@ -2917,10 +2136,9 @@ export async function getIsoglossData(family: string): Promise<IsoglossData> {
 	};
 }
 
-/** Presence-invariant sound-change isogloss model (see the v1 layer for the definition). For each
- *  proto-slot (etymon × aligned position) every clade/language *present* has an outcome (its
- *  reflex segment); a pair of units both present at a slot contributes 1 to `both`, and one per
- *  shared distinct outcome to `agree`. Decoded from the per-form alignment blobs in JS. */
+/** Presence-invariant sound-change isogloss model. For each proto-slot (etymon × aligned position)
+ *  every clade/language *present* has an outcome (its reflex segment); a pair of units both present
+ *  at a slot contributes 1 to `both`, and one per shared distinct outcome to `agree`. */
 export interface SoundAgreement {
 	pair: Map<string, { both: number; agree: number }>;
 }
@@ -2928,32 +2146,31 @@ export async function getIsoglossSoundChangeData(
 	family: string,
 	level: 'clade' | 'lang'
 ): Promise<SoundAgreement> {
-	await ensureCore();
-	const meta = await ensureAlignMeta();
-	const rows = await query<{ e: number; lrid: number; segs: Uint8Array }>(
-		`SELECT l.origin_rid AS e, l.lang_rid AS lrid, a.segs AS segs
-		 FROM alignment a JOIN lem l ON l.rowid = a.form_rid
-		 JOIN languages lang ON lang.rowid = l.lang_rid
-		 WHERE (l.flags & 7) = ${REL_REFLEX} AND lang.clade IS NOT NULL AND lang.clade != ''
-		   AND l.origin_rid IN (SELECT rowid FROM lem WHERE origin_rid IS NULL AND lang_rid = ?)`,
-		[langRidOf(family) ?? -1]
+	await loadLanguages();
+	const { rids, numbers } = await pluck(
+		'lem',
+		{
+			all: [
+				{ number: 'flags', mask: RELATION, in: [REL_REFLEX] },
+				inLanguages([...languagesByRid.values()].filter((l) => l.clade).map((l) => l.rid)),
+				{ origin: { all: [inLanguages([languageRid(family)]), { empty: 'origin_rid' }] } }
+			]
+		},
+		['origin_rid', 'lang_rid']
 	);
-	// per (etymon, pos): unit → set of outcomes (reflex symbol ids)
-	const slots = new Map<string, Map<string, Set<number>>>();
-	for (const r of rows) {
-		const lang = langByRid(r.lrid);
-		if (!lang) continue;
-		const unit = level === 'clade' ? lang.clade : lang.id;
-		const cellIds = readVarints(r.segs);
-		for (let pos = 0; pos < cellIds.length; pos++) {
-			const cell = meta.cells[cellIds[pos] - 1];
-			const outcome = meta.pair.get(cell.pairId)!.r;
-			const key = `${r.e}|${pos}`;
+	const { starts, members, pairs } = await alignments([...rids]);
+	// per (etymon, pos): unit → set of outcomes
+	const slots = new Map<string, Map<string, Set<string>>>();
+	for (let i = 0; i < rids.length; i++) {
+		const lang = languagesByRid.get(numbers.lang_rid[i])!;
+		const unit = level === 'clade' ? lang.clade! : lang.id;
+		for (let k = starts[i]; k < starts[i + 1]; k++) {
+			const key = `${numbers.origin_rid[i]}|${k - starts[i]}`;
 			let units = slots.get(key);
 			if (!units) slots.set(key, (units = new Map()));
 			let outcomes = units.get(unit);
 			if (!outcomes) units.set(unit, (outcomes = new Set()));
-			outcomes.add(outcome);
+			outcomes.add(pairs[members[k]].reflex);
 		}
 	}
 	const pair = new Map<string, { both: number; agree: number }>();
@@ -2972,4 +2189,49 @@ export async function getIsoglossSoundChangeData(
 		}
 	}
 	return { pair };
+}
+
+// ---- suggestions while typing ---------------------------------------------
+
+export interface Suggestion {
+	id: string;
+	word: string;
+	gloss: string;
+	language: string;
+	reflex_count: number;
+	/** which of the two the typed text was found in */
+	matched: 'word' | 'gloss';
+}
+
+/** Headwords for a search box: those with the typed text at the start of a word, then of a
+ *  meaning, each with the most descendants first. Diacritics are ignored. */
+export async function suggestEntries(typed: string, limit = 10): Promise<Suggestion[]> {
+	const needle = typed.trim();
+	if (needle.length < MIN_SEARCH_CHARS) return [];
+	const found = await Promise.all(
+		(['word', 'gloss'] as const).map((column) =>
+			select({
+				from: 'heads',
+				where: {
+					all: [NOT_REDIRECT, flagged(FLAG_ENTRY), { text: column, contains: needle, fold: true, starts: true }]
+				},
+				order: { column: 'counts', descending: true, div: COUNT_STEP },
+				limit
+			})
+		)
+	);
+	const [words, glosses] = found.map((f) => [...f.rids]);
+	const matched = new Map<number, 'word' | 'gloss'>(glosses.map((rid) => [rid, 'gloss']));
+	for (const rid of words) matched.set(rid, 'word');
+	// words come first, but leave room for a few meanings
+	const room = Math.max(limit - words.length, Math.min(3, glosses.length));
+	const rids = unique([...words.slice(0, limit - room), ...glosses.filter((rid) => matched.get(rid) === 'gloss')]).slice(0, limit);
+	return (await headsByRids(rids)).map((h) => ({
+		id: h.id,
+		word: h.word ?? '',
+		gloss: h.gloss ?? '',
+		language: h.language?.name ?? '',
+		reflex_count: h.reflex_count ?? 0,
+		matched: matched.get(h.rid)!
+	}));
 }

@@ -1,0 +1,493 @@
+/**
+ * The database's way to the visitor, on a small made-up dictionary: CLDF tables → compact database →
+ * site database → packed files → the site's own queries. A few words are written out below for the
+ * things that pages show; some thousands more are generated, so that tables span several blocks and
+ * the engine has to work with parts of them missing.
+ */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { build } from 'esbuild';
+import { openEngine, openSite } from '../scripts/node_query.mjs';
+import { readsByColumn } from '../src/lib/pageCodec.ts';
+import { unicodeSearchFold } from '../src/lib/unicodeSearch.ts';
+
+const folder = mkdtempSync(join(tmpdir(), 'jambu-test-'));
+after(() => rmSync(folder, { recursive: true }));
+const script = (name) => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
+const run = (program, ...args) => execFileSync(program, args, { stdio: 'pipe' });
+
+// ── the dictionary ──────────────────────────────────────────────────────────
+
+const FORM = ['ID', 'Language_ID', 'Form', 'Gloss', 'Native', 'Phonemic', 'Original', 'Cognateset', 'Description', 'Tags', 'Source', 'Etymology', 'Redirect', 'Status'];
+const forms = [];
+const edges = [];
+const word = (ID, Language_ID, Form, Gloss, more = {}) => {
+	const row = { ID, Language_ID, Form, Gloss, Source: 'survey[p. 1]', ...more };
+	forms.push(row);
+	return row;
+};
+const link = (Child_ID, Parent_ID, Kind, Pos = '', Rank = 1, Note = '') => edges.push({ Child_ID, Parent_ID, Kind, Rank, Pos, Note });
+const entry = { Status: 'entry', Source: 'CDIAL' };
+
+word('1', 'Indo-Aryan', 'gr̥há', 'house', { ...entry, Tags: 'm RV', Etymology: '<b>gr̥há</b> m. ‘house’ RV.' });
+word('2', 'Indo-Aryan', 'páti', 'lord; master', { ...entry, Tags: 'm' });
+word('3', 'Indo-Aryan', 'gr̥hapati', 'householder', entry);
+link('3', '1', 'component', 1);
+link('3', '2', 'component', 2);
+word('4', 'Indo-Aryan', 'gr̥hagr̥ha', 'house by house', entry); // repeats its component
+link('4', '1', 'component', 1);
+link('4', '1', 'component', 2);
+link('4', '1', 'derived');
+word('5', 'Indo-Aryan', 'gr̥hā', '', { ...entry, Redirect: '1' }); // retired: points to 1
+word('d1', 'PDr', '*ghar-', 'hut', { Status: 'entry', Source: 'dedr[1]' });
+
+word('h_house', 'H', 'ghar', 'house, home', { Native: 'घर', Phonemic: 'ɡʱər', Tags: 'm', Source: 'survey[p. 5];CDIAL', Description: 'also “family”' });
+link('h_house', '1', 'reflex');
+word('h_variant', 'H', 'ghara', 'house');
+link('h_variant', 'h_house', 'variant');
+word('p_house', 'P', 'gharu', 'house', { Tags: 'm' });
+link('p_house', '1', 'reflex');
+word('p_variant', 'P', 'ghara', 'house');
+link('p_variant', 'p_house', 'variant');
+word('p_loan', 'P', 'makān-ghar', 'dwelling');
+link('p_loan', 'h_house', 'borrowed');
+word('t_hut', 'Tamil', 'kari', 'hut'); // Dravidian, but it has been compared with 1
+link('t_hut', 'd1', 'reflex');
+link('t_hut', '1', 'borrowed', '', 2, 'Turner compares gr̥há');
+word('h_everyhouse', 'H', 'gharghar', 'in every house'); // another language, and the component twice
+link('h_everyhouse', '1', 'component', 1);
+link('h_everyhouse', '1', 'component', 2);
+link('h_everyhouse', '1', 'derived');
+word('h_lord', 'H', 'gharpati', 'householder'); // has an origin of its own, so not a derivative
+link('h_lord', '3', 'reflex');
+link('h_lord', '1', 'component', 1);
+word('p_doubtful', 'P', 'garāṁ', 'village'); // only an alternative says it is formed from 1
+link('p_doubtful', '1', 'derived', '', 2);
+word('h_building', 'H', 'makān', 'house (building)', { Status: 'unlinked' });
+
+// Generated families, seeded so that every run is the same.
+let state = 7;
+const random = (n) => (state = (state * 48271) % 2147483647) % n;
+const pick = (list) => list[random(list.length)];
+const SYLLABLES = 'ka kʰā ga gʰi ṅu ca ñā ṭi ḍʰu ṇa ta dʰā na pā bʰu ma yā ra lu vi śa ṣa sa ha r̥ aṁ é ā́ ô ḷa'.split(' ');
+const MEANINGS = ['water', 'watery soup', 'to water (plants)', 'Water-lily', 'fire', 'fire, spark', 'under water', 'hot water', 'árbol', 'wood; tree', 'tree-trunk', 'to go', '', 'person who fetches water'];
+const spell = (n) => Array.from({ length: n }, () => pick(SYLLABLES)).join('');
+for (let i = 0; i < 1600; i++) {
+	const id = `g${i}`;
+	word(id, 'Indo-Aryan', `${spell(3)}-${i}`, pick(MEANINGS), { ...entry, Etymology: `<b>${spell(4)}</b> ${spell(9)}` });
+	for (let k = random(12); k > 0; k--) {
+		const child = `${id}_${k}`;
+		word(child, pick(['H', 'P', 'Pk']), `${spell(2)}${i}.${k}`, pick(MEANINGS), {
+			Description: random(4) ? '' : `${spell(2)}, see ${pick(MEANINGS)}`,
+			Tags: pick(['', 'm', 'f', 'm pl', 'dialect:P:ludh:Ludhiana']),
+			Source: pick(['CDIAL', 'survey', `survey[p. ${k}]`])
+		});
+		link(child, id, random(9) ? 'reflex' : 'borrowed');
+	}
+	if (i % 3 === 0) word(`${id}_u`, 'P', `${spell(2)}-u${i}`, pick(MEANINGS), { Status: 'unlinked' });
+}
+// Texts longer than a page of the database: their blocks stay as SQLite wrote them.
+const LONG = Array.from({ length: 5000 }, () => spell(3)).join(' ');
+word('long', 'Indo-Aryan', 'dīrghatama', `long story: ${LONG}`, { ...entry, Description: `${LONG} at last` });
+const byId = new Map(forms.map((f) => [f.ID, f]));
+
+/** A long article fills pages of its own; the same text under two words is stored once. */
+const ARTICLE = Array.from({ length: 900 }, (_, i) => `§${i} ${spell(6)}`).join('\n');
+const texts = [
+	{ Form_ID: 'h_house', Position: 1, Kind: 'etymology', Format: 'text', Content: 'From gr̥há, with *a for r̥.', Source: 'survey[p. 5]' },
+	{ Form_ID: 'h_house', Position: 2, Kind: 'comparison', Format: 'html', Content: ARTICLE, Source: 'dedr[p. 9]' },
+	{ Form_ID: 'p_house', Position: 1, Kind: 'comparison', Format: 'html', Content: ARTICLE, Source: '' }
+];
+
+const table = (name, columns, rows) => {
+	const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+	const lines = [columns, ...rows.map((row) => columns.map((column) => row[column]))];
+	writeFileSync(join(folder, 'cldf', `${name}.csv`), lines.map((line) => line.map(quote).join(',')).join('\n') + '\n');
+};
+mkdirSync(join(folder, 'cldf'));
+table('forms', FORM, forms);
+table('edges', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'], edges);
+table('entry-texts', ['Form_ID', 'Position', 'Kind', 'Format', 'Content', 'Source'], texts);
+table('languages', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
+	{ ID: 'Indo-Aryan', Name: 'Indo-Aryan', Latitude: 34, Longitude: 72, Clade: 'OIA' },
+	{ ID: 'PDr', Name: 'Proto-Dravidian', Latitude: 14, Longitude: 76, Clade: 'Old Dravidian' },
+	{ ID: 'H', Name: 'Hindi', Latitude: 28.7, Longitude: 77.1, Clade: 'W. Hindi' },
+	{ ID: 'P', Name: 'Punjabi', Latitude: 30, Longitude: 75.7, Clade: 'Punjabic' },
+	{ ID: 'Pk', Name: 'Prakrit', Clade: 'MIA' },
+	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' }
+]);
+table('dialects', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
+	{ ID: 'ludh', Tag: 'dialect:P:ludh:Ludhiana', Language_ID: 'P', Source_Language_ID: 'ludh', Name: 'Ludhiana', Latitude: 30.9, Longitude: 75.9, Clade: 'Punjabic' }
+]);
+table('references', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor', 'OCR', 'Etymology_Provenance'], [
+	{ ID: 'CDIAL', Short: 'T1966', Source: 'Turner. *A comparative dictionary*.', OCR: 'No' },
+	{ ID: 'survey', Short: 'S1990', Source: 'A survey.', OCR: 'No' },
+	{ ID: 'dedr', Short: 'B1984', Source: 'Burrow and Emeneau.', OCR: 'No' }
+]);
+table('form-id-aliases', ['Legacy_ID', 'Form_ID'], [
+	...Array.from({ length: 1500 }, (_, i) => ({ Legacy_ID: `0-${i * 3}`, Form_ID: `g${i % 700}` })),
+	{ Legacy_ID: 'old house', Form_ID: 'h_house' }
+]);
+table('comparisons', ['ID', 'Entry_ID', 'Compared_Entry_ID', 'Relation', 'Direction', 'Confidence', 'Source', 'Evidence'], [
+	{ ID: 'c1', Entry_ID: 'd1', Compared_Entry_ID: '1', Relation: 'loan', Direction: 'undetermined', Confidence: 'medium', Source: 'dedr[1]', Evidence: 'cf. Skt. gr̥há' }
+]);
+table('concepts', ['ID', 'Name', 'Category'], [{ ID: 7, Name: 'HOUSE', Category: 'noun' }, { ID: 8, Name: 'HUT', Category: 'noun' }]);
+table('form_concepts', ['Form_ID', 'Concept_ID'], [
+	{ Form_ID: '1', Concept_ID: 7 }, { Form_ID: 'h_house', Concept_ID: 7 }, { Form_ID: 'p_house', Concept_ID: 7 },
+	{ Form_ID: 'h_building', Concept_ID: 7 }, { Form_ID: 'p_house', Concept_ID: 8 }
+]);
+const steps = [['gr̥', 'gha', 'lenition'], ['h', 'r', 'cons'], ['á', '', 'loss']];
+table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'], [
+	...['h_house', 'h_variant', 'p_house'].flatMap((Form_ID) =>
+		steps.map(([Etymon_Seg, Reflex_Seg, Change], Pos) => ({ Form_ID, Origin_ID: '1', Pos, Etymon_Idx: Pos, Etymon_Seg, Reflex_Seg, Change, Prev_Seg: '#', Next_Seg: '#' }))
+	)
+]);
+
+run('python3', script('build_static_db.py'), join(folder, 'compact.db'), '--cldf', join(folder, 'cldf'));
+run('python3', script('site_db.py'), join(folder, 'compact.db'), join(folder, 'site.db'));
+run('node', script('pack_site_db.mjs'), join(folder, 'site.db'), join(folder, 'pack'));
+
+const { queries } = await openSite(join(folder, 'pack'));
+const list = (mode, params = {}, more = {}) => queries.fetchLemmaList({ mode, params, ...more });
+/** Every row of a list, page by page. */
+async function wholeList(mode, params, more) {
+	const ids = [];
+	for (let page = 1; ; page++) {
+		const { rows, count } = await list(mode, { ...params, page }, more);
+		ids.push(...rows.map((row) => row.id));
+		if (!rows.length || ids.length >= count) {
+			assert.equal(ids.length, count);
+			return ids;
+		}
+	}
+}
+
+// ── the tests ───────────────────────────────────────────────────────────────
+
+test('the site database holds everything the compact one does', () => {
+	run('node', script('verify_site_db.mjs'), join(folder, 'compact.db'), join(folder, 'site.db'));
+});
+
+test('the check notices a value that got lost', () => {
+	run('cp', join(folder, 'site.db'), join(folder, 'damaged.db'));
+	const db = new Database(join(folder, 'damaged.db'));
+	db.exec("UPDATE lem_gloss SET gloss = 'x' WHERE rid = 900");
+	db.close();
+	assert.throws(() => run('node', script('verify_site_db.mjs'), join(folder, 'compact.db'), join(folder, 'damaged.db')), /gloss of word 900/);
+});
+
+test('a word comes with its language, sources, texts and origin', async () => {
+	const lemma = await queries.getLemma('h_house');
+	assert.equal(lemma.word, 'ghar');
+	assert.equal(lemma.native, 'घर');
+	assert.equal(lemma.phonemic, 'ɡʱər');
+	assert.equal(lemma.notes, 'also “family”');
+	assert.equal(lemma.language.name, 'Hindi');
+	assert.equal(lemma.relation, 'reflex');
+	assert.equal(lemma.origin_lemma.id, '1');
+	assert.equal(lemma.origin_lemma.word, 'gr̥há');
+	assert.deepEqual(lemma.references.map((r) => [r.id, r.locator ?? '']).sort(), [['CDIAL', ''], ['survey', 'p. 5']]);
+	assert.deepEqual(
+		lemma.text_blocks.map((t) => [t.kind, t.format, t.content, t.source_id, t.locator]),
+		[
+			['etymology', 'text', 'From gr̥há, with *a for r̥.', 'survey', 'p. 5'],
+			['comparison', 'html', ARTICLE, 'dedr', 'p. 9']
+		]
+	);
+	assert.equal((await queries.getLemma('p_house')).text_blocks[0].content, ARTICLE, 'a text shared by two words');
+	assert.match((await queries.getLemma('1')).etymology, /‘house’ RV\./);
+	assert.equal(await queries.getLemma('no such word'), null);
+});
+
+test('retired ids lead to the word that replaced them', async () => {
+	assert.equal((await queries.getLemma('old house')).id, 'h_house');
+	assert.equal((await queries.getLemma('0-0')).id, 'g0');
+	assert.equal((await queries.getLemma(`0-${3 * 1499}`)).id, 'g99');
+	assert.equal(await queries.getLemma('0-1'), null);
+});
+
+test('a word formed from an entry twice is shown once, and its links all survive', async () => {
+	const { reflexes, derivatives } = await queries.getEntryAlignment('1');
+	const shown = (rows) => rows.map((r) => r.lemma.id).sort();
+	assert.deepEqual(shown(reflexes), ['h_house', 'p_house', 't_hut'], 'with a word that is only compared with it');
+	assert.equal(reflexes.find((r) => r.lemma.id === 't_hut').lemma.secondary, 1);
+	// not the Old Indo-Aryan compounds, a word with an origin of its own, or a mere proposal
+	assert.deepEqual(shown(derivatives), ['h_everyhouse']);
+	assert.equal(derivatives[0].derivation, 'component');
+
+	const links = new Database(join(folder, 'site.db'), { readonly: true })
+		.prepare('SELECT kind, pos FROM edges JOIN lem_word ON rid = key / 4096 WHERE lem_word.word = ? ORDER BY key')
+		.raw();
+	assert.deepEqual(links.all('gharghar'), [[5, 1], [5, 2], [6, null]]);
+});
+
+test('compounds in the same language are derived terms, counted once', async () => {
+	const { ancestors, derived } = await queries.getEntryGraph('1');
+	assert.deepEqual(ancestors, []);
+	assert.deepEqual(derived.map((d) => d.id), ['3', '4']);
+	assert.deepEqual((await queries.getEntryGraph('3')).ancestors.map((a) => a.id), ['1', '2']);
+	assert.deepEqual((await queries.getDerivedTree('1')).map((d) => d.id), ['3', '4']);
+	const { rows } = await list('entries', { form: 'gr̥há' });
+	assert.equal(rows.find((row) => row.id === '1').derived_count, 2);
+});
+
+test('variants, loans, ancestors and proposals', async () => {
+	assert.deepEqual((await queries.getEntryVariants('p_house')).map((l) => l.id), ['p_variant']);
+	assert.deepEqual((await queries.getBorrowedReflexes('h_house')).map((l) => l.id), ['p_loan']);
+	assert.deepEqual((await queries.getAncestryChain('p_loan')).map((level) => level.map((a) => a.id)), [['h_house'], ['1']]);
+	assert.deepEqual(
+		(await queries.getAlternates('t_hut')).map((a) => [a.id, a.kind, a.rank, a.note]),
+		[['1', 'borrowed', 2, 'Turner compares gr̥há']]
+	);
+	const [comparison] = await queries.getCrossFamilyComparisons('1');
+	assert.equal(comparison.other_id, 'd1');
+	assert.equal(comparison.reference.id, 'dedr');
+});
+
+test('sound alignments and meanings', async () => {
+	assert.deepEqual(
+		(await queries.getReflexAlignment('h_house')).map((s) => [s.etymonSeg, s.reflexSeg, s.change]),
+		steps
+	);
+	const { etymon, reflexes } = await queries.getEntryAlignment('1');
+	assert.deepEqual(etymon.map((e) => e.seg), ['gr̥', 'h', 'á']);
+	const found = await queries.getSoundObservations('Indo-Aryan', 'h');
+	assert.deepEqual(found.map((o) => [o.form.id, o.form.parentId, o.outcome]), [['h_house', '1', 'r'], ['h_variant', '1', 'r'], ['p_house', '1', 'r']]);
+	assert.deepEqual(reflexes.find((r) => r.lemma.id === 'p_house').concepts.map((c) => c.name), ['HOUSE', 'HUT']);
+	assert.deepEqual((await queries.getConceptReflexes('1', '7')).map((l) => l.id), ['1', 'h_house', 'p_house']);
+	const { rows } = await list('entries', {}, { conceptId: '7' });
+	assert.deepEqual(rows.map((row) => [row.id, row.concept_match]), [['1', 3]]);
+});
+
+test('prerendered pages say the same as the queries in the browser', async () => {
+	process.env.JAMBU_DB = join(folder, 'site.db');
+	const { outputFiles } = await build({
+		entryPoints: [fileURLToPath(new URL('../src/lib/server/db.ts', import.meta.url))],
+		bundle: true,
+		write: false,
+		format: 'esm',
+		platform: 'node',
+		logLevel: 'error',
+		alias: { $lib: fileURLToPath(new URL('../src/lib', import.meta.url)) },
+		plugins: [
+			{
+				name: 'without SvelteKit',
+				setup({ onResolve, onLoad }) {
+					onResolve({ filter: /^better-sqlite3$/ }, ({ path }) => ({ path: import.meta.resolve(path), external: true }));
+					onResolve({ filter: /^\$app\// }, ({ path }) => ({ path, namespace: 'here' }));
+					onLoad({ filter: /.*/, namespace: 'here' }, () => ({ contents: "export const dev = false, base = '';" }));
+				}
+			}
+		]
+	});
+	const server = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+	assert.deepEqual(server.allEntryIds().map((e) => e.entry), await wholeList('entries', {}));
+	assert.equal(server.resolveEntryId('old house'), 'h_house');
+	assert.equal(server.getEntryMeta('no such word'), null);
+	for (const id of ['1', '3', '4', 'd1', 'h_house', 'p_house', 'h_building', 'g5', 'g5_1']) {
+		const [before, after, graph] = [server.getEntryMeta(id), await queries.getLemma(id), await queries.getEntryGraph(id)];
+		for (const field of ['id', 'word', 'gloss', 'native', 'phonemic', 'notes', 'tags', 'etymology', 'relation', 'origin_lemma_id', 'text_blocks'])
+			assert.deepEqual(before[field] ?? null, after[field] ?? null, `${field} of ${id}`);
+		const [cited, shown] = [before, after].map(({ references }) => references.map((r) => [r.id, r.short, r.source, r.locator ?? '']));
+		assert.deepEqual(cited, shown, `references of ${id}`);
+		assert.deepEqual(server.getEntryGraph(id), graph);
+	}
+	const { concept, etyma, unetym } = server.getConceptDetail('7');
+	assert.equal(concept.name, 'HOUSE');
+	assert.deepEqual(etyma.map((e) => [e.etymon, e.forms.map((f) => f.form_id).sort()]), [['1', ['1', 'h_house', 'p_house']]]);
+	assert.deepEqual(unetym.map((f) => f.form_id), ['h_building']);
+	assert.equal(server.globalStats().forms, (await list('reflexes')).count);
+});
+
+/** What the lists and searches should find, straight from the tables above. */
+const current = forms.filter((f) => !f.Redirect);
+const parent = new Map(edges.filter((e) => e.Rank === 1 && ['reflex', 'variant', 'borrowed'].includes(e.Kind)).map((e) => [e.Child_ID, e.Parent_ID]));
+const idsWhere = (test) => current.filter(test).map((f) => f.ID).sort();
+const tagsOf = (f) => (f.Tags ?? '').split(' ');
+const cites = (f, source) => (f.Source ?? '').split(';').some((s) => s.split('[')[0] === source);
+
+test('lists', async () => {
+	assert.deepEqual((await wholeList('reflexes', {})).sort(), idsWhere(() => true));
+	assert.deepEqual((await wholeList('entries', {})).sort(), idsWhere((f) => !parent.has(f.ID) && f.Status !== 'unlinked'));
+	assert.deepEqual((await wholeList('lexicon', {}, { languageId: 'P' })).sort(), idsWhere((f) => f.Language_ID === 'P'));
+	assert.deepEqual((await wholeList('reflexes', {}, { referenceId: 'survey' })).sort(), idsWhere((f) => cites(f, 'survey')));
+	assert.deepEqual((await wholeList('reflexes', { origin_lang: 'Pk' })).sort(), idsWhere((f) => f.Language_ID === 'Pk'));
+	assert.deepEqual((await wholeList('reflexes', { tags: 'm pl' })).sort(), idsWhere((f) => ['m', 'pl'].every((t) => tagsOf(f).includes(t))));
+	assert.deepEqual((await wholeList('reflexes', { unetymologised: true })).sort(), idsWhere((f) => f.Status === 'unlinked'));
+	assert.deepEqual(
+		(await wholeList('reflexes', { source: 'S1990', gloss: 'fire', origin_lang: 'H' })).sort(),
+		idsWhere((f) => cites(f, 'survey') && f.Gloss.includes('fire') && f.Language_ID === 'H')
+	);
+	assert.deepEqual((await wholeList('entries', { crossFamilyOnly: true })).sort(), ['1', 'd1']);
+	const words = (await wholeList('reflexes', { sort: 'desc-word', origin_lang: 'H' })).map((id) => byId.get(id).Form);
+	assert.deepEqual(words, words.toSorted((a, b) => (a < b ? 1 : a > b ? -1 : 0)));
+	// a word whose origin is stored far away shows it all the same
+	const { rows } = await list('lexicon', {}, { languageId: 'P', withOrigin: true });
+	for (const row of rows) assert.equal(row.origin_lemma?.id, parent.get(row.id));
+});
+
+test('searches find what is there, with and without diacritics', async () => {
+	const lower = (text) => (text ?? '').toLowerCase();
+	const ways = [
+		[false, lower],
+		[true, (text) => unicodeSearchFold(text ?? '')]
+	];
+	for (const [relaxed, change] of ways) {
+		const has = (text, needle) => change(text).includes(change(needle));
+		// a word, its beginning, its middle, several words, across punctuation, and nothing at all
+		for (const gloss of ['water', 'WAT', 'ater', 'to water', 'water (pl', 'tree-t', 'arbol', 'árbol', ';', 'nowhere'])
+			assert.deepEqual((await wholeList('reflexes', { gloss, relaxed })).sort(), idsWhere((f) => has(f.Gloss, gloss)), `meaning ${gloss}`);
+		for (const notes of ['see fire', 'family”', 'ā', '“'])
+			assert.deepEqual((await wholeList('reflexes', { notes, relaxed })).sort(), idsWhere((f) => has(f.Description, notes)), `notes ${notes}`);
+		for (const form of ['ghar', 'gr̥', 'dha', 'dʰā', 'kʰ', '-12'])
+			assert.deepEqual((await wholeList('reflexes', { form, relaxed })).sort(), idsWhere((f) => has(f.Form, form)), `form ${form}`);
+		assert.deepEqual(
+			(await wholeList('reflexes', { origin: 'pā', relaxed })).sort(),
+			idsWhere((f) => parent.has(f.ID) && has(byId.get(parent.get(f.ID)).Form, 'pā'))
+		);
+	}
+	// the search box looks at everything a row shows
+	const found = await wholeList('entries', { word: 'householder' });
+	assert.deepEqual(found, ['3']);
+	assert.ok((await wholeList('entries', { word: 'gharu', relaxed: true })).length === 0);
+	assert.ok((await wholeList('reflexes', { word: 'h_house' })).includes('h_house'), 'a public id');
+	assert.ok((await wholeList('reflexes', { word: 'Hindi' })).length >= idsWhere((f) => f.Language_ID === 'H').length, 'a language');
+});
+
+test('suggestions while typing: words first, then meanings', async () => {
+	const found = await queries.suggestEntries('grha');
+	assert.deepEqual(found.map((s) => [s.id, s.matched]), [['1', 'word'], ['3', 'word'], ['4', 'word']]);
+	assert.equal(found[0].reflex_count, 2);
+	const meanings = await queries.suggestEntries('wat', 5);
+	assert.equal(meanings.length, 5);
+	for (const { gloss, matched } of meanings) assert.ok(matched === 'word' || /\bwat/i.test(gloss));
+});
+
+test('columns read straight from their blocks are what SQL finds there', async () => {
+	const engine = await openEngine(join(folder, 'pack'));
+	const plain = (value) => (value instanceof Uint8Array ? Buffer.from(value).toString('hex') || null : (value ?? null));
+	for (const [from, tables, columns] of [
+		['lem', 'lem', ['word', 'phonemic', 'gloss', 'notes', 'locs', 'lang_rid', 'origin_rid', 'counts', 'flags', 'tags', 'refs', 'children']],
+		['heads', 'heads JOIN heads_more USING (rid)', ['word', 'gloss', 'lang_rid', 'flags', 'tags', 'children', 'phonemic', 'notes']]
+	]) {
+		const rows = new Map((await engine.query(`SELECT * FROM ${tables}`)).map((row) => [row.rid, row]));
+		const last = Math.max(...rows.keys());
+		for (const step of [1, 7, 501]) {
+			// among them numbers that no row has
+			const rids = Array.from({ length: Math.ceil((last + 600) / step) }, (_, i) => (i + 1) * step);
+			const read = await engine.cells(from, rids, columns);
+			for (const name of columns) {
+				const column = read[name];
+				const at = (i) => (Array.isArray(column) ? column[i] : column.bytes.subarray(column.starts[i], column.starts[i + 1]));
+				assert.deepEqual(rids.map((_, i) => plain(at(i))), rids.map((rid) => plain(rows.get(rid)?.[name])), `${from}.${name}`);
+			}
+		}
+	}
+	const { pack } = engine;
+	for (const name of ['heads', 'heads_more', 'lem_gloss'])
+		assert.ok(pack.leafBlocks(pack.treeByName.get(name)).some((b) => !readsByColumn(pack.block(b))), `${name} has a block that only SQLite can read`);
+});
+
+test('the alignments of many words are those of each', async () => {
+	const engine = await openEngine(join(folder, 'pack'));
+	const rids = (await engine.query('SELECT rid FROM lem ORDER BY rid')).map((row) => row.rid);
+	assert.ok(rids.length > 2000);
+	const sounds = ({ starts, members, pairs }, i) => Array.from(members.subarray(starts[i], starts[i + 1]), (n) => ({ ...pairs[n] }));
+	const all = await engine.alignments(rids);
+	let aligned = 0;
+	for (const [i, rid] of rids.entries()) {
+		if (all.starts[i] === all.starts[i + 1] && i % 100) continue;
+		assert.deepEqual(sounds(all, i), sounds(await engine.alignments([rid]), 0));
+		aligned += sounds(all, i).length;
+	}
+	assert.equal(aligned, 3 * steps.length);
+});
+
+test('pages about a word read little of the database', async () => {
+	let bytes = 0;
+	const { queries, engine } = await openSite(join(folder, 'pack'), { onRead: (_volume, from, to) => void (bytes += to - from) });
+	await queries.getLemma('g350');
+	assert.ok(bytes > 0);
+	const total = engine.pack.sizeOf.reduce((sum, size) => sum + size);
+	assert.ok(bytes < total / 2, `${bytes} of ${total} bytes`);
+});
+
+test('what was fetched is kept, and a damaged copy is fetched again', async () => {
+	const kept = new Map();
+	let puts = 0;
+	const store = {
+		get: async (blocks) => new Map(blocks.filter((b) => kept.has(b)).map((b) => [b, kept.get(b)])),
+		put: (blocks) => blocks.forEach(([b, data]) => (puts++, kept.set(b, data)))
+	};
+	let reads = 0;
+	const visit = async () => {
+		reads = 0;
+		const { queries } = await openSite(join(folder, 'pack'), { store, onRead: () => void reads++ });
+		assert.equal((await queries.getLemma('g350')).id, 'g350');
+		return reads;
+	};
+	assert.ok((await visit()) > 0);
+	assert.equal(await visit(), 0);
+	const [block, data] = [...kept][0];
+	kept.set(block, data.subarray(1));
+	assert.equal(await visit(), 1);
+	assert.equal(kept.get(block).length, data.length);
+	// storage that fails altogether only means that everything is fetched
+	store.get = async () => {
+		throw new Error('storage is gone');
+	};
+	assert.ok((await visit()) > 0);
+	assert.ok(puts > 0);
+});
+
+test('a question that failed for lack of a connection can be asked again', async () => {
+	let offline = true;
+	const { queries } = await openSite(join(folder, 'pack'), {
+		onRead: () => {
+			if (offline) throw new Error('no connection');
+		}
+	});
+	await assert.rejects(queries.getLemma('h_house'), /no connection/);
+	await assert.rejects(list.call(null, 'reflexes', {}).then(() => queries.fetchLemmaList({ mode: 'reflexes', params: { gloss: 'fire' } })), /no connection/);
+	offline = false;
+	assert.equal((await queries.getLemma('h_house')).word, 'ghar');
+	assert.equal(
+		(await queries.fetchLemmaList({ mode: 'reflexes', params: { gloss: 'fire' } })).count,
+		idsWhere((f) => f.Gloss.includes('fire')).length
+	);
+});
+
+test('any table survives packing: numbers of all sizes, text, bytes, NULL and long values', async () => {
+	const file = join(folder, 'odd.db');
+	const db = new Database(file);
+	db.pragma('page_size = 16384');
+	db.exec(`CREATE TABLE ids (chunk INTEGER PRIMARY KEY, data BLOB NOT NULL);
+		CREATE TABLE odd (id INTEGER PRIMARY KEY, a, b, c, d, e);
+		CREATE TABLE named (name TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID;`);
+	db.prepare('INSERT INTO ids VALUES (1, ?)').run(Buffer.from([1, 2, 3]));
+	const values = [
+		null, 0, 1, -1, 127, 128, -128, -129, 32768, 8388608, -8388609, 2 ** 31, 2 ** 40, -(2 ** 47), 2 ** 52, 0.5, -1e300,
+		'', 'a', 'ā́', 'nul\0inside', '𑀓', 'x'.repeat(5000), 'y'.repeat(40000), Buffer.alloc(0), Buffer.from([0]), Buffer.alloc(3000, 7)
+	];
+	const insert = db.prepare('INSERT INTO odd VALUES (?, ?, ?, ?, ?, ?)');
+	db.transaction(() => {
+		for (let i = 0; i < 3000; i++)
+			// columns of one kind, of any kind, and close to each other or to the row number
+			insert.run(i * 3 + 1, i * 3 + random(50), i % 7 ? spell(3) : null, i < 1000 ? pick(values) : i, pick(values.slice(0, 14)), Buffer.from([i % 256, 1]));
+		for (let i = 0; i < 2000; i++) db.prepare('INSERT INTO named VALUES (?, ?)').run(`${spell(3)}-${i}`, i);
+	})();
+	run('node', script('pack_site_db.mjs'), file, join(folder, 'odd'));
+	const engine = await openEngine(join(folder, 'odd'));
+	const plain = (rows) => rows.map((row) => Object.values(row).map((v) => (v instanceof Uint8Array ? `bytes ${Buffer.from(v).toString('hex')}` : v)));
+	for (const sql of ['SELECT * FROM odd ORDER BY id', 'SELECT * FROM named ORDER BY name'])
+		assert.deepEqual(plain(await engine.query(sql)), plain(db.prepare(sql).all()));
+	for (const id of [1, 2, 4501, 8998, 9000, 10 ** 6])
+		assert.deepEqual(plain(await engine.query('SELECT * FROM odd WHERE id = ?', [id])), plain(db.prepare('SELECT * FROM odd WHERE id = ?').all(id)));
+	db.close();
+});

@@ -1,55 +1,50 @@
 #!/usr/bin/env node
-/** Pack and verify the exact artifact that the browser's decoder will restore. */
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { spawnSync } from 'node:child_process';
+/**
+ * Compress the compact database into the file that a release publishes:
+ *
+ *     node scripts/pack_db.mjs [jambu.db] [jambu.db.zst]
+ *
+ * The site build starts from this file (.github/workflows/deploy.yml). Visitors never download it,
+ * so it has no size limit of its own; GitHub takes release files of up to 2 GB.
+ */
 import { createHash } from 'node:crypto';
-import { decompress } from '../src/lib/vendor/fzstd.js';
+import { createReadStream, createWriteStream, statSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { constants, createZstdCompress, createZstdDecompress } from 'node:zlib';
 
 const input = process.argv[2] ?? '.dbwork/jambu.db';
-const output = process.argv[3] ?? 'static/db/jambu.db.zst';
-const temporary = `${output}.tmp`;
-// Local release preparation can use a smaller compression window; CI can retain
-// the strongest settings when they are needed to meet the download budget.
+const output = process.argv[3] ?? '.dbwork/jambu.db.zst';
+// The strongest settings take a few minutes and about 1.5 GB of memory; ZSTD_LEVEL=9 is enough to try things out.
 const level = Number(process.env.ZSTD_LEVEL ?? 22);
-const windowLog = Number(process.env.ZSTD_WINDOW_LOG ?? 27);
-const threads = Number(process.env.ZSTD_THREADS ?? 1);
-if (!Number.isInteger(level) || level < 1 || level > 22 ||
-	!Number.isInteger(windowLog) || windowLog < 10 || windowLog > 27 ||
-	!Number.isInteger(threads) || threads < 1) {
-	throw new Error('Invalid Zstandard level, window log, or thread count');
-}
-// Download budget for browser users, not a platform limit (Pages serves files to 100 MB).
-// Raised to 65 MB for db-v39 (60.77 MB at level 22) and to 70 MB for db-v40, which adds the
-// Iranian family and the whole-book source expansions (181 MB expanded).
-const limit = 70_000_000;
-mkdirSync(dirname(output), { recursive: true });
 
-try {
-	// Use the corrected wide-offset decoder; stronger compression keeps the corpus
-	// under the artifact limit. A round trip catches unsupported sequences early.
-	const result = spawnSync('zstd', [
-		'--ultra', `-${level}`, `--long=${windowLog}`, `--threads=${threads}`, '--force', input, '-o', temporary
-	], { stdio: 'inherit' });
-	if (result.error?.code === 'ENOENT') {
-		throw new Error('zstd is required to stage the database (install it with Homebrew or apt)');
-	}
-	if (result.error) throw result.error;
-	if (result.status !== 0) throw new Error(`zstd exited with status ${result.status}`);
-	const sourceBytes = statSync(input).size;
-	const packedBytes = statSync(temporary).size;
-	if (packedBytes >= limit) {
-		throw new Error(`packed database is ${(packedBytes / 1e6).toFixed(2)} MB; target is below ${limit / 1e6} MB`);
-	}
-	const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-	const restored = decompress(new Uint8Array(readFileSync(temporary)));
-	if (restored.length !== sourceBytes || sha256(restored) !== sha256(readFileSync(input))) {
-		throw new Error('browser Zstandard decoder did not restore the identical SQLite image');
-	}
-	renameSync(temporary, output);
-	// Retire the pre-v30 path only after the replacement artifact has passed checks.
-	if (output === 'static/db/jambu.db.zst') rmSync('static/db/jambu.db', { force: true });
-	console.log(`Packed ${input} (${(sourceBytes / 1e6).toFixed(2)} MB) -> ${output} (${(packedBytes / 1e6).toFixed(2)} MB); browser round trip verified`);
-} finally {
-	rmSync(temporary, { force: true });
-}
+const digest = async (...streams) => {
+	const hash = createHash('sha256');
+	await pipeline(...streams, hash);
+	return hash.digest('hex');
+};
+await pipeline(
+	createReadStream(input),
+	createZstdCompress({
+		params: {
+			[constants.ZSTD_c_compressionLevel]: level,
+			[constants.ZSTD_c_windowLog]: 27,
+			[constants.ZSTD_c_enableLongDistanceMatching]: 1
+		}
+	}),
+	createWriteStream(output)
+);
+const sha256 = await digest(createReadStream(input));
+const unpack = createZstdDecompress({ params: { [constants.ZSTD_d_windowLogMax]: 27 } });
+if ((await digest(createReadStream(output), unpack)) !== sha256) throw new Error(`${output} does not unpack to ${input}`);
+
+console.log(`Packed ${input} into ${output}. For scripts/db-release.json:`);
+console.log(
+	JSON.stringify(
+		{
+			'.dbwork/jambu.db': { bytes: statSync(input).size, sha256 },
+			'.dbwork/jambu.db.zst': { bytes: statSync(output).size, sha256: await digest(createReadStream(output)) }
+		},
+		null,
+		2
+	)
+);

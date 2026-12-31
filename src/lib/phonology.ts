@@ -30,9 +30,14 @@ for (const c of 'cʧčjʤǰʦʣ') CONSONANTS[c] = [c === 'ʦ' || c === 'ʣ' ? 'd
 for (const c of 'ṁṃ') CONSONANTS[c] = ['unspecified', 'nasal', true];
 CONSONANTS['ḥ'] = ['glottal', 'fricative', false];
 
+const nucleusCache = new Map<string, boolean>();
 function isNucleus(s: string): boolean {
+	const cached = nucleusCache.get(s);
+	if (cached !== undefined) return cached;
 	const n = s.normalize('NFD');
-	return !n.includes('\u032f') && (VOWELS.includes(n[0] ?? '\0') || /^[rl]/.test(n) && /[\u0325\u0329]/.test(n));
+	const nucleus = !n.includes('\u032f') && (VOWELS.includes(n[0] ?? '\0') || /^[rl]/.test(n) && /[\u0325\u0329]/.test(n));
+	nucleusCache.set(s, nucleus);
+	return nucleus;
 }
 
 /** Remove prosody on vowel nuclei only: ś is a consonant, not accented s. */

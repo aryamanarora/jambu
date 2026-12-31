@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { dbUI, deleteDatabase, loadDatabase } from '$lib/db.svelte';
-	import { DB_DOWNLOAD_BYTES, DB_LOCAL_BYTES, DB_VERSION } from '$lib/dbMeta';
+	import { dbUI, forgetDatabase, measureSaved, saveDatabase } from '$lib/db.svelte';
+	import { DB_VERSION } from '$lib/dbMeta';
 
 	let { variant = 'nav' }: { variant?: 'nav' | 'menu' } = $props();
 
@@ -9,31 +9,28 @@
 	let deleting = $state(false);
 	let actionError = $state<string | null>(null);
 
-	const downloadMb = Math.round(DB_DOWNLOAD_BYTES / 1e6);
-	const localMb = Math.round(DB_LOCAL_BYTES / 1e6);
+	const mb = (bytes: number) => (bytes / 1e6).toFixed(bytes < 10e6 ? 1 : 0);
+	const total = $derived(dbUI.totalBytes);
+	const saved = $derived(dbUI.savedBytes ?? 0);
+	const complete = $derived(total > 0 && saved > total * 0.99);
+	const done = $derived(dbUI.saving ? saved + dbUI.progress.received : saved);
 	const statusLabel = $derived(
-		dbUI.status === 'ready'
-			? 'Loaded'
-			: dbUI.status === 'downloading'
-				? `${Math.round(dbUI.progress * 100)}%`
-				: dbUI.status === 'checking'
-					? 'Checking'
-					: dbUI.status === 'error'
-						? 'Error'
-						: 'Not loaded'
+		dbUI.error ? 'Error' : dbUI.saving ? 'Saving' : complete ? 'Saved in full' : 'Loads as you read'
 	);
 
-	async function removeDatabase() {
-		deleting = true;
+	async function act(action: () => Promise<void>) {
 		actionError = null;
 		try {
-			await deleteDatabase();
+			await action();
 			confirmDelete = false;
 		} catch (error) {
 			actionError = error instanceof Error ? error.message : String(error);
-		} finally {
-			deleting = false;
 		}
+	}
+	async function remove() {
+		deleting = true;
+		await act(forgetDatabase);
+		deleting = false;
 	}
 </script>
 
@@ -42,14 +39,12 @@
 	class:menu={variant === 'menu'}
 	bind:this={menu}
 	ontoggle={() => {
-		if (!menu.open) {
-			confirmDelete = false;
-			actionError = null;
-		}
+		if (menu.open) void act(measureSaved);
+		else confirmDelete = false;
 	}}
 >
-	<summary aria-label="Database status: {statusLabel}" title="Database status">
-		<span class="status-dot" class:ready={dbUI.ready} class:error={dbUI.status === 'error'}></span>
+	<summary aria-label="Dictionary data: {statusLabel}" title="Dictionary data">
+		<span class="status-dot" class:ready={!dbUI.error} class:error={dbUI.error}></span>
 		<span class="summary-label">{variant === 'menu' ? 'Dictionary data' : 'DB'} <span>{statusLabel}</span></span>
 		<span class="chev chevron" aria-hidden="true"></span>
 	</summary>
@@ -57,55 +52,49 @@
 	<div class="panel">
 		<div class="heading">
 			<div>
-				<strong>Dictionary database</strong>
-				<span>Stored privately in this browser</span>
+				<strong>Dictionary data</strong>
+				<span>Pages fetch what they need and keep it in this browser</span>
 			</div>
 			<span class="version">db-v{DB_VERSION}</span>
 		</div>
 
 		<div class="status-row">
-			<span class="status-dot" class:ready={dbUI.ready} class:error={dbUI.status === 'error'}></span>
+			<span class="status-dot" class:ready={!dbUI.error} class:error={dbUI.error}></span>
 			<div>
 				<b>{statusLabel}</b>
-				{#if dbUI.status === 'ready'}
-					<span>Ready for searches · ~{localMb} MB stored locally</span>
-				{:else if dbUI.status === 'downloading'}
-					<span>{Math.round(dbUI.receivedBytes / 1e6)} of ~{downloadMb} MB downloaded</span>
-				{:else if dbUI.status === 'checking'}
-					<span>Looking for a saved copy</span>
-				{:else if dbUI.status === 'error'}
-					<span>{dbUI.error ?? 'The database could not be opened'}</span>
+				{#if dbUI.error}
+					<span>{dbUI.error}</span>
 				{:else}
-					<span>Load this version to search Jambu</span>
+					<span>{mb(done)}{total ? ` of ${mb(total)}` : ''} MB saved on this device</span>
 				{/if}
 			</div>
 		</div>
 
-		{#if dbUI.status === 'downloading'}
-			<div class="progress"><span style="width: {dbUI.progress * 100}%"></span></div>
-		{:else if dbUI.status !== 'ready' && dbUI.status !== 'checking'}
-			<button class="primary" onclick={() => loadDatabase()}>
-				{dbUI.status === 'error' ? 'Retry download' : 'Load database'}
+		{#if dbUI.saving}
+			<div class="progress"><span style="width: {total ? (done / total) * 100 : 0}%"></span></div>
+		{:else if !complete}
+			<button class="primary" onclick={() => act(saveDatabase)}>
+				Save all of it{total ? ` (${mb(total - saved)} MB)` : ''}
 			</button>
 		{/if}
 
-		{#if dbUI.status === 'ready'}
+		{#if saved && !dbUI.saving}
 			<div class="danger-zone">
 				{#if confirmDelete}
-					<p>Delete db-v{DB_VERSION} from this browser? You can download it again later.</p>
+					<p>Remove the saved dictionary data from this browser? Pages will fetch it again.</p>
 					<div class="actions">
 						<button class="cancel" onclick={() => (confirmDelete = false)} disabled={deleting}>Cancel</button>
-						<button class="danger" onclick={removeDatabase} disabled={deleting}>
-							{deleting ? 'Deleting…' : 'Delete database'}
+						<button class="danger" onclick={remove} disabled={deleting}>
+							{deleting ? 'Removing…' : 'Remove'}
 						</button>
 					</div>
 				{:else}
-					<button class="delete-link" onclick={() => (confirmDelete = true)}>Delete local database…</button>
+					<button class="delete-link" onclick={() => (confirmDelete = true)}>Remove saved data…</button>
 				{/if}
 			</div>
 		{/if}
 
-		{#if actionError}<p class="action-error">Couldn’t delete the database: {actionError}</p>{/if}
+		{#if actionError}<p class="action-error">That did not work: {actionError}</p>{/if}
 	</div>
 </details>
 

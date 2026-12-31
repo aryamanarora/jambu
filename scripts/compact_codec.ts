@@ -1,9 +1,7 @@
 /**
- * dbShared.ts — codecs for the compact ("v2") DB schema, shared by the browser query layer,
- * the build/prerender server layer, and scripts/parity_check.mjs.
- *
- * MUST stay in sync with scripts/compact_db.py (the Python encoder). See that file for the
- * schema overview. Everything here is environment-agnostic (no SvelteKit imports).
+ * compact_codec.ts — reads the compact ("v2") database that scripts/compact_db.py writes, for the
+ * parity checks and scripts/verify_site_db.mjs. MUST stay in sync with it; see that file for the
+ * schema. The site itself reads the database made from this one: src/lib/dbCodec.ts.
  */
 
 // ── varints (unsigned LEB128) ───────────────────────────────────────────────
@@ -368,92 +366,6 @@ export function hydrateLem(row: RawLem, ctx: HydrateCtx): Record<string, unknown
 		relation,
 		ocr: row.flags & FLAG_OCR ? 1 : 0,
 		hasAlternates: row.flags & FLAG_HAS_ALT ? 1 : 0
-	};
-}
-
-// ── varint-blob membership (the SQL UDFs both drivers register) ─────────────
-
-/** Does the varint blob contain any member of `set`? */
-export function varintsContainAny(blob: Uint8Array | null, set: Set<number>): boolean {
-	if (!blob || set.size === 0) return false;
-	let n = 0;
-	let shift = 0;
-	for (let i = 0; i < blob.length; i++) {
-		const b = blob[i];
-		n += (b & 0x7f) * 2 ** shift;
-		if (b & 0x80) shift += 7;
-		else {
-			if (set.has(n)) return true;
-			n = 0;
-			shift = 0;
-		}
-	}
-	return false;
-}
-
-/** Does a sorted delta-encoded varint blob contain any member of `set`? */
-export function deltasContainAny(blob: Uint8Array | null, set: Set<number>): boolean {
-	if (!blob || set.size === 0) return false;
-	let value = 0;
-	let delta = 0;
-	let shift = 0;
-	for (let i = 0; i < blob.length; i++) {
-		const b = blob[i];
-		delta += (b & 0x7f) * 2 ** shift;
-		if (b & 0x80) shift += 7;
-		else {
-			value += delta;
-			if (set.has(value)) return true;
-			delta = 0;
-			shift = 0;
-		}
-	}
-	return false;
-}
-
-/** `vin_any(blob, json)` — does the varint blob contain any int of the JSON array?
- *  The parsed set is memoized on the JSON string (the driver calls this once per row).
- *
- *  PREFER `vin_in` (below) for anything scanning a large table: the memoization saves the
- *  JSON.parse but not the per-row conversion of the TEXT argument into a JS string, which both
- *  drivers do before this function is even entered. On a 480k-row scan of `lem` a 167 KB id list
- *  therefore decodes ~80 GB of text and takes ~25 s. This form survives only for the dev
- *  etymology API, whose id lists are short. */
-export function makeVinAny(): (blob: Uint8Array | null, json: string) => number {
-	let lastJson = '';
-	let lastSet: Set<number> = new Set();
-	return (blob, json) => {
-		if (json !== lastJson) {
-			lastJson = json;
-			lastSet = new Set(JSON.parse(json) as number[]);
-		}
-		return varintsContainAny(blob, lastSet) ? 1 : 0;
-	};
-}
-
-/** `vin_in(blob, setId)` — the same test with the candidate set passed out of band: the query
- *  ships its sets alongside the SQL (see sqliteCore.ts) and binds only a small integer handle,
- *  so no per-row argument conversion happens at all. */
-export function makeVinIn(
-	setOf: (setId: number) => Set<number> | undefined
-): (blob: Uint8Array | null, setId: number) => number {
-	return (blob, setId) => {
-		const set = setOf(setId);
-		// a missing set means the query forgot to ship it: fail loudly rather than silently
-		// returning "no match" for every row
-		if (!set) throw new Error(`vin_in: no candidate set ${setId} installed for this query`);
-		return varintsContainAny(blob, set) ? 1 : 0;
-	};
-}
-
-/** `vdelta_in(blob, setId)` — membership for sorted delta-encoded varint lists. */
-export function makeVdeltaIn(
-	setOf: (setId: number) => Set<number> | undefined
-): (blob: Uint8Array | null, setId: number) => number {
-	return (blob, setId) => {
-		const set = setOf(setId);
-		if (!set) throw new Error(`vdelta_in: no candidate set ${setId} installed for this query`);
-		return deltasContainAny(blob, set) ? 1 : 0;
 	};
 }
 

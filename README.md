@@ -2,18 +2,24 @@
 
 A static, **GitHub Pages–hostable** rebuild of the [Jambu](https://arxiv.org/abs/2306.02514)
 etymological dictionary of South Asian languages (31,037 entries / 294,100 reflexes / 409 base
-languages / 531 references in the 2026-09-10 build). No server, no Heroku — the browser queries
-a local SQLite database restored from a compact release artifact.
+languages / 531 references in the 2026-09-10 build). No server, no Heroku — the browser runs SQLite
+itself and fetches only the parts of the database that a page needs.
 
 ## How it works
 
 - **Data**: the source CLDF lives in [`moli-mandala/data`](https://github.com/moli-mandala/data).
   The compiled database is published as a compressed GitHub release asset, `jambu.db.zst`, on
-  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI unpacks it for prerendering
-  and serves the same compressed file from the Pages deploy.
-- **In-browser SQLite**: SQLite (WASM) runs in a Web Worker. A 43.34 MB Zstandard artifact is
-  downloaded once, restored losslessly to the 98.11 MB query-optimized SQLite image, and cached
-  privately in OPFS. Substring search scans its compact lemma table directly.
+  [`aryamanarora/jambu`](https://github.com/aryamanarora/jambu). CI unpacks it and lays it out for
+  the site (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a
+  page would otherwise have to search the whole corpus for.
+- **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
+  cuts them into about 8,000 compressed blocks (53 MB in all for db-v40), served as a few static
+  files that the browser reads in small ranges. 117 KB of it come with every visit; a word page
+  usually needs 150 to 250 KB more.
+- **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
+  from those blocks. When a query touches one that is missing, it is fetched and the query runs
+  again. Lists and searches work on the columns inside the blocks directly. Blocks stay in
+  IndexedDB, so nothing is fetched twice, and the “DB” menu can save all of them at once.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
     `/entries/[id]` (26k), `/languages/[id]` (344), `/references/[id]` (392) — each carries its
@@ -26,20 +32,23 @@ a local SQLite database restored from a compact release artifact.
 ```bash
 npm install
 npm run db:transform   # ../data/cldf → .dbwork/jambu.db
-npm run db:stage       # zstd → static/db/jambu.db.zst (must remain below 70 MB)
+npm run db:stage       # → .dbwork/site.db, checked against jambu.db → static/db/
 npm run dev
 ```
 
-`db:stage` requires the `zstd` command (`brew install zstd` or `apt install zstd`).
-It validates the sub-70 MB artifact and exact restoration through the browser decoder
-before replacing the staged asset. The vendored fzstd wide-offset fix is documented
-in `src/lib/vendor/README.md`.
+Without the data repository, start from a published database: download `jambu.db.zst` from a
+release into `.dbwork/`, then run `npm run db:unpack` in place of `db:transform`. Node 22.18 or
+newer and Python 3 are needed, and nothing else.
 
 For a fast production build while iterating, cap prerendering:
 
 ```bash
-JAMBU_DB=.dbwork/jambu.db PRERENDER_LIMIT=50 npm run build && npm run preview
+PRERENDER_LIMIT=50 npm run build && npm run preview
 ```
+
+`npm test` runs the tests. `tests/siteDatabase.test.mjs` takes a small made-up dictionary through
+every step from CLDF tables to the site's queries. `scripts/node_query.mjs` runs those queries in
+Node on any packed database, which is handy for checks on the real one.
 
 ## Writing blog posts
 
@@ -93,8 +102,9 @@ published aggregates against their underlying rows and the example-table require
 
 ## Deploy
 
-Push to `main` — `.github/workflows/deploy.yml` downloads the release DB as a temporary prerender
-input, packs it, runs the full build, and deploys only the packed artifact to Pages.
+Push to `main` — `.github/workflows/deploy.yml` downloads the release DB, unpacks and verifies it,
+runs `db:stage`, the checks and the full build, and deploys the pages with the packed database.
+Pull requests run the same steps with a sample of the pages and deploy nothing.
 **Before first deploy**, set the two env vars at the top of that workflow:
 
 - `BASE_PATH` — `''` for a custom domain / `<user>.github.io` root, or `/<repo>` for a project page.
@@ -117,15 +127,24 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 
 - `scripts/build_static_db.py` — dictionary-codes citations, tags, article prose,
   alignments/correspondences, compacts indexes, writes precomputed `meta` counts, and `VACUUM`s.
-- `scripts/pack_db.mjs` / `unpack_db.mjs` — enforce the sub-70 MB artifact and restore it for CI.
-- `src/lib/sqliteCore.ts` — downloads, restores, caches, and opens SQLite in a worker.
+- `scripts/pack_db.mjs` / `unpack_db.mjs` — compress that database for a release and restore it.
+- `scripts/site_db.py` — lays it out for the site; its header documents every table.
+  `scripts/verify_site_db.mjs` compares each value with the original on every `db:stage`.
+- `scripts/pack_site_db.mjs` — cuts the site database into the files in `static/db/`.
+- `src/lib/sqlite.worker.ts` — the database thread: gets blocks from the device or the server.
+  `engine.ts` runs queries, lists and searches on them, `pack.ts` finds and unpacks blocks,
+  `pageCodec.ts` and `dbCodec.ts` read their contents, `blockStore.ts` keeps them on the device.
 - `src/lib/query.ts` — the query layer (port of the old Flask `search.py` + entry grouping).
-- `src/lib/server/db.ts` — build-time `better-sqlite3` access for prerendering.
+- `src/lib/server/db.ts` — build-time `better-sqlite3` access to the site database for prerendering.
 - `src/routes/**` — the pages.
 
 ## Notes
 
-- The deployed database is 43.34 MB. Its 98.11 MB expanded form remains tuned for fast SQLite
-  scans and is stored only in the visitor's private browser cache and CI's temporary workspace.
+- No page waits for the whole database, so its size matters little to visitors: with four times the
+  words of db-v40, pages opened just as fast. The first search of all forms from the home page
+  reads the text of every form, so it does grow with the corpus.
+- The finished site is 1.27 GB with db-v40, and the pages of the meanings are almost half of that.
+  GitHub officially supports 1 GB for a Pages site. It has published ours all the same, but it
+  refuses sites over 10 GB and deployments that take longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).
