@@ -302,7 +302,8 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		]
 	});
 	const server = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
-	assert.deepEqual(server.allEntryIds().map((e) => e.entry), await wholeList('entries', {}));
+	const headwords = await wholeList('entries', {});
+	assert.deepEqual(server.allEntryIds().map((e) => e.entry), [...headwords, 'h_house'], 'the last one gave Punjabi a loan');
 	assert.equal(server.resolveEntryId('old house'), 'h_house');
 	assert.equal(server.getEntryMeta('no such word'), null);
 	for (const id of ['1', '3', '4', 'd1', 'h_house', 'p_house', 'h_building', 'g5', 'g5_1']) {
