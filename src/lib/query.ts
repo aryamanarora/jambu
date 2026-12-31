@@ -22,9 +22,10 @@
 import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select } from './db.svelte';
 import type { Filter, From, Order } from './engine';
 import { CLADE_ORDER } from './clades';
-import { referenceLabel } from './render';
+import { plainText, referenceLabel } from './render';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
+import { looseSpelling } from './spelling';
 import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
 import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
 import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
@@ -2191,47 +2192,114 @@ export async function getIsoglossSoundChangeData(
 	return { pair };
 }
 
-// ---- suggestions while typing ---------------------------------------------
+// ---- the search box -------------------------------------------------------
 
-export interface Suggestion {
+/** A headword, or descendants of one that are spelled alike. */
+export interface WordHit {
+	/** public id of the headword */
 	id: string;
+	/** the headword */
+	old: string;
+	/** the word as the best recorded of the languages below spells it */
 	word: string;
 	gloss: string;
 	language: string;
-	reflex_count: number;
-	/** which of the two the typed text was found in */
-	matched: 'word' | 'gloss';
+	/** how many languages have a descendant spelled so; for a headword, any descendant */
+	languages: number;
+	/** all of them borrowed the word */
+	loan: boolean;
+	/** it is spelled like the typed text and does not only start like it */
+	exact: boolean;
 }
 
-/** Headwords for a search box: those with the typed text at the start of a word, then of a
- *  meaning, each with the most descendants first. Diacritics are ignored. */
-export async function suggestEntries(typed: string, limit = 10): Promise<Suggestion[]> {
-	const needle = typed.trim();
-	if (needle.length < MIN_SEARCH_CHARS) return [];
-	const found = await Promise.all(
-		(['word', 'gloss'] as const).map((column) =>
-			select({
-				from: 'heads',
-				where: {
-					all: [NOT_REDIRECT, flagged(FLAG_ENTRY), { text: column, contains: needle, fold: true, starts: true }]
-				},
-				order: { column: 'counts', descending: true, div: COUNT_STEP },
-				limit
-			})
-		)
-	);
-	const [words, glosses] = found.map((f) => [...f.rids]);
-	const matched = new Map<number, 'word' | 'gloss'>(glosses.map((rid) => [rid, 'gloss']));
-	for (const rid of words) matched.set(rid, 'word');
-	// words come first, but leave room for a few meanings
-	const room = Math.max(limit - words.length, Math.min(3, glosses.length));
-	const rids = unique([...words.slice(0, limit - room), ...glosses.filter((rid) => matched.get(rid) === 'gloss')]).slice(0, limit);
-	return (await headsByRids(rids)).map((h) => ({
-		id: h.id,
-		word: h.word ?? '',
-		gloss: h.gloss ?? '',
-		language: h.language?.name ?? '',
-		reflex_count: h.reflex_count ?? 0,
-		matched: matched.get(h.rid)!
-	}));
+export interface WordHits {
+	/** headwords that are spelled like the typed text, the most widespread first */
+	heads: WordHit[];
+	headCount: number;
+	/** other words with the same spelling, by the headword they come from */
+	later: WordHit[];
+	laterCount: number;
+}
+
+type SpellingRow = {
+	later: number;
+	exact: number;
+	total: number;
+	rid: number;
+	word: string;
+	lang_rid: number;
+	langs: number;
+	loan: number;
+	size: number | null;
+	/** these are null where they have to be read from the headword */
+	id: string | null;
+	old: string | null;
+	gloss: string | null;
+};
+
+/** The best rows between two spellings: headwords, then descendants. */
+const SPELLED = (['size', 'langs'] as const)
+	.map(
+		(weight, later) => `SELECT * FROM (
+			SELECT ${later} AS later, spelling = ?1 AS exact, COUNT(*) OVER () AS total,
+			       rid, word, lang_rid, langs, loan, size, id, old, gloss
+			  FROM spellings WHERE spelling >= ?1 AND spelling < ?2 AND ${later ? 'langs > 0' : 'size IS NOT NULL'}
+			 ORDER BY exact DESC, ${later ? 'word' : 'old'} = ?3 DESC, ${weight} DESC, rid LIMIT ?4)`
+	)
+	.join(' UNION ALL ');
+
+/** Id, word and meaning of these headwords. */
+async function headwordsShown(rids: number[]) {
+	type Shown = { rid: number; id: string; old: string; gloss: string; lang_rid: number };
+	const [rows] = await Promise.all([
+		rids.length
+			? query<Shown>(
+					`SELECT rid, COALESCE(word, '') AS old, COALESCE(gloss, '') AS gloss, lang_rid
+					   FROM heads WHERE rid IN ${IN_JSON}`,
+					[jsonList(rids)],
+					rids
+				)
+			: [],
+		loadIds(rids),
+		loadLanguages()
+	]);
+	return new Map(rows.map((row) => [row.rid, { ...row, id: idOf(row.rid), gloss: plainText(row.gloss) }]));
+}
+
+/** Words with a known origin that are spelled like the typed text or start like it, however it
+ *  was typed (see spelling.ts). */
+export async function suggestWords(typed: string, limit = 9): Promise<WordHits> {
+	const spelling = looseSpelling(typed);
+	const find = (key: string, longer: boolean) =>
+		// a space is the first and { the next character after those that a spelling can have
+		query<SpellingRow>(SPELLED, [key, key + (longer ? '{' : ' '), typed.trim().normalize('NFC'), limit]);
+	const [rows] = await Promise.all([spelling ? find(spelling, spelling.length > 2) : [], loadLanguages()]);
+	const answers = [rows];
+	// gaon, too, is a way to write gā̃o
+	if (/[aeiou]n$/.test(spelling) && !rows.some((row) => row.exact)) answers.unshift(await find(spelling.slice(0, -1), false));
+	const group = (later: number) => answers.map((answer) => answer.filter((row) => row.later === later));
+	const count = (later: number) => group(later).reduce((sum, [first]) => sum + (first?.total ?? 0), 0);
+	const [heads, later] = [0, 1].map((kind) => group(kind).flat().slice(0, limit));
+	const known = await headwordsShown([...heads, ...later].filter((row) => row.id === null).map((row) => row.rid));
+	const hit = (row: SpellingRow): WordHit => {
+		const { id, old, gloss } = known.get(row.rid) ?? row;
+		const language = languagesByRid.get(row.lang_rid)?.name ?? '';
+		const languages = row.later ? row.langs : row.size;
+		return { id: id!, old: old!, word: row.word, gloss: gloss!, language, languages: languages!, loan: !!row.loan, exact: !!row.exact };
+	};
+	return { heads: heads.map(hit), headCount: count(0), later: later.map(hit), laterCount: count(1) };
+}
+
+/** Fetch the inner part of the table of spellings, which every search needs, before the first one. */
+export const prepareSuggestions = once(() => query("SELECT rid FROM spellings WHERE spelling = 'k'"));
+
+/** The headwords that have the most languages with a descendant of this meaning. */
+export async function suggestHeadsOfConcept(concept: number, limit = 7): Promise<WordHit[]> {
+	const best = [...(await conceptEtyma(String(concept)))].sort((a, b) => b[1].langs - a[1].langs || a[0] - b[0]).slice(0, limit);
+	const shown = await headwordsShown(best.map(([rid]) => rid));
+	return best.map(([rid, { langs }]) => {
+		const { id, old, gloss, lang_rid } = shown.get(rid)!;
+		const language = languagesByRid.get(lang_rid)?.name ?? '';
+		return { id, old, word: old, gloss, language, languages: langs, loan: false, exact: false };
+	});
 }

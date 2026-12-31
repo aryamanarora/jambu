@@ -9,19 +9,13 @@
 {#if isUntaggedLoan(lemma)}<span class="loan-badge" title="borrowed, not inherited">loanword</span>{/if}
 
 <style>
-	/* same look as the entry page's "alternate" and "compound" badges */
+	/* same look as the entry page's "alternate" and "compound" */
 	.loan-badge {
 		display: inline-block;
 		justify-self: start; /* a table cell is a grid on phones */
 		margin-left: 0.35rem;
-		padding: 0 0.4em;
-		border-radius: 999px;
-		font-size: 0.66rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		background: transparent;
-		border: 1px solid color-mix(in srgb, var(--berry) 50%, transparent);
+		font-size: 0.87rem;
+		font-style: italic;
 		color: var(--berry);
 		white-space: nowrap;
 		vertical-align: middle;

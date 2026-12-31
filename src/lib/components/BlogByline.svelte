@@ -13,6 +13,6 @@
 </div>
 
 <style>
-	.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-size: 0.875rem; color: var(--muted); }
-	.author-kind { border: 1px solid var(--border-strong); border-radius: 4px; padding: 0.1rem 0.35rem; font-size: 0.75rem; margin-left: 0.25rem; }
+	.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-size: 0.98rem; color: var(--muted); }
+	.author-kind { border: 1px solid var(--border-strong); border-radius: 4px; padding: 0.1rem 0.35rem; font-size: 0.9rem; margin-left: 0.25rem; }
 </style>

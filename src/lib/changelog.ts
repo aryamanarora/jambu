@@ -15,7 +15,7 @@ type ChangelogLink = {
 };
 
 // Keep entries newest-first. Dates are split into an ISO value and a display label so the
-// homepage remains deterministic when it is prerendered in a different timezone.
+// About page remains deterministic when it is prerendered in a different timezone.
 export const changelog: ChangelogEntry[] = [
 	{
 		date: '2026-12-31',
@@ -32,8 +32,12 @@ export const changelog: ChangelogEntry[] = [
 			"Avestan, Middle Persian, Sogdian, Latin, Greek and other historical languages are now marked with the diamond used for historical and reconstructed languages. Added labels for grammatical tags such as preverb, inchoative, habitual and converb types.",
 			"The dictionary no longer has to download as a whole (67 MB) before a page can be used. Pages now fetch only the parts they need and keep them in the browser. On a 50 Mbit/s connection, the first word someone opens shows its forms after about 1.5 seconds instead of 16, a search of all 899,000 forms from the home page takes 2 seconds instead of 11, and the lists of words, languages and sources open three to five times as fast on a return visit. No data was left out.",
 			"The “Sound correspondences” page is ready after about 8 seconds instead of 12, and after 6 on a return visit. Its examples now follow the order of the dictionary.",
-			"The whole dictionary can still be saved in the browser, from the “DB” menu at the top. It now takes 53 MB of space instead of 181 MB.",
-			"The site is now built directly from the published data tables. Corrections and new dictionaries no longer have to wait for a database file that is made and uploaded by hand."
+			"The whole dictionary can still be saved in the browser, from “Dictionary data” in the “More” menu. It now takes 57 MB of space instead of 181 MB.",
+			"The site is now built directly from the published data tables. Corrections and new dictionaries no longer have to wait for a database file that is made and uploaded by hand.",
+			"A new look: white pages with purple as the only accent, words set in Charis and all other text in Gentium, and plain grey maps. The page is white whatever the device is set to; there is a dark one under “Appearance” in the “More” menu.",
+			"One search on every page finds old words, their descendants in any language, meanings, languages and sources while you type, and it forgives the spelling: gaanv finds gā̃v, shakkar finds śakkar. The key / leads to it.",
+			"A new front page: the search in the middle, and below it a map with a dot for every language and dialect that has a place. This list of news and how to cite Jambu are now on a page of their own.",
+			"“Concepts” are called “Meanings” now."
 		],
 		ingested: {
 			languages: [

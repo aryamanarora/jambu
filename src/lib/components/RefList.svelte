@@ -9,9 +9,10 @@
 </script>
 
 {#if refs.length}
-	<span class="references">{#each refs as reference (reference.id)}<ReferenceLink {reference} {highlight} {relaxed} />{/each}</span>
+	<span class="references">{#each refs as reference (reference.id)}<span><ReferenceLink {reference} {highlight} {relaxed} /></span>{/each}</span>
 {:else}<span class="faint">—</span>{/if}
 
 <style>
-	.references { display: inline-flex; flex-wrap: wrap; gap: 0.28rem; max-width: 100%; }
+	.references { display: inline-flex; flex-wrap: wrap; gap: 0 0.35rem; max-width: 100%; }
+	.references > :not(:last-child)::after { content: ','; }
 </style>

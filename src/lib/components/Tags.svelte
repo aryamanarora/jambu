@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Renders structured tags (including DB-generated dialect tags) as category-coloured pills.
+	// Renders structured tags (including DB-generated dialect tags) as words in the colour of their category.
 	import { tagCategory, tagLabel } from '$lib/tags';
 	import { highlightText, type HighlightQuery } from '$lib/render';
 	let { tags, highlight, relaxed = false }: { tags?: string | null; highlight?: HighlightQuery; relaxed?: boolean } = $props();
@@ -18,19 +18,12 @@
 	.tags {
 		display: inline-flex;
 		flex-wrap: wrap;
-		gap: 3px;
-		vertical-align: middle;
+		gap: 0 0.6em;
 		margin-left: 0.35em;
 	}
 	.tag {
-		font-size: 0.68rem;
-		line-height: 1.4;
-		padding: 0 6px;
-		border-radius: 999px;
-		border: 1px solid currentColor;
-		background: var(--surface);
+		font-size: 0.92rem;
 		white-space: nowrap;
-		font-variant: small-caps;
 	}
 	.tag.gender {
 		color: var(--berry);

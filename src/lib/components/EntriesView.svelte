@@ -15,6 +15,7 @@
 	import RefList from './RefList.svelte';
 	import { getConceptReflexes } from '$lib/query';
 	import type { Lemma, Reference } from '$lib/types';
+	import EntryNumber from './EntryNumber.svelte';
 	import FormWord from './FormWord.svelte';
 	import Ancestry from './Ancestry.svelte';
 
@@ -147,9 +148,10 @@
 									{#if expandable}<span class="chev row-caret" class:right={!expanded.has(e.id)} aria-hidden="true"></span>{/if}
 									{#if e.word?.trim()}
 										<a href="{base}/entries/{e.id}"><FormWord word={e.word} references={e.references} highlight={[list.params.word, list.params.form]} relaxed={list.params.relaxed} /></a>
-										<span class="id-tag">[{@html highlightText(e.id, list.params.word, list.params.relaxed)}]</span>
+										<EntryNumber id={e.id} highlight={list.params.word} relaxed={list.params.relaxed} />
 									{:else}
-										<a href="{base}/entries/{e.id}" class="id-link">[{@html highlightText(e.id, list.params.word, list.params.relaxed)}]</a>
+										<a href="{base}/entries/{e.id}" class="id-link">no headword</a>
+										<EntryNumber id={e.id} highlight={list.params.word} relaxed={list.params.relaxed} />
 									{/if}
 											</span>
 								{#if e.variant_forms}{#each variantList(e.variant_forms) as vf (vf)}<span class="var-line"><span class="var-arrow">→</span>&nbsp;<span class="var-form"><FormWord word={vf} ocr={ocrVariants(e.ocr_variant_forms).has(vf)} highlight={[list.params.word, list.params.form]} relaxed={list.params.relaxed} /></span></span>{/each}{/if}
@@ -179,11 +181,10 @@
 										<div class="cross-lines">
 											{#each e.comparisons as comparison (comparison.id)}
 												<div class="cross-line" title={comparison.evidence}>
-													<span class="cross-relation">cf.</span>
-													<a class="cross-word" href="{base}/entries/{comparison.other_id}"
-												><FormWord word={comparison.other_word || comparison.other_id} highlight={[list.params.word, list.params.etymology]} relaxed={list.params.relaxed} /></a
-											>
-											<span class="id-tag">[{@html highlightText(comparison.other_id, [list.params.word, list.params.etymology], list.params.relaxed)}]</span>
+													<span class="cross-relation">cf.</span>&nbsp;<a class="cross-word" href="{base}/entries/{comparison.other_id}"
+														>{#if comparison.other_word}<FormWord word={comparison.other_word} highlight={[list.params.word, list.params.etymology]} relaxed={list.params.relaxed} />{:else}{comparison.other_language}{/if}</a
+													>
+													<EntryNumber id={comparison.other_id} highlight={[list.params.word, list.params.etymology]} relaxed={list.params.relaxed} />
 												</div>
 											{/each}
 										</div>
@@ -258,37 +259,36 @@
 		font-size: 1.18rem;
 		font-weight: 600;
 	}
-	/* word-less entries (e.g. PDr reconstructions): the id is the clickable label */
 	.entry-word-line a.id-link {
 		font-family: inherit;
-		font-size: 0.9rem;
-		font-weight: 500;
+		font-size: 0.98rem;
+		font-weight: 400;
 	}
 	/* language is secondary to the headword */
 	.lang-plain {
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 		color: var(--muted);
 		white-space: nowrap;
 	}
 	.gloss-cell {
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		min-width: 7rem;
 	}
 	.var-line {
 		display: block;
 		font-family: var(--font-serif);
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 		color: var(--muted);
 	}
 	.var-arrow {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--faint);
 	}
 	.var-form {
 		white-space: nowrap;
 	}
 	.etym-cell {
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 		line-height: 1.45;
 		font-family: var(--font-serif);
 	}
@@ -301,18 +301,12 @@
 		gap: 0.12rem;
 	}
 	.cross-line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.25rem;
-		font-family: var(--font-sans);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		line-height: 1.35;
 	}
 	.cross-relation { color: var(--muted); }
-	.cross-word {
-		font-family: var(--font-serif);
-		font-size: 0.82rem;
+	.cross-word :global(.word-text) {
+		font-size: 0.94rem;
 		font-weight: 600;
 	}
 	.num {
@@ -321,7 +315,7 @@
 		text-align: right;
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
-		font-size: 0.84rem;
+		font-size: 0.96rem;
 		color: var(--muted);
 	}
 	/* Keep the three count columns content-sized instead of letting the table
@@ -331,13 +325,13 @@
 		width: 1%;
 		padding-inline: 0.35rem;
 		white-space: nowrap;
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 	}
 	.expandable-row {
 		cursor: pointer;
 	}
 	.expandable-row:hover {
-		background: var(--hover, rgba(0, 0, 0, 0.03));
+		background: var(--surface-2);
 	}
 	.row-caret {
 		margin-right: 0.3em;
@@ -345,12 +339,12 @@
 	}
 	.reflex-detail > td {
 		padding: 0.2rem 0.6rem 0.6rem 2rem;
-		background: var(--panel, rgba(0, 0, 0, 0.02));
+		background: var(--surface-2);
 	}
 	table.reflex-sub {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 	}
 	table.reflex-sub td {
 		padding: 0.2rem 0.6rem;

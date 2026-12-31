@@ -11,7 +11,6 @@
 		showAllTooltips = false,
 		bounds,
 		fitOnce = false,
-		mutedTiles = false,
 		flush = false,
 		zoomPosition = 'topleft',
 		scrollZoom = false,
@@ -25,7 +24,6 @@
 		showAllTooltips?: boolean;
 		bounds?: [[number, number], [number, number]]; // fixed initial framing (overrides auto-fit)
 		fitOnce?: boolean; // auto-fit only the first draw, never re-adjust the view on later updates
-		mutedTiles?: boolean; // soften the basemap so dense data overlays remain dominant
 		flush?: boolean; // drop the frame's border/radius/shadow (for edge-to-edge use)
 		// where the +/- sit; move them when something floats over their default corner
 		zoomPosition?: 'topleft' | 'topright' | 'bottomleft' | 'bottomright';
@@ -297,12 +295,9 @@
 		map = L.map(el, { scrollWheelZoom: scrollZoom, zoomAnimation: animateZoom }).setView(center ?? [20.5937, 78.9629], zoom);
 		if (zoomPosition !== 'topleft') map.zoomControl.setPosition(zoomPosition);
 		L.tileLayer(
-			'https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}',
-			{
-				attribution: 'Tiles © Esri — US National Park Service',
-				maxZoom: 8,
-				className: mutedTiles ? 'map-tiles-muted' : ''
-			}
+			// a plain grey map, so that only the words on it have a colour
+			'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+			{ attribution: 'Tiles © Esri, DeLorme, NAVTEQ', maxZoom: 8 }
 		).addTo(map);
 		if (bounds) map.fitBounds(bounds);
 		map.on('moveend zoomend', updateOffscreen);
@@ -368,32 +363,33 @@
 	.map-frame {
 		position: relative;
 		overflow: hidden;
-		border: 1px solid var(--border-strong);
-		border-radius: 0.8rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
 		background: var(--surface-2);
-		box-shadow: 0 0.45rem 1.4rem rgba(45, 30, 24, 0.08);
 	}
 	.map-frame.flush {
 		border: 0;
 		border-radius: 0;
-		box-shadow: none;
 	}
 	.map-frame :global(.map) {
 		height: 100%;
 	}
-	.map-frame :global(.map-tiles-muted) {
-		filter: saturate(0.3) contrast(0.72) brightness(1.14);
-		opacity: 0.72 !important;
+	.map-frame :global(.leaflet-tile-pane) {
+		filter: brightness(1.07);
 	}
-	:global(:root[data-theme='dark']) .map-frame :global(.map-tiles-muted) {
-		filter: saturate(0.28) contrast(0.78) brightness(0.72);
-		opacity: 0.68 !important;
+	:global(:root[data-theme='dark']) .map-frame :global(.leaflet-tile-pane) {
+		filter: invert(0.92) brightness(0.8);
+	}
+	.map-frame :global(.leaflet-control-attribution),
+	.map-frame :global(.leaflet-control-attribution a) {
+		background: color-mix(in srgb, var(--surface) 80%, transparent);
+		color: var(--muted);
 	}
 	.map-frame :global(.leaflet-control-zoom) {
 		overflow: hidden;
-		border: 0;
-		border-radius: 0.55rem;
-		box-shadow: 0 2px 10px rgba(35, 26, 22, 0.2);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		box-shadow: none;
 	}
 	.map-frame :global(.leaflet-control-zoom a) {
 		border-color: var(--border);
@@ -410,10 +406,10 @@
 	}
 	.map-frame :global(.leaflet-tooltip) {
 		border: 1px solid var(--border-strong);
-		border-radius: 0.45rem;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--surface) 96%, transparent);
 		color: var(--ink);
-		box-shadow: 0 3px 12px rgba(35, 26, 22, 0.18);
+		box-shadow: var(--shadow-md);
 	}
 	.offscreen {
 		position: absolute;
@@ -427,13 +423,10 @@
 		max-width: 160px;
 		justify-content: flex-end;
 		padding: 4px 7px;
-		border-radius: 999px;
-		background: rgba(255, 253, 249, 0.92);
-		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-		font-size: 0.72rem;
-	}
-	:global(:root[data-theme='dark']) .offscreen {
-		background: rgba(31, 23, 35, 0.92);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-strong);
+		background: var(--surface);
+		font-size: 0.87rem;
 	}
 	.odot {
 		width: 9px;

@@ -134,11 +134,11 @@
 		width: 100%;
 		min-width: 90px;
 		padding: 0.38rem 0.5rem;
-		font-family: var(--font-serif);
-		font-size: 0.9rem;
+		font-family: var(--font-text);
+		font-size: 0.98rem;
 		color: var(--ink);
 		background: var(--surface);
-		border: 1.5px solid var(--border-strong);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 		white-space: nowrap;
@@ -148,20 +148,17 @@
 		border-color: var(--plum-2);
 	}
 	.count {
-		background: var(--plum-2);
-		color: #fff;
-		border-radius: 999px;
-		padding: 0 0.4em;
-		font-size: 0.75em;
+		color: var(--accent);
+		font-variant-numeric: lining-nums;
 	}
 	.trigger :global(.chev) {
 		margin-left: auto;
 	}
 	.panel {
 		background: var(--surface);
-		border: 1.5px solid var(--border-strong);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
-		box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+		box-shadow: var(--shadow-md);
 		width: 20rem;
 		max-width: 90vw;
 		z-index: 50;
@@ -179,12 +176,12 @@
 		padding: 0.35rem 0.5rem;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
-		background: var(--bg, var(--surface));
+		background: var(--surface);
 		color: inherit;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 	}
 	.clear {
-		font-size: 0.75rem;
+		font-size: 0.9rem;
 		background: none;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
@@ -199,16 +196,14 @@
 	}
 	.hint {
 		color: var(--muted);
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		padding: 0.6rem;
 	}
 	.grp {
 		margin-bottom: 0.5rem;
 	}
 	.grp-lbl {
-		font-size: 0.72rem;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
+		font-size: 0.87rem;
 		color: var(--muted);
 		margin: 0.3rem 0;
 	}
@@ -221,10 +216,10 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		font-size: 0.78rem;
+		font-size: 0.92rem;
 		padding: 0.15rem 0.45rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--ink);
 		cursor: pointer;
@@ -234,17 +229,12 @@
 		border-color: var(--plum-2);
 	}
 	.chip.on {
-		background: var(--plum-2);
-		color: #fff;
-		border-color: var(--plum-2);
+		border-color: var(--accent);
+		color: var(--accent);
 	}
 	.chip .cnt {
-		font-size: 0.72em;
-		opacity: 0.6;
+		color: var(--muted);
 		font-variant-numeric: tabular-nums;
-	}
-	.chip.on .cnt {
-		opacity: 0.85;
 	}
 	@media (max-width: 640px) {
 		.trigger {

@@ -161,10 +161,10 @@
 		display: inline-block;
 		padding: 0.08rem 0.42rem;
 		border: 1px solid color-mix(in srgb, #b97812 55%, transparent);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, #e8a62a 16%, var(--surface));
 		color: color-mix(in srgb, #8b5708 88%, var(--ink));
-		font-size: 0.68rem;
+		font-size: 0.85rem;
 		font-weight: 700;
 		letter-spacing: 0.05em;
 	}

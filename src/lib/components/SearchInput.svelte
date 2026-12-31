@@ -73,5 +73,5 @@
 
 <style>
 	.search-input { display: block; position: relative; min-width: 0; }
-	.sans { font-family: var(--font-sans); }
+	.sans { font-family: var(--font-text); }
 </style>

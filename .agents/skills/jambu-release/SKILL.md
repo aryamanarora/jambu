@@ -155,7 +155,7 @@ a successful push is not a successful deployment.
   domain. Verify the configured domain instead of treating that redirect as unknown.
 - [ ] Compare `db/pack.json` on the live site with the folder name and size that the CI run
   printed when it staged the database.
-- [ ] Use a real browser to check the live homepage changelog and corpus totals,
+- [ ] Use a real browser to check the changelog on the live About page, the totals on the front page,
   the affected source page and filters, an affected language, a representative linked
   or variant entry, and an arbitrary **non-prerendered** form deep link. Direct
   navigation must load through the `404.html` SPA fallback and browser SQLite.

@@ -39,6 +39,7 @@
 	import Tags from '$lib/components/Tags.svelte';
 	import MapView from '$lib/components/Map.svelte';
 	import { activePoint, mutedPoint, pieMarker } from '$lib/atlas';
+	import EntryNumber from '$lib/components/EntryNumber.svelte';
 	import FormWord from '$lib/components/FormWord.svelte';
 	import ReferenceLink from '$lib/components/ReferenceLink.svelte';
 	import RefList from '$lib/components/RefList.svelte';
@@ -444,7 +445,7 @@
 				lat,
 				long,
 				...pointStyle,
-				tooltip: `${name}${extra ? ` · <span class="phon">${extra.slice(3)}</span>` : ''}${view === 'concept' ? ` · ${conceptNames.join(', ') || 'No parsed concept'}` : ''}`,
+				tooltip: `${name}${extra ? ` · <span class="phon">${extra.slice(3)}</span>` : ''}${view === 'concept' ? ` · ${conceptNames.join(', ') || 'No parsed meaning'}` : ''}`,
 				popupHtml: `<h3>${striptags(name)}</h3><ul>${words
 					.map(
 						(w, i) =>
@@ -528,9 +529,9 @@
 						<span class="comparison-main">
 							{#if comparisonRelation}<span class="comparison-relation">{comparisonRelation}</span>{/if}
 							<a class="comparison-word phon" href="{base}/entries/{comparison.other_id}"
-								><FormWord word={comparison.other_word || comparison.other_id} /></a
+								>{#if comparison.other_word}<FormWord word={comparison.other_word} />{:else}no headword{/if}</a
 							>
-							<span class="id-tag">[{comparison.other_id}]</span>
+							<EntryNumber id={comparison.other_id} />
 							{#if comparison.other_language_id}
 								<a class="comparison-language" href="{base}/languages/{comparison.other_language_id}"
 									>{comparison.other_language}</a
@@ -635,7 +636,7 @@
 	<li>
 		<div class="drow">
 			<a class="d-word phon" href="{base}/entries/{d.id}"><FormWord word={d.word} ocr={d.ocr} /></a>
-			<span class="id-tag">[{d.id}]</span>
+			<EntryNumber id={d.id} />
 			{#if shortGloss(d.gloss) || striptags(d.gloss)}<span class="d-gloss"
 					>‘{shortGloss(d.gloss) || striptags(d.gloss)}’</span
 				>{/if}
@@ -666,7 +667,7 @@
 	<div class="toggle" role="tablist" aria-label="View">
 		<button role="tab" aria-selected={view === 'normal'} class:on={view === 'normal'} onclick={() => (view = 'normal')}>Forms</button>
 		<button role="tab" aria-selected={view === 'align'} class:on={view === 'align'} onclick={() => (view = 'align')}>Sound alignment</button>
-		<button role="tab" aria-selected={view === 'concept'} class:on={view === 'concept'} onclick={() => (view = 'concept')}>Concepts</button>
+		<button role="tab" aria-selected={view === 'concept'} class:on={view === 'concept'} onclick={() => (view = 'concept')}>Meanings</button>
 	</div>
 {/if}
 
@@ -711,7 +712,7 @@
 						<th class="c-form">Form</th>
 					{/if}
 					<th class="c-gloss">Gloss</th>
-					{#if view === 'concept'}<th class="c-concepts">Concepts</th>{/if}
+					{#if view === 'concept'}<th class="c-concepts">Meanings</th>{/if}
 					<th class="c-cog">§</th>
 				</tr>
 			</thead>
@@ -823,7 +824,7 @@
 				{#if view === 'concept'}
 					<div class="concept-key">
 						<div class="outcomes-head">
-							<span class="corr-head">Concepts</span>
+							<span class="corr-head">Meanings</span>
 							{#if pinnedConcepts.length}
 								<button class="clear" onclick={() => (pinnedConcepts = [])}>clear {pinnedConcepts.length}</button>
 							{/if}
@@ -854,7 +855,7 @@
 								{/if}
 							</div>
 						{:else}
-							<p class="map-cap muted">No concept assignments for these reflexes.</p>
+							<p class="map-cap muted">None of these forms has been assigned a meaning.</p>
 						{/if}
 					</div>
 				{/if}
@@ -906,7 +907,7 @@
 		margin: 1.5rem 0;
 		padding: 1.1rem 1.25rem;
 		border: 1px solid var(--border);
-		border-radius: 9px;
+		border-radius: var(--radius);
 		background: var(--surface);
 	}
 	.empty-descendants h2 {
@@ -916,19 +917,19 @@
 	.empty-descendants p {
 		margin: 0.4rem 0 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 	}
 	.empty-descendants nav {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.6rem 1.5rem;
 		margin-top: 0.85rem;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 	}
 	.cross-family {
 		margin: 0.8rem 0 1rem;
 		border: 1px solid color-mix(in srgb, var(--berry) 28%, var(--border));
-		border-radius: 9px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--plum-2) 4%, var(--surface));
 		overflow: hidden;
 	}
@@ -937,10 +938,8 @@
 		padding: 0.42rem 0.7rem;
 		border-bottom: 1px solid var(--border);
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.72rem;
-		font-variant: small-caps;
-		letter-spacing: 0.07em;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 	}
 	.comparison-list { display: grid; }
 	.comparison-row {
@@ -973,15 +972,15 @@
 	.comparison-row[open] .comparison-caret { transform: rotate(45deg); }
 	.comparison-relation, .comparison-language, .comparison-gloss {
 		color: var(--muted);
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 	}
 	.comparison-word { font-size: 1.02rem; font-weight: 600; }
 	.confidence {
 		padding: 0.08rem 0.35rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		color: var(--muted);
-		font-size: 0.65rem;
+		font-size: 0.85rem;
 		white-space: nowrap;
 	}
 	.confidence.high {
@@ -1002,7 +1001,7 @@
 	.cross-family .comparison-evidence {
 		margin: 0.42rem 0 0.05rem 0.85rem;
 		padding: 0.55rem 0.75rem;
-		font-size: 0.86rem;
+		font-size: 0.96rem;
 		line-height: 1.45;
 	}
 	.comparison-evidence p { margin: 0; }
@@ -1015,11 +1014,11 @@
 		margin-left: 0.25rem;
 		padding: 0.02rem 0.28rem;
 		border: 1px solid color-mix(in srgb, #b97812 55%, transparent);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, #e8a62a 16%, var(--surface));
 		color: color-mix(in srgb, #8b5708 88%, var(--ink));
-		font-family: var(--font-sans);
-		font-size: 0.56rem;
+		font-family: var(--font-text);
+		font-size: 0.8rem;
 		font-weight: 700;
 		letter-spacing: 0.05em;
 		vertical-align: middle;
@@ -1028,12 +1027,12 @@
 		display: block;
 		margin-top: 0.15rem;
 		color: var(--muted);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 	}
 	.derived {
 		margin: 1rem 0 1.25rem;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: var(--surface-2);
 		padding: 0.55rem 0.85rem;
 	}
@@ -1050,7 +1049,7 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 	}
 	/* nested derived terms indent, with a hairline guide */
 	.dtree .dtree {
@@ -1073,7 +1072,7 @@
 		font-style: italic;
 	}
 	.derived .d-count {
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		white-space: nowrap;
 		margin-left: auto;
 	}
@@ -1111,12 +1110,12 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0.4rem 0.9rem;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 	}
 	.entry-eyebrow a { font-weight: 600; }
 	.entry-id {
 		color: var(--muted);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		overflow-wrap: anywhere;
 	}
 	.headword {
@@ -1131,6 +1130,7 @@
 		font-size: 1rem;
 	}
 	.entry-tags { margin: 0.55rem 0; }
+	.entry-tags > :global(.tags) { margin-left: 0; }
 	.entry-ancestry {
 		margin: 1.1rem 0 0.8rem;
 		padding-left: 0.85rem;
@@ -1141,7 +1141,7 @@
 	}
 	.entry-coverage p {
 		margin: 0.4rem 0 0;
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		color: var(--muted);
 	}
 	.entry-coverage strong { color: var(--ink); }
@@ -1153,7 +1153,7 @@
 		display: grid;
 		align-items: start;
 		gap: 1rem;
-		font-family: var(--font-sans);
+		font-family: var(--font-text);
 	}
 	.source-scope {
 		display: grid;
@@ -1163,11 +1163,8 @@
 	.source-scope-label {
 		margin: 0;
 		color: var(--muted);
-		font-family: var(--font-sans);
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		font-weight: 600;
-		letter-spacing: 0.08em;
+		font-family: var(--font-text);
+		font-size: 0.85rem;
 	}
 	.gloss {
 		font-size: 1.2rem;
@@ -1180,9 +1177,7 @@
 	}
 	.oa-label {
 		display: block;
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
+		font-size: 0.85rem;
 		color: var(--muted);
 		margin-bottom: 0.3rem;
 	}
@@ -1200,8 +1195,8 @@
 	.block-source {
 		display: block;
 		margin-top: 0.45rem;
-		font-family: var(--font-sans);
-		font-size: 0.72rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 		color: var(--muted);
 	}
 	.etymology :global(a[data-entry]) {
@@ -1217,9 +1212,7 @@
 		margin: 0 0 0.7rem;
 	}
 	.variants .v-label {
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
+		font-size: 0.85rem;
 		color: var(--muted);
 	}
 	.variants .v-item {
@@ -1233,45 +1226,39 @@
 	.entry-evidence > summary {
 		padding: 0.65rem 0;
 		color: var(--plum-2);
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
 	.entry-evidence[open] { padding-bottom: 0.8rem; }
 	.notes summary {
 		cursor: pointer;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 		font-weight: 600;
 		color: var(--plum-2);
 	}
 	.notes .markdown {
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 		margin-top: 0.4rem;
 	}
 
 	/* view toggle */
 	.toggle {
-		display: inline-flex;
+		display: flex;
+		gap: 1.3rem;
 		margin-top: 0.8rem;
-		border: 1px solid var(--border-strong);
-		border-radius: 999px;
-		padding: 2px;
-		background: var(--surface);
 	}
 	.toggle button {
-		font-family: var(--font-sans);
-		font-size: 0.82rem;
-		font-weight: 500;
-		padding: 3px 14px;
-		border: none;
+		padding: 0.15rem 0;
+		border: 0;
 		background: none;
-		color: var(--muted);
-		border-radius: 999px;
+		color: var(--ink);
+		font: inherit;
 		cursor: pointer;
 	}
+	.toggle button:hover,
 	.toggle button.on {
-		background: var(--plum);
-		color: #fbeefb;
+		color: var(--accent);
 	}
 
 	.formcell {
@@ -1281,33 +1268,22 @@
 		font-size: 1.1rem;
 	}
 	.formcell .phon {
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		color: var(--muted);
 		margin-left: 3px;
 	}
 	/* borrowed-descendant count badge (forms borrowed from this reflex) */
 	.subcount {
-		display: inline-block;
-		padding: 0 0.3rem;
-		border-radius: 999px;
-		font-size: 0.7rem;
-		font-weight: 600;
-		background: color-mix(in srgb, var(--berry) 12%, transparent);
+		font-size: 0.87rem;
 		color: var(--berry);
 		white-space: nowrap;
 		vertical-align: middle;
 	}
-	/* daughter-reflex count badge (this reflex is itself an etymon with descendants) —
-	   outlined, to read distinctly from the filled borrowed badge above */
+	/* daughter-reflex count (this reflex is itself an etymon with descendants), in grey to
+	   read distinctly from the borrowed ones above */
 	.refcount {
-		display: inline-block;
-		padding: 0 0.3rem;
-		border-radius: 999px;
-		font-size: 0.7rem;
-		font-weight: 600;
-		background: transparent;
-		border: 1px solid color-mix(in srgb, var(--plum) 45%, transparent);
-		color: var(--plum);
+		font-size: 0.87rem;
+		color: var(--muted);
 		white-space: nowrap;
 		vertical-align: middle;
 	}
@@ -1315,14 +1291,8 @@
 	.derived-badge {
 		display: inline-block;
 		margin-left: 0.35rem;
-		padding: 0 0.4em;
-		border-radius: 999px;
-		font-size: 0.66rem;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		background: transparent;
-		border: 1px solid color-mix(in srgb, var(--berry) 50%, transparent);
+		font-size: 0.87rem;
+		font-style: italic;
 		color: var(--berry);
 		white-space: nowrap;
 		vertical-align: middle;
@@ -1330,11 +1300,11 @@
 	/* comma-listed alternates of a reflex, one per line beneath it */
 	.rvar-line {
 		display: block;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 		color: var(--muted);
 	}
 	.rvar-arrow {
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		color: var(--faint);
 	}
 	.rvar {
@@ -1357,10 +1327,10 @@
 		align-items: center;
 		padding: 0.12rem 0.42rem;
 		border: 1px solid color-mix(in srgb, var(--concept-color) 58%, var(--border));
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--concept-color) 13%, var(--surface));
 		color: color-mix(in srgb, var(--concept-color) 72%, var(--ink));
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		font-weight: 600;
 		line-height: 1.25;
 		text-decoration: none;
@@ -1399,12 +1369,12 @@
 		align-items: baseline;
 		gap: 0.45rem;
 		padding: 0.25rem 0.45rem;
-		border: 1.5px solid transparent;
-		border-radius: 8px;
+		border: 1px solid transparent;
+		border-radius: var(--radius);
 		background: none;
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		text-align: left;
 		cursor: pointer;
 		transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
@@ -1443,7 +1413,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.corr-name {
-		font-size: 0.68rem;
+		font-size: 0.85rem;
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1455,7 +1425,7 @@
 		border: none;
 		color: var(--muted);
 		cursor: pointer;
-		font-size: 0.78rem;
+		font-size: 0.92rem;
 		text-decoration: underline;
 	}
 	.concept-key {
@@ -1477,12 +1447,12 @@
 		align-items: center;
 		gap: 0.45rem;
 		padding: 0.28rem 0.45rem;
-		border: 1.5px solid transparent;
-		border-radius: 8px;
+		border: 1px solid transparent;
+		border-radius: var(--radius);
 		background: none;
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		text-align: left;
 	}
 	.concept-option {
@@ -1516,7 +1486,7 @@
 
 	.count {
 		margin: 1rem 0 0.4rem;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 	}
 
 	/* alignment matrix — scroll box so the header can pin while the rows scroll */
@@ -1526,14 +1496,14 @@
 	}
 	table.aln {
 		border-collapse: collapse;
-		font-size: 0.92rem;
+		font-size: 0.99rem;
 		min-width: 100%;
 	}
 	table.aln th {
 		text-align: left;
-		font-family: var(--font-sans);
+		font-family: var(--font-text);
 		font-weight: 600;
-		font-size: 0.78rem;
+		font-size: 0.92rem;
 		color: var(--muted);
 		background: var(--surface-2);
 		border-bottom: 1px solid var(--border-strong);
@@ -1570,8 +1540,9 @@
 		color: var(--berry);
 	}
 	table.aln th.seg-head.sel {
-		background: var(--berry);
-		color: #fff;
+		color: var(--accent);
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
 	}
 	.c-gloss {
 		width: auto;
@@ -1612,8 +1583,8 @@
 		border-top: 2px solid var(--border-strong);
 		border-bottom: 1px solid var(--border-strong);
 		background: var(--surface-2);
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
+		font-family: var(--font-text);
+		font-size: 0.92rem;
 	}
 	.section-row .section-title {
 		font-weight: 600;
@@ -1624,13 +1595,13 @@
 		border-top: 1px solid var(--border);
 	}
 	.clade-cell {
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		font-weight: 600;
 		border-left: 3px solid var(--clade);
 		white-space: nowrap;
 	}
 	td.c-lang {
-		font-size: 0.86rem;
+		font-size: 0.96rem;
 	}
 	td.c-seg {
 		text-align: center;
@@ -1647,11 +1618,11 @@
 	}
 	.gloss-cell {
 		color: var(--muted);
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 	}
 	.cog-cell {
 		text-align: center;
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		color: var(--faint);
 	}
 
@@ -1693,11 +1664,11 @@
 	}
 	.map-head p {
 		margin: 0;
-		font-size: 0.78rem;
+		font-size: 0.92rem;
 		text-align: right;
 	}
 	.map-cap {
-		font-size: 0.78rem;
+		font-size: 0.92rem;
 		text-align: center;
 		margin-top: 0.45rem;
 	}
@@ -1747,8 +1718,8 @@
 	/* "also proposed" alternate-etymology line under the ancestry chain */
 	.alternates {
 		margin: 0.15rem 0 0;
-		font-size: 0.9rem;
-		color: var(--ink-muted);
+		font-size: 0.98rem;
+		color: var(--muted);
 	}
 	.alt-label {
 		font-variant: small-caps;
@@ -1757,7 +1728,7 @@
 	}
 	.alt-review {
 		display: inline-block;
-		border: 1px solid var(--ink-faint);
+		border: 1px solid var(--faint);
 		border-radius: 50%;
 		width: 1em;
 		height: 1em;

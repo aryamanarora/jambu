@@ -60,13 +60,13 @@
 	.entry-types { grid-column: 1 / -1; }
 	.toggle-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 	.toggle-group button {
-		font-family: var(--font-sans); font-size: 0.82rem; font-weight: 500;
-		padding: 3px 14px; border: 1px solid var(--border-strong); border-radius: 999px;
+		font-family: var(--font-text); font-size: 0.94rem;
+		padding: 3px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 		background: var(--surface); color: var(--muted); cursor: pointer; white-space: nowrap;
 		transition: background 0.12s, color 0.12s, border-color 0.12s;
 	}
 	.toggle-group button:hover { color: var(--ink); }
-	.toggle-group button.on { background: var(--plum); border-color: var(--plum); color: #fbeefb; }
+	.toggle-group button.on { border-color: var(--accent); color: var(--accent); }
 	@media (max-width: 640px) {
 		.toggle-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.toggle-group button { min-height: 40px; padding-inline: 12px; white-space: normal; }

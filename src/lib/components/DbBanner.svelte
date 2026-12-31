@@ -38,7 +38,7 @@
 		padding: 8px 16px;
 		background: var(--surface);
 		border-bottom: 1px solid var(--border-strong);
-		font-size: 0.88rem;
+		font-size: 0.98rem;
 		overflow: hidden;
 	}
 	.bar {
@@ -62,17 +62,17 @@
 	.load {
 		position: relative;
 		z-index: 1;
-		border: 1px solid var(--plum);
-		background: var(--plum);
-		color: #fbeefb;
-		border-radius: 999px;
+		border: 1px solid var(--accent);
+		background: none;
+		color: var(--accent);
+		border-radius: var(--radius-sm);
 		padding: 4px 14px;
-		font-size: 0.85rem;
+		font-size: 0.96rem;
 		cursor: pointer;
 		white-space: nowrap;
 	}
 	.load:hover {
-		background: var(--berry);
-		border-color: var(--berry);
+		color: var(--plum-hover);
+		border-color: var(--plum-hover);
 	}
 </style>

@@ -74,8 +74,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
-		font-family: var(--font-sans);
-		font-size: 0.75rem;
+		font-family: var(--font-text);
+		font-size: 0.9rem;
 		font-weight: 400;
 		text-align: left;
 	}

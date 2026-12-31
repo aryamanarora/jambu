@@ -8,10 +8,10 @@
 </script>
 
 <svelte:head>
-	<title>Concepts — Jambu</title>
+	<title>Meanings — Jambu</title>
 	<meta
 		name="description"
-		content="Map the etyma expressing a concept across the languages of South Asia, starting from {concept.name}."
+		content="Map the etyma expressing a meaning across the languages of South Asia, starting from {concept.name}."
 	/>
 </svelte:head>
 

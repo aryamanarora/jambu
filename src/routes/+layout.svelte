@@ -5,37 +5,22 @@
 	import { page } from '$app/state';
 	import { env } from '$env/dynamic/public';
 	import { onMount } from 'svelte';
-	import { dev } from '$app/environment';
-	import Favorites from '$lib/components/Favorites.svelte';
-	import NavDropdown from '$lib/components/NavDropdown.svelte';
 	import DbBanner from '$lib/components/DbBanner.svelte';
-	import DbStatusMenu from '$lib/components/DbStatusMenu.svelte';
 	import EntryPeek from '$lib/components/EntryPeek.svelte';
+	import Find from '$lib/components/Find.svelte';
+	import SiteNav from '$lib/components/SiteNav.svelte';
 	import { loadFavorites } from '$lib/prefs.svelte';
 	import { preloadDb } from '$lib/db.svelte';
 
 	let { children } = $props();
 
-	type Theme = '' | 'light' | 'dark';
-	let theme = $state<Theme>('');
-	let mobileNavOpen = $state(false);
-	let dictionaryOpen = $state(false);
-	let researchOpen = $state(false);
-	let utilityOpen = $state(false);
 	const gaMeasurementId = (env.PUBLIC_GA_MEASUREMENT_ID ?? '').trim();
 	const hasGoogleAnalytics = /^G-[A-Z0-9]+$/i.test(gaMeasurementId);
 	let trackPageView: (() => void) | undefined;
 
-	afterNavigate(() => {
-		mobileNavOpen = false;
-		dictionaryOpen = false;
-		researchOpen = false;
-		utilityOpen = false;
-		trackPageView?.();
-	});
+	afterNavigate(() => trackPageView?.());
 
 	onMount(() => {
-		theme = (localStorage.getItem('jambu-theme') as Theme) || '';
 		loadFavorites();
 		preloadDb(); // start the database thread before the first question
 
@@ -71,41 +56,6 @@
 		document.head.append(script);
 	});
 
-	function toggleTheme() {
-		// Resolve what is currently showing, then flip to the opposite explicit value.
-		const showingDark =
-			theme === 'dark' ||
-			(theme === '' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-		theme = showingDark ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', theme);
-		try {
-			localStorage.setItem('jambu-theme', theme);
-		} catch (e) {
-			/* ignore */
-		}
-	}
-
-	const dictionaryNav = [
-		{ href: '/entries', label: 'Headwords' },
-		{ href: '/reflexes', label: 'All forms' }
-	];
-	const nav = [
-		{ href: '/languages', label: 'Languages' },
-		{ href: '/concepts', label: 'Concepts' },
-		{ href: '/references', label: 'Sources' },
-		{ href: '/blogs', label: 'Blogs' }
-	];
-	const researchNav = [
-		{ href: '/correspondences', label: 'Sound correspondences' },
-		{ href: '/isoglosses', label: 'Isoglosses' },
-		{ href: '/transcription', label: 'Transcription' }
-	];
-
-	function isActive(href: string): boolean {
-		const p = page.url.pathname;
-		return p === base + href || p.startsWith(base + href + '/');
-	}
-
 	// The concept atlas is an edge-to-edge map with a panel floating over it, so it opts out of
 	// the centred, scrolling document shell and takes whatever height the chrome leaves.
 	const FULL_BLEED_ROUTES = ['/concepts', '/concepts/[id]', '/languages', '/isoglosses'];
@@ -113,56 +63,14 @@
 </script>
 
 <a class="skip-link" href="#main-content">Skip to content</a>
-<header class="nav">
-	<nav class="nav-inner" aria-label="Primary navigation">
-		<a class="brand" href="{base}/" onclick={() => (mobileNavOpen = false)}>
-			<img src="{base}/favicon.svg" alt="" width="24" height="24" />
-			Jambu
-		</a>
-		<div class="nav-links" class:open={mobileNavOpen} id="primary-nav-links">
-			<NavDropdown label="Dictionary" items={dictionaryNav} bind:open={dictionaryOpen} {isActive} onclick={() => { researchOpen = false; utilityOpen = false; }} />
-			{#each nav as item (item.href)}
-				<a
-					href="{base}{item.href}"
-					class:active={isActive(item.href)}
-					onclick={() => (mobileNavOpen = false)}>{item.label}</a
-				>
-			{/each}
-			<NavDropdown label="Research" items={researchNav} bind:open={researchOpen} {isActive} onclick={() => { dictionaryOpen = false; utilityOpen = false; }} />
-		</div>
-		<span class="spacer"></span>
-		<details class="utility-menu" bind:open={utilityOpen}>
-			<summary aria-label="Open settings and favorites" title="Settings and favorites" onclick={() => { dictionaryOpen = false; researchOpen = false; }}>•••</summary>
-			<div class="utility-panel">
-				<Favorites variant="menu" />
-				<DbStatusMenu variant="menu" />
-				<button class="utility-row" onclick={toggleTheme}>
-					<span aria-hidden="true">{theme === 'dark' ? '☾' : theme === 'light' ? '☀' : '◐'}</span>
-					<span>Appearance</span>
-					<small>{theme || 'System'}</small>
-				</button>
-				{#if dev}
-					<div class="utility-divider">Development</div>
-					<a class="utility-row" href="{base}/dev/etymologies">Etymology lab</a>
-					<a class="utility-row" href="{base}/dev/ocr">OCR lab</a>
-				{/if}
-			</div>
-		</details>
-		<button
-			class="nav-menu-toggle"
-			class:open={mobileNavOpen}
-			type="button"
-			aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-			aria-expanded={mobileNavOpen}
-			aria-controls="primary-nav-links"
-			onclick={() => (mobileNavOpen = !mobileNavOpen)}
-		>
-			<span aria-hidden="true"></span>
-			<span aria-hidden="true"></span>
-			<span aria-hidden="true"></span>
-		</button>
-	</nav>
-</header>
+<!-- the front page has the search and the pages in its middle -->
+{#if page.route.id !== '/'}
+	<header>
+		<a class="brand" href="{base}/">Jambu</a>
+		<SiteNav />
+		<Find />
+	</header>
+{/if}
 
 <DbBanner />
 
@@ -171,3 +79,47 @@
 </main>
 
 <EntryPeek />
+
+<style>
+	header {
+		position: sticky;
+		top: 0;
+		z-index: 1000;
+		display: flex;
+		align-items: baseline;
+		gap: 0 1.6rem;
+		height: var(--bar);
+		padding: 10px var(--side) 0;
+		border-bottom: 1px solid var(--border);
+		background: var(--paper);
+	}
+	header :global(.find) {
+		margin-left: auto;
+	}
+	.brand {
+		color: var(--ink);
+		font-size: 1.5rem;
+		font-weight: 600;
+		line-height: 30px;
+		letter-spacing: -0.005em;
+		text-decoration: none;
+	}
+	@media (max-width: 1000px) {
+		header {
+			gap: 0 1.1rem;
+		}
+	}
+	/* name and search on the first line, the pages on the second */
+	@media (max-width: 760px) {
+		header {
+			position: static;
+			flex-wrap: wrap;
+			height: auto;
+			padding-top: 8px;
+		}
+		header :global(nav) {
+			order: 1;
+			flex-basis: 100%;
+		}
+	}
+</style>

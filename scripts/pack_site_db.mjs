@@ -28,8 +28,8 @@ import { decodePages, encodePages } from '../src/lib/pageCodec.ts';
 const BOOT_TABLES = /^(sqlite_schema|meta|languages|mask_clades|text_kinds|text_formats|corr_seg)$/;
 /** Tables numbered by use: the first pages, which most words need, come with every visit too. */
 const BOOT_PAGES = { tags: 3, references: 5, cogsets: 2 };
-/** Rarely used, so even their keys are only fetched when a query needs them. */
-const COLD_TABLES = /^aliases(_misc)?$/;
+/** Not needed by most visits, so even their keys are only fetched when a query needs them. */
+const COLD_TABLES = /^(aliases(_misc)?|spellings)$/;
 /** Read directly, one block per row, instead of as pages. */
 const FLAT_TABLE = 'ids';
 /** Compressed size to aim for. Tables that lists read from end to end get larger blocks. */

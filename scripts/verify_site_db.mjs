@@ -11,6 +11,7 @@
 import Database from 'better-sqlite3';
 import * as compact from './compact_codec.ts';
 import * as site from '../src/lib/dbCodec.ts';
+import { looseSpelling } from '../src/lib/spelling.ts';
 
 const [compactPath, sitePath] = process.argv.slice(2);
 if (!compactPath || !sitePath) {
@@ -66,6 +67,8 @@ const wordsOfLanguage = new Map();
 const wordsOfSource = new Map();
 const listed = [];
 const brief = new Array(count + 1); // rid → what links repeat of a word
+const redirected = new Set();
+const taggedLoans = new Set();
 const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [value]);
 {
 	const rows = each(now, `SELECT ${site.LEM_COLUMNS} FROM lem ORDER BY rid`);
@@ -94,6 +97,8 @@ const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [v
 		// a source's list leaves out retired entries that only point elsewhere
 		if (link === null) for (const source of new Set(citations.map(([source]) => source))) append(wordsOfSource, source, rid);
 		if (flags & site.FLAG_ENTRY && link === null) listed.push(rid);
+		if (link !== null) redirected.add(rid);
+		if (tagset !== null && oldTagset.get(tagset).some((tag) => tag === 'loanword' || tag.startsWith('loan:'))) taggedLoans.add(rid);
 	}
 }
 report('words');
@@ -319,6 +324,42 @@ report('meanings');
 	}
 }
 report('lists');
+
+// ── spellings, for the search box ───────────────────────────────────────────
+{
+	const relation = (rid) => brief[rid][6] & site.RELATION;
+	const headword = (rid) => {
+		while (rid && !(brief[rid][6] & site.FLAG_ENTRY)) rid = brief[rid][4];
+		return rid;
+	};
+	const borrowed = (rid) => {
+		while (!taggedLoans.has(rid) && relation(rid) === site.REL_VARIANT) rid = brief[rid][4];
+		return taggedLoans.has(rid) || relation(rid) === site.REL_BORROWED;
+	};
+	const languages = (rids) => new Set(rids.map((rid) => brief[rid][3])).size;
+	const words = new Map(); // spelling and headword → the words
+	const descendants = new Map();
+	for (let rid = 1; rid <= count; rid++) {
+		const [, word, , lang] = brief[rid];
+		const head = word && lang && !redirected.has(rid) && headword(rid);
+		if (!head) continue;
+		if (rid !== head) append(descendants, head, rid);
+		const spelling = looseSpelling(word);
+		if (spelling) append(words, `${spelling} ${head}`, rid);
+	}
+	for (const [spelling, head, word, lang, langs, loan, size, id, old] of each(now, 'SELECT * FROM spellings')) {
+		const rids = words.get(`${spelling} ${head}`) ?? [];
+		const later = rids.filter((rid) => rid !== head);
+		const at = (name) => () => `${name} of the spelling ${spelling} of ${idOf[head]}`;
+		same(true, (later.length ? later : rids).some((rid) => brief[rid][1] === word && brief[rid][3] === lang), at('word'));
+		same([languages(later), Number(later.length > 0 && later.every(borrowed))], [langs, loan], at('languages and loans'));
+		same(rids.length === later.length ? null : languages(descendants.get(head) ?? []), size, at('size'));
+		if (id !== null) same([idOf[head], brief[head][1]], [id, old], at('headword'));
+		words.delete(`${spelling} ${head}`);
+	}
+	same(0, words.size, () => 'spellings left out');
+}
+report('spellings');
 
 if (wrong) {
 	console.error(`${sitePath} differs from ${compactPath} in ${wrong} places`);

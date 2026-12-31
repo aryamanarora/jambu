@@ -412,7 +412,7 @@
 {/snippet}
 
 {#snippet map()}
-	<GeoMap {markers} zoom={4} height="100%" mutedTiles flush zoomPosition="bottomleft" scrollZoom />
+	<GeoMap {markers} zoom={4} height="100%" flush zoomPosition="bottomleft" scrollZoom />
 {/snippet}
 
 <!-- left: which family you are looking at, and the way to change it -->
@@ -597,7 +597,7 @@
 		padding: 0;
 		color: var(--plum-2);
 		font: inherit;
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		cursor: pointer;
 	}
 
@@ -611,7 +611,7 @@
 		width: 100%;
 		padding: 0.1rem 0.3rem 0.1rem 0;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: inherit;
 		font: inherit;
@@ -620,9 +620,9 @@
 	}
 	.trigger .name {
 		grid-area: name;
-		font-family: var(--font-serif);
+		font-family: var(--font-text);
 		font-size: clamp(1.5rem, 2.4vw, 2.1rem);
-		font-weight: 700;
+		font-weight: 600;
 		line-height: 1.05;
 		overflow-wrap: anywhere;
 	}
@@ -638,10 +638,7 @@
 		grid-area: swap;
 		justify-self: end;
 		color: var(--muted);
-		font-size: 0.68rem;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		font-size: 0.85rem;
 	}
 	.trigger:hover .swap,
 	.trigger.active .swap { color: var(--plum-2); }
@@ -651,21 +648,21 @@
 		z-index: 1200;
 		width: min(22rem, calc(100vw - 1.5rem));
 		padding: 0.55rem;
-		border: 1.5px solid var(--border-strong);
-		border-radius: 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
 		background: var(--surface);
-		box-shadow: 0 14px 38px rgba(0, 0, 0, 0.32);
+		box-shadow: var(--shadow-md);
 	}
 	.picker-search {
 		width: 100%;
 		box-sizing: border-box;
 		padding: 0.45rem 0.6rem;
 		border: 1px solid var(--border-strong);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 	}
 	.picker-search:focus { outline: none; border-color: var(--berry); }
 	.tree {
@@ -685,30 +682,27 @@
 		width: 100%;
 		padding: 0.3rem 0.45rem;
 		border: 0;
-		border-radius: 7px;
+		border-radius: var(--radius);
 		background: none;
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.84rem;
+		font-size: 0.96rem;
 		text-align: left;
 		cursor: pointer;
 	}
 	.tree-node span { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-	.tree-node small { flex: none; color: var(--faint); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+	.tree-node small { flex: none; color: var(--faint); font-size: 0.87rem; font-variant-numeric: tabular-nums; }
 	.tree-node:hover { background: var(--surface-2); }
-	.tree-node.on { background: var(--plum); color: #fbeefb; }
-	.tree-node.on small { color: #fbeefb; opacity: 0.75; }
+	.tree-node.on,
+	.tree-node.on small { color: var(--accent); }
 	.tree-node.all { font-weight: 600; }
 	.tree-node.level-1 {
-		font-family: var(--font-sans);
-		font-size: 0.67rem;
-		font-weight: 700;
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
+		font-family: var(--font-text);
+		font-size: 0.85rem;
 		color: var(--muted);
 	}
-	.tree-node.level-1.solo { color: var(--ink); font-size: 0.72rem; }
-	.tree-node.level-1.on { color: #fbeefb; }
+	.tree-node.level-1.solo { color: var(--ink); font-size: 0.87rem; }
+	.tree-node.level-1.on { color: var(--accent); }
 	.tree-node.level-2 { padding-left: 0.9rem; }
 	.tree-node.level-3 { padding-left: 1.9rem; }
 	.tree-node i {
@@ -720,7 +714,7 @@
 		border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
 		border-radius: 50%;
 	}
-	.none { margin: 0.4rem 0 0; padding: 0.5rem; color: var(--muted); font-size: 0.78rem; text-align: center; }
+	.none { margin: 0.4rem 0 0; padding: 0.5rem; color: var(--muted); font-size: 0.92rem; text-align: center; }
 
 	/* ---- scope stats + corpus band ---------------------------------------- */
 	.band { display: flex; gap: 0.3rem; padding: 0 0.95rem 0.75rem; }
@@ -732,9 +726,7 @@
 	.band-label {
 		overflow: hidden;
 		color: var(--faint);
-		font-size: 0.6rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
+		font-size: 0.82rem;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
@@ -745,15 +737,15 @@
 	.sorts button {
 		padding: 0.2rem 0.45rem;
 		border: 1px solid var(--border);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--muted);
 		font: inherit;
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		cursor: pointer;
 	}
 	.sorts button:hover { border-color: var(--border-strong); color: var(--ink); }
-	.sorts button.on { border-color: var(--plum-2); background: color-mix(in srgb, var(--plum-2) 14%, transparent); color: var(--plum-2); }
+	.sorts button.on { border-color: var(--accent); color: var(--accent); }
 
 	/* ---- the language list ------------------------------------------------ */
 	/* first line is the shared 'dot word count'; under it we put the taxonomy and the size bar */
@@ -763,7 +755,7 @@
 			'. meta bar';
 	}
 	.pick:focus-visible,
-	.disclose:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; border-radius: 6px; }
+	.disclose:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; border-radius: var(--radius); }
 	.dot {
 		grid-area: dot;
 		box-sizing: border-box;
@@ -783,14 +775,14 @@
 		white-space: nowrap;
 		font-size: 0.94rem;
 	}
-	.word small { margin-left: 0.3rem; color: var(--faint); font-size: 0.7rem; }
+	.word small { margin-left: 0.3rem; color: var(--faint); font-size: 0.87rem; }
 	.meta {
 		grid-area: meta;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--muted);
-		font-size: 0.72rem;
+		font-size: 0.87rem;
 		line-height: 1.3;
 	}
 	.nogeo { font-style: italic; }
@@ -805,12 +797,12 @@
 	.bar i { display: block; height: 100%; border-radius: 2px; background: var(--c); }
 
 	/* ---- an opened language ------------------------------------------------ */
-	.detail-link { font-size: 0.76rem; font-weight: 600; color: var(--plum-2); }
+	.detail-link { font-size: 0.9rem; font-weight: 600; color: var(--plum-2); }
 	.detail-path {
 		margin: 0;
 		padding: 0 0.6rem 0.3rem;
 		color: var(--faint);
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 	}
 	/* how good the record behind a dialect is — A best, C weakest */
 	/* Outlined rather than filled: a solid tint deep enough to read in one theme goes muddy in the
@@ -826,9 +818,9 @@
 	}
 	.dialects li:last-child { border-bottom: 0; }
 	.dialects li.hit { background: color-mix(in srgb, var(--berry) 12%, transparent); }
-	.dname { font-size: 0.78rem; font-weight: 500; overflow-wrap: anywhere; }
-	.dwhere { color: var(--muted); font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.dn { color: var(--faint); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+	.dname { font-size: 0.92rem; font-weight: 500; overflow-wrap: anywhere; }
+	.dwhere { color: var(--muted); font-size: 0.87rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.dn { color: var(--faint); font-size: 0.87rem; font-variant-numeric: tabular-nums; }
 
 	@media (max-width: 560px) {
 		.picker-panel {

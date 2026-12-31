@@ -360,13 +360,31 @@ test('searches find what is there, with and without diacritics', async () => {
 	assert.ok((await wholeList('reflexes', { word: 'Hindi' })).length >= idsWhere((f) => f.Language_ID === 'H').length, 'a language');
 });
 
-test('suggestions while typing: words first, then meanings', async () => {
-	const found = await queries.suggestEntries('grha');
-	assert.deepEqual(found.map((s) => [s.id, s.matched]), [['1', 'word'], ['3', 'word'], ['4', 'word']]);
-	assert.equal(found[0].reflex_count, 2);
-	const meanings = await queries.suggestEntries('wat', 5);
-	assert.equal(meanings.length, 5);
-	for (const { gloss, matched } of meanings) assert.ok(matched === 'word' || /\bwat/i.test(gloss));
+test('the search box finds headwords and their descendants, however they are typed', async () => {
+	const { heads, headCount } = await queries.suggestWords('gr̥HAA');
+	assert.deepEqual(heads.map((h) => [h.id, h.old, h.languages]), [['1', 'gr̥há', 2], ['3', 'gr̥hapati', 1], ['4', 'gr̥hagr̥ha', 0]]);
+	assert.equal(headCount, 3, 'the retired gr̥hā is not among them');
+	assert.deepEqual(heads.map((h) => h.exact), [true, false, false]);
+
+	// a headword and descendants of others can be spelled alike
+	const ghar = await queries.suggestWords('ghar');
+	assert.deepEqual(ghar.heads.map((h) => h.id), ['d1', 'h_everyhouse']);
+	const [first, second] = ghar.later;
+	assert.deepEqual(first, { id: '1', old: 'gr̥há', word: 'ghar', gloss: 'house', language: 'Hindi', languages: 1, loan: false, exact: true });
+	assert.deepEqual([second.word, second.languages], ['ghara', 2], 'then longer words, the most widespread first');
+
+	const loans = async (typed) => (await queries.suggestWords(typed)).later.map((h) => [h.word, h.loan]);
+	assert.deepEqual(await loans('makaan-ghar'), [['makān-ghar', true]]);
+	assert.deepEqual(await loans('gharpati'), [['gharpati', false]]);
+	assert.deepEqual((await queries.suggestWords('gh')).later, [], 'two letters are too few to guess the rest');
+	assert.deepEqual(await queries.suggestWords('घर'), { heads: [], headCount: 0, later: [], laterCount: 0 });
+});
+
+test('the search box finds the headwords behind a meaning', async () => {
+	const concept = (await queries.getConceptList()).find((c) => c.name === 'HOUSE');
+	const found = await queries.suggestHeadsOfConcept(concept.id);
+	assert.deepEqual([found[0].id, found[0].old, found[0].gloss], ['1', 'gr̥há', 'house']);
+	assert.equal(found.length, Math.min(7, concept.etyma_count));
 });
 
 test('columns read straight from their blocks are what SQL finds there', async () => {

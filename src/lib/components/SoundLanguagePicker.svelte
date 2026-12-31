@@ -50,10 +50,10 @@
 {/if}
 
 <style>
-	.counts{border-bottom:1px solid var(--border);padding:0 0 .65rem;margin-bottom:.6rem}.counts summary{cursor:pointer;font-size:.78rem;color:var(--ink);padding:.2rem 0}
-	.ranges{display:grid;gap:.6rem;margin-top:.6rem}fieldset{border:0;padding:0;margin:0;display:flex;gap:.5rem;min-width:0}legend{font-size:.72rem;color:var(--ink);margin-bottom:.25rem;padding:0}label{display:flex;align-items:center;gap:.3rem;flex:1;min-width:0;font-size:.68rem;color:var(--muted)}input{min-width:0;width:100%;font:inherit;font-size:.78rem;color:var(--ink);background:var(--bg);border:1px solid var(--border-strong);border-radius:4px;padding:.3rem .4rem}
-	p{font-size:.68rem;line-height:1.5;color:var(--muted);margin:.5rem 0 0}.error{color:var(--bad)}.pending{margin:0 0 .5rem}.available{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.68rem;color:var(--muted);margin-bottom:.6rem}
-	button{font:inherit;cursor:pointer;color:var(--ink);border:1px solid var(--border);border-radius:5px;background:var(--surface);padding:.3rem .4rem}.clear{font-size:.68rem;margin-top:.4rem}
-	.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}.chips button{font-size:.7rem;padding:.3rem .5rem;border-radius:1rem}
+	.counts{border-bottom:1px solid var(--border);padding:0 0 .65rem;margin-bottom:.6rem}.counts summary{cursor:pointer;font-size:0.92rem;color:var(--ink);padding:.2rem 0}
+	.ranges{display:grid;gap:.6rem;margin-top:.6rem}fieldset{border:0;padding:0;margin:0;display:flex;gap:.5rem;min-width:0}legend{font-size:0.87rem;color:var(--ink);margin-bottom:.25rem;padding:0}label{display:flex;align-items:center;gap:.3rem;flex:1;min-width:0;font-size:0.85rem;color:var(--muted)}input{min-width:0;width:100%;font:inherit;font-size:0.92rem;color:var(--ink);background:var(--surface);border:1px solid var(--border-strong);border-radius:4px;padding:.3rem .4rem}
+	p{font-size:0.85rem;line-height:1.5;color:var(--muted);margin:.5rem 0 0}.error{color:var(--bad)}.pending{margin:0 0 .5rem}.available{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:0.85rem;color:var(--muted);margin-bottom:.6rem}
+	button{font:inherit;cursor:pointer;color:var(--ink);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:.3rem .4rem}.clear{font-size:0.85rem;margin-top:.4rem}
+	.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}.chips button{font-size:0.87rem;padding:.3rem .5rem;border-radius:1rem}
 	input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--plum-2);outline-offset:2px}
 </style>

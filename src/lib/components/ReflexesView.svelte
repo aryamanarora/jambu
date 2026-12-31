@@ -13,6 +13,7 @@
 	import LoanBadge from './LoanBadge.svelte';
 	import RefList from './RefList.svelte';
 	import Tags from './Tags.svelte';
+	import EntryNumber from './EntryNumber.svelte';
 	import FormWord from './FormWord.svelte';
 	import type { Reference } from '$lib/types';
 
@@ -150,8 +151,7 @@
 								{#if r.origin_lemma.language}<span class="olang"
 										>{@html highlightText(r.origin_lemma.language.name, [list.params.word, ...originLanguageHighlights], list.params.relaxed)}</span
 									> {/if}<a class="origin" href="{base}/entries/{r.origin_lemma.id}"
-									><FormWord word={r.origin_lemma.word} ocr={r.origin_lemma.ocr} highlight={[list.params.word, list.params.origin]} relaxed={list.params.relaxed} /> <span class="id-tag">[{@html highlightText(r.origin_lemma.id, list.params.word, list.params.relaxed)}]</span
-									></a
+									><FormWord word={r.origin_lemma.word} ocr={r.origin_lemma.ocr} highlight={[list.params.word, list.params.origin]} relaxed={list.params.relaxed} /> <EntryNumber id={r.origin_lemma.id} highlight={list.params.word} relaxed={list.params.relaxed} /></a
 								><LoanBadge lemma={r} />
 							{:else}<span class="faint">—</span>{/if}
 						</td>
@@ -188,10 +188,8 @@
 	.subcount {
 		display: inline-block;
 		margin-left: 0.35rem;
-		padding: 0 0.3rem;
-		border-radius: 999px;
-		font-family: var(--font-sans);
-		font-size: 0.72rem;
+		font-family: var(--font-text);
+		font-size: 0.87rem;
 		font-weight: 600;
 		background: color-mix(in srgb, var(--berry) 12%, transparent);
 		color: var(--berry);

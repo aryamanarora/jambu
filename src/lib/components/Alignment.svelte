@@ -49,14 +49,11 @@
 		border-collapse: collapse;
 	}
 	.rl {
-		font-family: var(--font-sans);
-		font-size: 0.6rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		font-family: var(--font-text);
+		font-size: 0.82rem;
 		color: var(--muted);
 		text-align: right;
 		padding-right: 0.6rem;
-		font-weight: 600;
 		white-space: nowrap;
 	}
 	.ety-cell {

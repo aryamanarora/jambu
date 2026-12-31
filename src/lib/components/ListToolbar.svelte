@@ -84,7 +84,6 @@
 	.search-field :global(input:focus) {
 		outline: none;
 		border-color: var(--plum-2);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--berry) 16%, transparent);
 	}
 	.search-icon {
 		position: absolute;
@@ -110,8 +109,7 @@
 		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--ink);
-		font-size: 0.88rem;
-		font-weight: 600;
+		font-size: 0.98rem;
 		cursor: pointer;
 		list-style: none;
 	}
@@ -127,15 +125,8 @@
 		color: var(--plum-2);
 	}
 	.filter-count {
-		display: inline-grid;
-		place-items: center;
-		min-width: 1.25rem;
-		height: 1.25rem;
-		padding: 0 0.3rem;
-		border-radius: 999px;
-		background: var(--plum);
-		color: #fff;
-		font-size: 0.7rem;
+		color: var(--accent);
+		font-variant-numeric: lining-nums;
 	}
 	.filter-panel {
 		position: absolute;
@@ -163,7 +154,7 @@
 		background: none;
 		color: var(--plum-2);
 		font: inherit;
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -180,7 +171,7 @@
 	.result-label {
 		margin-left: auto;
 		color: var(--muted);
-		font-size: 0.84rem;
+		font-size: 0.96rem;
 		white-space: nowrap;
 	}
 	@media (max-width: 640px) {

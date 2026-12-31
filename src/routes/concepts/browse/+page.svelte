@@ -54,16 +54,16 @@
 </script>
 
 <svelte:head>
-	<title>Concepts — Jambu</title>
+	<title>Meanings — Jambu</title>
 	<meta
 		name="description"
-		content="Browse {concepts.length} Concepticon concepts and see which etymological sources across languages express each one."
+		content="Browse {concepts.length} meanings from Concepticon and see which etymological sources across languages express each one."
 	/>
 </svelte:head>
 
-<h1 class="headword">Concepts</h1>
+<h1>Meanings</h1>
 <p class="lede">
-	{concepts.length.toLocaleString()} Concepticon concepts mapped from glosses. For each, see the etyma
+	{concepts.length.toLocaleString()} meanings from Concepticon, mapped from glosses. For each, see the etyma
 	— and their dictionary sources — used across the languages of Jambu to express it.
 </p>
 
@@ -83,7 +83,7 @@
 			<option value="etyma">Most etyma</option>
 			<option value="lang">Most languages</option>
 			<option value="form">Most forms</option>
-			<option value="name">Concept name</option>
+			<option value="name">Name</option>
 		</select>
 	</label>
 	<label class="toggle">
@@ -96,7 +96,7 @@
 	value={search}
 	placeholder="Search all columns…"
 	searchLabel="Search all shown columns"
-	resultLabel={`${filtered.length.toLocaleString()} concepts`}
+	resultLabel={`${filtered.length.toLocaleString()} meanings`}
 	filterCount={(category !== 'all' ? 1 : 0) + (splitByReflexFamily ? 1 : 0) + (relaxed ? 1 : 0)}
 	onSearch={(value) => (search = value)}
 	{filters}
@@ -106,7 +106,7 @@
 	<table class="data mobile-cards">
 		<thead>
 			<tr>
-				<th>Concept</th>
+				<th>Meaning</th>
 				<th>Category</th>
 				<th class="numeric">Etyma</th>
 				<th class="numeric">Langs</th>
@@ -211,7 +211,7 @@
 		display: grid;
 		gap: 0.3rem;
 		color: var(--muted);
-		font-size: 0.76rem;
+		font-size: 0.9rem;
 		font-weight: 600;
 	}
 	.filter-control select {
@@ -219,8 +219,8 @@
 		min-height: 38px;
 		padding: 0.45rem 0.6rem;
 		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--bg);
+		border-radius: var(--radius);
+		background: var(--surface);
 		color: inherit;
 	}
 	.toggle {
@@ -228,7 +228,7 @@
 		align-items: center;
 		gap: 0.4rem;
 		white-space: nowrap;
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 	}
 	.toggle input {
 		margin: 0;
@@ -256,7 +256,7 @@
 	}
 	.family-headings {
 		margin-top: 0.3rem;
-		font-size: 0.68rem;
+		font-size: 0.85rem;
 		font-weight: 500;
 		color: var(--muted);
 		text-align: center;

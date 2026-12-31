@@ -1,14 +1,12 @@
 <script lang="ts">
 	// Global favourites setting: pin and order languages / clades so they sort first on the entry
-	// and Sounds pages. Lives in the top-left of the nav; opens a modal.
+	// and Sounds pages. A row of the More menu; opens a modal.
 	import { favorites, type FavToken } from '$lib/prefs.svelte';
 	import { getAllDialects, getAllLanguages } from '$lib/query';
 	import { CLADE_ORDER, cladeColor } from '$lib/clades';
 	import type { Dialect, Language } from '$lib/types';
 	import { languageOptions, type SelectOption } from '$lib/languageOptions';
 	import SearchableOptions from './SearchableOptions.svelte';
-
-	let { variant = 'nav' }: { variant?: 'nav' | 'menu' } = $props();
 
 	let open = $state(false);
 	let query = $state('');
@@ -51,10 +49,9 @@
 
 <svelte:window onkeydown={event => { if (open && event.key === 'Escape') open = false; }} />
 
-<button class="fav-btn" class:menu={variant === 'menu'} onclick={show} aria-label="Favorite languages and clades" title="Favorites">
-	<span class="star">★</span>
-	{#if variant === 'menu'}<span class="menu-label">Favorite languages and clades</span>{/if}
-	{#if favorites.count}<span class="badge">{favorites.count}</span>{/if}
+<button class="menu-row" onclick={show}>
+	Favorite languages
+	{#if favorites.count}<small>{favorites.count}</small>{/if}
 </button>
 
 {#if open}
@@ -108,68 +105,26 @@
 {/if}
 
 <style>
-	.fav-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--nav-fg-dim);
-		font-size: 1rem;
-		padding: 2px 4px;
-	}
-	.fav-btn:hover {
-		color: var(--nav-fg);
-	}
-	.fav-btn .star {
-		font-size: 1.1rem;
-		line-height: 1;
-	}
-	.fav-btn.menu {
-		width: 100%;
-		min-height: 40px;
-		justify-content: flex-start;
-		gap: 0.55rem;
-		padding: 0.45rem 0.55rem;
-		border-radius: var(--radius-sm);
-		color: var(--ink);
-		font-size: 0.86rem;
-		text-align: left;
-	}
-	.fav-btn.menu:hover { background: var(--surface-2); color: var(--plum-2); }
-	.menu-label { flex: 1; }
-	.badge {
-		font-size: 0.62rem;
-		font-weight: 700;
-		background: var(--plum);
-		color: #fbeefb;
-		border-radius: 999px;
-		padding: 0 5px;
-		line-height: 1.4;
-	}
-
 	.overlay {
 		position: fixed;
 		inset: 0;
-		background: rgba(20, 8, 22, 0.42);
-		z-index: 90;
+		background: rgba(22, 18, 24, 0.28);
+		z-index: 1190;
 	}
 	.modal {
 		position: fixed;
-		z-index: 91;
+		z-index: 1191;
 		top: 62px;
-		left: 16px;
-		width: min(360px, calc(100vw - 32px));
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(380px, calc(100vw - 32px));
 		max-height: calc(100vh - 84px);
 		overflow-y: auto;
 		background: var(--surface);
-		/* the button lives in the dark nav header; reset text colour to the page ink so the panel
-		   doesn't inherit the header's light-on-dark colour (unreadable on the light surface). */
 		color: var(--ink);
 		border: 1px solid var(--border-strong);
-		border-radius: 14px;
-		box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-md);
 		padding: 14px 16px 16px;
 	}
 	.m-head {
@@ -204,7 +159,7 @@
 		padding: 4px 0;
 	}
 	.rank {
-		font-size: 0.7rem;
+		font-size: 0.87rem;
 		color: var(--muted);
 		width: 1.1em;
 		text-align: right;
@@ -212,22 +167,16 @@
 	.sw {
 		width: 11px;
 		height: 11px;
-		border-radius: 3px;
+		border-radius: 2px;
 		flex: none;
-		border: 1px solid rgba(0, 0, 0, 0.2);
 	}
 	.pinned .lbl {
 		flex: 1;
-		font-size: 0.9rem;
+		font-size: 0.98rem;
 	}
 	.kind {
-		font-size: 0.6rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		font-size: 0.82rem;
 		color: var(--muted);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		padding: 0 5px;
 	}
 	.ctrls {
 		display: inline-flex;
@@ -236,12 +185,12 @@
 	.ctrls button {
 		background: none;
 		border: 1px solid var(--border);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		width: 22px;
 		height: 22px;
 		cursor: pointer;
 		color: var(--ink);
-		font-size: 0.75rem;
+		font-size: 0.9rem;
 		line-height: 1;
 	}
 	.ctrls button:hover:not(:disabled) {
@@ -256,23 +205,15 @@
 		color: var(--bad);
 	}
 	.empty {
-		font-size: 0.82rem;
+		font-size: 0.94rem;
 		color: var(--muted);
 		margin: 4px 0 12px;
 	}
 
-	@media (max-width: 780px) {
-		.fav-btn {
-			width: 42px;
-			height: 42px;
-			justify-content: center;
-			padding: 0;
-		}
+	@media (max-width: 760px) {
 		.modal {
-			top: 58px;
-			left: 0.75rem;
-			width: calc(100vw - 1.5rem);
-			max-height: calc(100dvh - 4.5rem);
+			top: 1rem;
+			max-height: calc(100dvh - 2rem);
 		}
 	}
 </style>

@@ -32,9 +32,8 @@
 	display: flex;
 	flex-direction: column;
 	border: 1px solid var(--border-strong);
-	border-radius: 0.9rem;
-	background: color-mix(in srgb, var(--surface) 95%, transparent);
-	box-shadow: 0 0.8rem 2.2rem rgba(20, 12, 18, 0.34);
+	border-radius: var(--radius);
+	background: var(--surface);
 	overflow: hidden;
 }
 /* left: what you are looking at — the largest thing on the screen after the map */
@@ -71,7 +70,7 @@
 	padding: 0.6rem 0.7rem 0 0.95rem;
 }
 .atlas .crumbs {
-	font-size: 0.72rem;
+	font-size: 0.87rem;
 	color: var(--muted);
 }
 .atlas .crumb-head .crumbs {
@@ -88,11 +87,8 @@
 }
 .atlas .panel-head h2 {
 	margin: 0;
-	font-size: 0.8rem;
-	font-weight: 600;
+	font-size: 0.92rem;
 	color: var(--muted);
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
 }
 .atlas .panel-toggle {
 	display: inline-grid;
@@ -102,7 +98,7 @@
 	height: 1.7rem;
 	padding: 0;
 	border: 0;
-	border-radius: 6px;
+	border-radius: var(--radius);
 	background: transparent;
 	color: var(--muted);
 	cursor: pointer;
@@ -122,9 +118,7 @@
 }
 .atlas .stats dt {
 	color: var(--muted);
-	font-size: 0.66rem;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
+	font-size: 0.85rem;
 }
 .atlas .stats dd {
 	margin: 0;
@@ -143,12 +137,12 @@
 	flex: 1;
 	min-width: 0;
 	padding: 0.4rem 0.55rem;
-	border: 1.5px solid var(--border-strong);
+	border: 1px solid var(--border-strong);
 	border-radius: var(--radius-sm);
 	background: var(--surface);
 	color: var(--ink);
 	font: inherit;
-	font-size: 0.85rem;
+	font-size: 0.96rem;
 }
 .atlas .search:focus {
 	outline: none;
@@ -159,10 +153,10 @@
 	margin-left: auto;
 	padding: 0.15rem 0.6rem;
 	border: 1px solid var(--border);
-	border-radius: 999px;
+	border-radius: var(--radius-sm);
 	background: none;
 	font: inherit;
-	font-size: 0.75rem;
+	font-size: 0.9rem;
 	color: var(--muted);
 	white-space: nowrap;
 	cursor: pointer;
@@ -175,7 +169,7 @@
 	margin: 0;
 	padding: 0 0.8rem 0.5rem;
 	color: var(--faint);
-	font-size: 0.72rem;
+	font-size: 0.87rem;
 	line-height: 1.4;
 }
 
@@ -193,7 +187,7 @@
 	margin: 0;
 	padding: 0.9rem 0.85rem;
 	color: var(--muted);
-	font-size: 0.85rem;
+	font-size: 0.96rem;
 	line-height: 1.5;
 }
 
@@ -203,8 +197,8 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: stretch;
-	border: 1.5px solid transparent;
-	border-radius: 8px;
+	border: 1px solid transparent;
+	border-radius: var(--radius);
 	transition: background 120ms ease, border-color 120ms ease;
 }
 .atlas .row:hover {
@@ -239,7 +233,7 @@
 .atlas .disclose:focus-visible {
 	outline: 2px solid var(--c);
 	outline-offset: -2px;
-	border-radius: 6px;
+	border-radius: var(--radius);
 }
 .atlas .dot {
 	grid-area: dot;
@@ -258,7 +252,7 @@
 .atlas .count {
 	grid-area: count;
 	color: var(--muted);
-	font-size: 0.72rem;
+	font-size: 0.87rem;
 	font-variant-numeric: tabular-nums;
 }
 .atlas .disclose {
@@ -279,9 +273,9 @@
 /* ---- an opened row ------------------------------------------------------- */
 .atlas .detail {
 	margin: 0 0 0.25rem;
-	border: 1.5px solid var(--c);
+	border: 1px solid var(--c);
 	border-top: 0;
-	border-radius: 0 0 8px 8px;
+	border-radius: 0 0 var(--radius) var(--radius);
 	background: color-mix(in srgb, var(--surface) 62%, transparent);
 }
 .atlas .detail-head {
@@ -291,14 +285,14 @@
 	padding: 0.35rem 0.6rem 0.1rem;
 }
 .atlas .detail-link {
-	font-size: 0.76rem;
+	font-size: 0.9rem;
 	color: var(--muted);
 }
 .atlas .detail-meta {
 	margin-left: auto;
 	flex: none;
 	color: var(--faint);
-	font-size: 0.7rem;
+	font-size: 0.87rem;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
@@ -323,7 +317,7 @@
 		inset: auto;
 		height: clamp(17rem, 45svh, 28rem);
 		min-width: 0;
-		border-radius: 0.9rem;
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 	/* Include the side classes here: their desktop width/inset rules have higher specificity than
@@ -389,7 +383,7 @@
 	}
 	.atlas .atlas-panel,
 	.atlas .atlas-map {
-		border-radius: 0.75rem;
+		border-radius: var(--radius);
 	}
 	.atlas .stats {
 		justify-content: space-between;
