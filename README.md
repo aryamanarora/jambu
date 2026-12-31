@@ -21,6 +21,11 @@ SQLite itself and fetches only the parts of the database that a page needs.
   again. Lists and searches work on the columns inside the blocks directly. Blocks stay in
   IndexedDB, so nothing is fetched twice, and “Dictionary data” in the “More” menu can save all of
   them at once.
+- **Sound laws**: the page `/laws` runs ordered laws, written as text, on every old word and compares
+  the outcome with the attested words, and a word's own page shows the same step by step. The laws
+  and the reasons for exceptions are in the folder `sound_laws/` of the data repository, whose README
+  describes the notation. They run in the browser, so a reader can change a law and see at once what
+  it does. The changes stay in that browser, and the page can copy them in the form of those files.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
     `/entries/[id]` (42k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (831) and
@@ -120,8 +125,8 @@ Also enable **Settings → Pages → Source: GitHub Actions**.
 `data-version.json` decides it:
 
 - `commit` is a commit of [`moli-mandala/data`](https://github.com/moli-mandala/data). The site is
-  built from the tables in its `cldf/` folder as they are there. Sources that were added after the
-  tables were last rebuilt are not in them.
+  built from the tables in its `cldf/` folder and the laws in `sound_laws/` as they are there. Sources
+  that were added after the tables were last rebuilt are not in them.
 - `version` is the number that “Dictionary data” in the site's “More” menu shows. Count it up with
   every new commit.
 
@@ -161,6 +166,13 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   `engine.ts` runs queries, lists and searches on them, `pack.ts` finds and unpacks blocks,
   `pageCodec.ts` and `dbCodec.ts` read their contents, `blockStore.ts` keeps them on the device.
 - `src/lib/query.ts` — the query layer (port of the old Flask `search.py` + entry grouping).
+- `src/lib/laws/` — the sound laws: `laws.ts` reads and runs them, `lab.ts` tests a language,
+  `explain.ts` looks for the smallest account of an exception, `source.ts` lists the families, and
+  `language.ts` says from which old form a word is tested. All of these also run in Node, but not
+  `labState.svelte.ts`, which holds what the page shows, and `site.ts`, which gets its files.
+- `scripts/build_laws.mjs` — makes these files, in `static/laws/`: the words that the laws are tested
+  on, and for each exception the laws that it does not follow. npm runs it after every `db:stage`;
+  `npm run db:laws` runs it alone.
 - `src/lib/server/db.ts` — build-time `better-sqlite3` access to the site database for prerendering.
 - `src/routes/**` — the pages.
 - `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only.

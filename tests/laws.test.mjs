@@ -1,0 +1,288 @@
+/**
+ * The sound laws: what the notation does to words, what a reader's changes do to the laws, and the
+ * way of a few words from the tables of the data to the page of sound laws and to a word's own page.
+ */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { openSite } from '../scripts/node_query.mjs';
+import { changesAsText, patch } from '../src/lib/laws/changes.ts';
+import { family } from '../src/lib/laws/classes.ts';
+import { slots } from '../src/lib/laws/explain.ts';
+import { fromFiles } from '../src/lib/laws/files.ts';
+import { Lab } from '../src/lib/laws/lab.ts';
+import { lawsOf, oddOf, parseFile, run, writeLaw } from '../src/lib/laws/laws.ts';
+import { Inventory } from '../src/lib/laws/segments.ts';
+import { INDO_ARYAN } from '../src/lib/laws/source.ts';
+import { reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
+
+const read = (text) => {
+	const fam = family(new Inventory({ diphthongs: ['ai', 'au'] }));
+	return { fam, file: parseFile(text, fam) };
+};
+/** What a file of laws makes of an old word. */
+function outcome(text, word, lang = '') {
+	const { fam, file } = read(text);
+	assert.deepEqual(file.laws.flatMap((law) => law.errors), []);
+	return fam.inv.spell(run(lawsOf(file, lang), fam.inv.cut(word), fam));
+}
+
+// ── the notation, as sound_laws/README.md in the data describes it ──────────
+
+test('a law changes the sounds that it describes, and no others', () => {
+	for (const [law, ...words] of [
+		['{p b} > v / V _ V', 'dīpa dīva', 'ripubala rivuvala', 'sarpa sarpa', 'pada pada'],
+		['{k g c j t d} > ∅ / V _ V', 'loka loa', 'gata gaa'],
+		['a > ā / _ C C | # _', 'patta pātta', 'ara āra', 'pata pata'],
+		['{t d} > ∅ / V _ V // _ i | a _', 'jīvita jīvia', 'pati pati', 'gata gata', 'bodi bodi'],
+		['V > ∅ / _ #', 'hātʰa hātʰ', 'dina din'],
+		['∅ > i / # C _ l', 'glāna gilāna', 'māla māla'],
+		['T1 > T1[voiced] / N _', 'danta danda', 'kampʰa kambʰa', 'data data'],
+		['C1 C1 > C1', 'satta sata', 'hattʰa hatʰa', 'hasta hasta'],
+		['V1 C1 C1 > V1[long] C1', 'satta sāta', 'hattʰa hātʰa'],
+		['{t tʰ d dʰ} y > {c c j j} {c cʰ j jʰ}@1', 'satya sacca', 'madʰya majjʰa', 'kanyā kanyā'],
+		['V1 N1 > V1[nasal] / _ T', 'danta dãta', 'dana dana'],
+		['V1[acc] > V1[-acc]', 'hásta hasta'],
+		['{C - m} y > y', 'satya saya', 'ramya ramya'],
+		['s > h / !V _', 'patsa patha', 'pasa pasa'],
+		['n > ṇ / {r ṣ} (V) _', 'karna karṇa', 'karana karaṇa', 'kana kana'],
+		['n > ṇ / r {V p}* _', 'karpana karpaṇa', 'kartana kartana'],
+		// a law reads the word as it stood before; only `rtl:` and `repeat:` see their own work
+		['a > e\ne > i', 'gaje geji'],
+		['t > d / _ d', 'attda atdda'],
+		['rtl: t > d / _ d', 'attda addda'],
+		['repeat: t > d / d _', 'adtta addda']
+	])
+		for (const pair of words) {
+			const [old, now] = pair.split(' ');
+			assert.equal(outcome(`## x\n${law}`, old), now, `${law} on ${old}`);
+		}
+});
+
+test('laws run from top to bottom, each in the languages it is for', () => {
+	const text = `%lang Pa = mia pali\n%lang Pk = mia\n%lang H = mia nia
+## sibilants | ś ṣ become s | mia\n{ś ṣ} > s
+## loss | t is lost between vowels | mia -Pa\nt > ∅ / V _ V
+## final | A final vowel is lost | nia\nV > ∅ / _ #`;
+	assert.equal(outcome(text, 'śata', 'Pa'), 'sata');
+	assert.equal(outcome(text, 'śata', 'Pk'), 'saa');
+	assert.equal(outcome(text, 'śata', 'H'), 'sa');
+});
+
+test('a file can name classes and say what a letter stands for', () => {
+	assert.equal(outcome('class K = {k g} ; velars\n## x\nK > ∅ / V _ V', 'loka'), 'loa');
+	assert.equal(outcome('class K = k g\nclass M = K - k\n## x\nM > ∅ / V _ V', 'lokaga'), 'lokaa');
+	assert.equal(outcome('## x\nG > ∅ / V _ V', 'aja'), 'aja');
+	assert.equal(outcome('%sound j = glide palatal voiced\n## x\nG > ∅ / V _ V', 'aja'), 'aa');
+});
+
+test('a line that cannot be read says where and why', () => {
+	for (const [line, at, why] of [
+		['p v', 0, /needs an arrow/],
+		['p > v / V V', 7, /need a _/],
+		['Q > v', 0, /don't know the class Q/],
+		['{t d} > {ṭ ḍ ṇ}', 7, /same number/],
+		['p > V', 3, /Say which V/]
+	]) {
+		const { errors } = read(`## x\n${line}`).file.laws[0];
+		assert.equal(errors.length, 1, line);
+		assert.match(errors[0].msg, why);
+		assert.ok(errors[0].at >= at && errors[0].at <= line.length, `${line}: position ${errors[0].at}`);
+	}
+});
+
+const FILE = `%lang Pa = mia pali
+%lang Pk = mia
+%lang H = mia nia central
+%stage mia | Old to Middle Indo-Aryan | about 600 BCE to 1 CE
+
+## accent-loss | The accent is lost | mia
+V1[acc] > V1[-acc]
+
+## p-v | p becomes v between vowels | mia -Pa | 1st century | Pischel 1900
+; dīpa > dīva 'lamp'
+? loan | p is kept in words from Sanskrit
+p > v / V _ V
+
+## s-stop | s + stop becomes an aspirate | mia
+s T1 > T1[plain] T1[asp]
+
+%stage nia | Middle to New Indo-Aryan | about 600 to 1200 CE
+
+## compensatory | A double consonant is made single | central
+V1 C1 C1 > V1[long] C1
+
+## final-loss | Final short vowels are lost | nia
+{a i u} > ∅ / C _ #
+
+%irregular
+
+## short-root | The vowel stays short | central | analogy | | instead of compensatory
+C1 C1 > C1
+`;
+
+test('a law reads the same after it has been written down again', () => {
+	const { file } = read(FILE);
+	const again = read([...file.top, ...file.laws.map(writeLaw), '%irregular', ...file.odd.map(writeLaw)].join('\n')).file;
+	const plain = (laws) => laws.map(({ lines, stage, ...law }) => ({ ...law, lines: lines.map((l) => l.src) }));
+	assert.deepEqual(plain(again.laws), plain(file.laws));
+	assert.deepEqual(plain(again.odd), plain(file.odd));
+	assert.equal(file.laws[1].stage, 'mia');
+	assert.equal(file.laws[1].ref, 'Pischel 1900');
+	assert.deepEqual(file.laws[1].fails, { kind: 'loan', note: 'p is kept in words from Sanskrit' });
+	assert.equal(file.odd[0].place, 'instead of compensatory');
+});
+
+// ── a reader's changes ──────────────────────────────────────────────────────
+
+test('changed, new, moved and removed laws take their place among the others', () => {
+	const { fam, file } = read(FILE);
+	const change = (id, text, more) => ({ id, text, after: null, odd: false, gone: false, date: '2026-12-31', ...more });
+	const ids = (changes) => patch(file, changes, fam).laws.map((l) => l.id);
+	const all = file.laws.map((l) => l.id);
+	assert.deepEqual(ids([change('p-v', '## p-v | other | mia\n{p b} > v / V _ V')]), all);
+	assert.equal(patch(file, [change('p-v', '## p-v | other | mia\nb > v')], fam).laws[1].name, 'other');
+	assert.deepEqual(ids([change('p-v', '', { gone: true })]), all.filter((id) => id !== 'p-v'));
+	assert.deepEqual(ids([change('final-loss', writeLaw(file.laws[4]), { after: '' })]), ['final-loss', ...all.slice(0, -1)]);
+	const fresh = change('fresh', '## fresh | New | nia\na > e', { after: 'other' });
+	const other = change('other', '## other | New | nia\ne > i', { after: 's-stop' });
+	assert.deepEqual(ids([fresh, other]), ['accent-loss', 'p-v', 's-stop', 'other', 'fresh', 'compensatory', 'final-loss'], 'a law may stand after another new one');
+	assert.equal(patch(file, [other], fam).laws[3].stage, 'mia', 'it belongs to the time of the law before it');
+	assert.deepEqual(ids([{ ...fresh, after: 'no longer there' }]), [...all, 'fresh']);
+	assert.deepEqual(all, file.laws.map((l) => l.id), 'the file itself stays as it is');
+
+	const text = changesAsText([fresh], { f_1: { kind: 'loan', note: 'from "Persian", late', law: 'p-v;s-stop', by: 'AA', date: '2026-12-31' } }, file);
+	assert.match(text, /^# new, after other \(2026-12-31\)\n## fresh \| New \| nia\na > e\n/);
+	assert.ok(text.endsWith('Form_ID,Law,Kind,Note,By,Date\nf_1,p-v;s-stop,loan,"from ""Persian"", late",AA,2026-12-31\n'));
+});
+
+// ── from the tables of the data to the pages ────────────────────────────────
+
+const folder = mkdtempSync(join(tmpdir(), 'jambu-laws-'));
+after(() => rmSync(folder, { recursive: true }));
+const words = [];
+const links = [];
+const word = (ID, Language_ID, Form, Gloss, Parent_ID = '', more = {}, Kind = 'reflex') => {
+	words.push({ ID, Language_ID, Form, Gloss, Source: 'survey[p. 1]', ...(Parent_ID ? {} : { Status: 'entry', Source: 'CDIAL' }), ...more });
+	if (Parent_ID) links.push({ Child_ID: ID, Parent_ID, Kind, Rank: 1 });
+};
+word('1', 'Indo-Aryan', 'hásta', 'hand');
+word('pa_hand', 'Pa', 'hattha', 'hand', '1');
+word('pa_hand2', 'Pa', 'hattʰa', 'hand', '1');
+word('h_hand', 'H', 'hātʰ', 'hand', '1', { Source: 'survey[p. 2]' });
+word('h_hand2', 'H', 'hātʰ', 'hand, arm', '1', { Source: 'dictionary' });
+word('h_loan', 'H', 'hast', 'hand', '1', {}, 'borrowed');
+word('h_tagged', 'H', 'hastā', 'hand', '1', { Tags: 'loanword' });
+word('h_part', 'H', '°hatʰ', 'hand', '1');
+word('h_sister', 'H', 'hātu', 'hand', '1', { Source: 'kannauji' });
+word('2', 'Indo-Aryan', 'saptá', 'seven');
+word('h_seven', 'H', 'satʰ', 'seven', '2');
+word('p_seven', 'P', 'satt', 'seven', '2');
+word('3', 'Indo-Aryan', '*dīpa', 'lamp');
+word('pk_lamp', 'Pk', 'dīva', 'lamp', '3');
+word('h_lamp', 'H', 'dīp', 'lamp', '3');
+word('4', 'Indo-Aryan', 'lōka', 'world'); // without a descendant that the laws are tested on
+word('p_world', 'P', 'lok', 'people', '4');
+word('d1', 'PDr', '*kay', 'hand');
+
+const table = (name, columns, rows) => {
+	const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+	writeFileSync(join(folder, name), [columns, ...rows.map((row) => columns.map((column) => row[column]))].map((line) => line.map(quote).join(',')).join('\n') + '\n');
+};
+for (const name of ['cldf', 'sound_laws', 'static/laws']) mkdirSync(join(folder, name), { recursive: true });
+table('cldf/forms.csv', ['ID', 'Language_ID', 'Form', 'Gloss', 'Native', 'Phonemic', 'Original', 'Cognateset', 'Description', 'Tags', 'Source', 'Etymology', 'Redirect', 'Status'], words);
+table('cldf/edges.csv', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'], links);
+table('cldf/languages.csv', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'],
+	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['Pa', 'Pali', 'MIA'], ['Pk', 'Prakrit', 'MIA'], ['H', 'Hindi-Urdu', 'W. Hindi'], ['P', 'Punjabi', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian']]
+		.map(([ID, Name, Clade]) => ({ ID, Name, Clade })));
+table('cldf/dialects.csv', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], []);
+table('cldf/references.csv', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor', 'OCR', 'Etymology_Provenance'],
+	[['CDIAL', 'Turner', 1966], ['survey', 'Regmi', 1990], ['dictionary', 'Platts', 1884], ['kannauji', 'Dwivedi', 2010]]
+		.map(([ID, name, year]) => ({ ID, Short: name[0] + year, Source: `${name}, A. ${year}. *A book*.`, OCR: 'No' })));
+table('cldf/alignments.csv', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'],
+	[{ Form_ID: 'h_hand', Origin_ID: '1', Pos: 0, Etymon_Idx: 0, Etymon_Seg: 'h', Reflex_Seg: 'h', Change: 'cons', Prev_Seg: '#', Next_Seg: '#' }]);
+writeFileSync(join(folder, 'sound_laws/indo-aryan.laws'), FILE);
+table('sound_laws/exceptions.csv', ['Form_ID', 'Law', 'Kind', 'Note', 'By', 'Date'],
+	[{ Form_ID: 'h_lamp', Law: 'p-v', Kind: 'loan', Note: 'learned, "dīpa"', By: 'Claude', Date: '2026-12-31' }, { Form_ID: 'h_loan', Kind: 'loan', By: 'Claude', Date: '2026-12-31' }]);
+
+const command = (program, ...args) => execFileSync(program, args, { stdio: 'pipe', encoding: 'utf8' });
+const script = (name) => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
+const at = (name) => join(folder, name);
+command('python3', script('build_static_db.py'), at('compact.db'), '--cldf', at('cldf'));
+command('python3', script('site_db.py'), at('compact.db'), at('site.db'));
+command('node', script('pack_site_db.mjs'), at('site.db'), at('static/db'));
+const said = command('node', script('build_laws.mjs'), at('compact.db'), at('site.db'), at('static/laws'));
+
+const index = JSON.parse(readFileSync(at('static/laws/index.json'), 'utf8'));
+const keep = { place: 'nowhere', saved: async () => ({ laws: [], notes: {} }), saveLaw: async () => {}, saveNote: async () => {} };
+/** The files of a folder of static/laws/, read as the page reads them. */
+const sourceIn = (path) => fromFiles(INDO_ARYAN, async (file) => new Response(readFileSync(join(path, file))), keep, (id) => id);
+/** One language as the page shows it: each word with what the laws make of it, and the reason if it is another. */
+async function labOf(source, lang) {
+	const { id, name, make } = source.languages.find((l) => l.id === lang);
+	const { fam, file } = read(await source.laws());
+	const lab = new Lab(make(id, name, fam), lawsOf(file, id));
+	const places = slots(lab.laws, oddOf(file, id));
+	const [found, why] = await Promise.all([source.words(id), source.reasons(id)]);
+	assert.equal(found.length, why.length);
+	return found.map((w, i) => {
+		const r = lab.test(w);
+		const verdict = r.ok ? null : unpackVerdict(why[i], lab, places, w, r);
+		return { word: w, ok: r.ok, out: fam.inv.spell(r.out), reasons: verdict && reasons(verdict, fam.inv) };
+	});
+}
+
+test('the laws are tested on every inherited word, once for each form', async () => {
+	const source = sourceIn(at(`static/laws/${index['indo-aryan']}`));
+	const forms = async (lang) => (await labOf(source, lang)).map((x) => [x.word.id, x.word.head.id, x.word.form, x.out, x.ok]);
+	assert.deepEqual(await forms('Pa'), [['pa_hand', '1', 'hattha', 'hattʰa', false], ['pa_hand2', '1', 'hattʰa', 'hattʰa', true]]);
+	assert.deepEqual(await forms('Pk'), [['pk_lamp', '3', 'dīva', 'dīva', true]]);
+	assert.deepEqual(await forms('H'), [['h_hand', '1', 'hātʰ', 'hātʰ', true], ['h_seven', '2', 'satʰ', 'sapt', false], ['h_lamp', '3', 'dīp', 'dīv', false]]);
+	const [hand, , lamp] = await source.words('H');
+	assert.equal(hand.ref, 'Regmi 1990, Platts 1884', 'two sources with the same form');
+	assert.deepEqual([lamp.head.form, lamp.head.source, lamp.head.star], ['dīpa', '*dīpa', true]);
+	assert.deepEqual(lamp.given, { kind: 'loan', note: 'learned, "dīpa"', by: 'Claude', date: '2026-12-31' });
+	assert.deepEqual([...(await source.given()).keys()], ['h_lamp']);
+	assert.match(said, /Pali, 2 words, 50\.0% of them regular/);
+	assert.match(said, /1 rows are about no test word: h_loan/, 'a loan needs no reason');
+});
+
+test('an exception comes with the law that it does not follow', async () => {
+	const [, , lamp] = await labOf(sourceIn(at(`static/laws/${index['indo-aryan']}`)), 'H');
+	assert.deepEqual(lamp.reasons, ['p is kept in words from Sanskrit']);
+});
+
+test('a word’s own page says the same as the page of laws', async () => {
+	const { queries } = await openSite(at('static/db'), { also: ['./laws/site'] });
+	globalThis.fetch = async (path) => new Response(readFileSync(at(`static${path}`)));
+	const [hand, ...none] = await queries.derivationsOf('1');
+	assert.equal(none.length, 0);
+	assert.deepEqual(hand.langs.map((l) => l.name), ['Pali', 'Hindi-Urdu']);
+	const shown = (d) => d.cols.flatMap((c) => c.words.map(({ word: w, r }) => [c.lang, w.id, w.form, d.fam.inv.spell(r.out), r.ok, w.ref, w.given?.kind ?? ''])).sort();
+	const source = sourceIn(at(`static/laws/${index['indo-aryan']}`));
+	const listed = (await Promise.all(['Pa', 'Pk', 'H'].map(async (lang) => (await labOf(source, lang)).map((x) => [x.word.head.id, lang, x.word.id, x.word.form, x.out, x.ok, x.word.ref, x.word.given?.kind ?? ''])))).flat();
+	for (const id of ['1', '2', '3'])
+		assert.deepEqual((await queries.derivationsOf(id)).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
+	assert.equal((await queries.derivationsOf('h_hand'))[0].form, 'h_hand');
+	assert.equal((await queries.derivationsOf('h_hand2'))[0].form, 'h_hand', 'another source for the same word');
+	for (const id of ['4', 'p_seven', 'h_loan', 'h_part', 'h_sister', 'd1', 'no such word']) assert.deepEqual(await queries.derivationsOf(id), [], id);
+});
+
+// ── the laws that the site is built with, where npm run db:stage has prepared them ──────────
+
+const live = fileURLToPath(new URL('../static/laws/', import.meta.url));
+const staged = existsSync(join(live, '../db/pack.json'));
+test('the site has laws, and the page can use what the build prepared for it', { skip: !staged && 'npm run db:stage has not run' }, async () => {
+	const folders = JSON.parse(readFileSync(join(live, 'index.json'), 'utf8'));
+	assert.ok(folders['indo-aryan'], 'the commit in data-version.json needs the folder sound_laws/ of moli-mandala/data');
+	const source = sourceIn(join(live, folders['indo-aryan']));
+	const { file } = read(await source.laws());
+	assert.deepEqual([...file.laws, ...file.odd].flatMap((law) => law.errors), []);
+	const pali = await labOf(source, 'Pa');
+	assert.ok(pali.filter((x) => x.ok).length > pali.length / 2);
+	assert.deepEqual(pali.filter((x) => !x.ok && !x.reasons?.length).map((x) => x.word.id), [], 'each exception is accounted for');
+});

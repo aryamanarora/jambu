@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build .dbwork/jambu.db from the version of the data that data-version.json names: fetch the tables
-# of that commit of moli-mandala/data into .dbwork/data, then compile them. Needs Git LFS, Python 3
-# and about 3.5 GB of memory. Tables that are already there are not fetched again, which matters:
-# two of them (310 MB) are in Git LFS, whose downloads GitHub limits per month and repository.
+# and the sound laws of that commit of moli-mandala/data into .dbwork/data, then compile them. Needs
+# Git LFS, Python 3 and about 3.5 GB of memory. Tables that are already there are not fetched again,
+# which matters: two of them (310 MB) are in Git LFS, whose downloads GitHub limits per month and
+# repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,9 +12,9 @@ tables=.dbwork/data
 if [ ! -d "$tables/.git" ]; then
 	git init --quiet "$tables"
 	git -C "$tables" remote add origin https://github.com/moli-mandala/data
-	git -C "$tables" sparse-checkout set cldf
 	git -C "$tables" lfs install --local --skip-smudge
 fi
+git -C "$tables" sparse-checkout set cldf sound_laws
 git -C "$tables" fetch --quiet --depth 1 --filter=blob:none origin "$commit"
 git -C "$tables" checkout --quiet --force --detach FETCH_HEAD
 git -C "$tables" lfs pull --include 'cldf/*'

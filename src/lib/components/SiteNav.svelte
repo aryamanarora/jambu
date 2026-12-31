@@ -13,7 +13,7 @@
 		{ href: '/entries', label: 'Words' },
 		{ href: '/concepts', label: 'Meanings' },
 		{ href: '/languages', label: 'Languages' },
-		{ href: '/correspondences', label: 'Sounds' },
+		{ href: '/laws', label: 'Sound laws', brief: 'Laws' },
 		{ href: '/references', label: 'Sources' }
 	];
 	const more = [
@@ -65,7 +65,9 @@
 
 <nav aria-label="Pages">
 	{#each tabs as tab (tab.href)}
-		<a href="{base}{tab.href}" aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
+		<a href="{base}{tab.href}" aria-current={isCurrent(tab.href) ? 'page' : undefined}
+			>{#if tab.brief}<span class="full">{tab.label}</span><span class="brief">{tab.brief}</span>{:else}{tab.label}{/if}</a
+		>
 	{/each}
 	<details class="more-menu" bind:open bind:this={menu}>
 		<summary class:current={more.some((item) => isCurrent(item.href))}>More</summary>
@@ -97,6 +99,9 @@
 	nav > a,
 	summary {
 		color: var(--ink);
+	}
+	.brief {
+		display: none;
 	}
 	nav > a:hover,
 	nav > a[aria-current='page'],
@@ -141,6 +146,13 @@
 		nav > a,
 		summary {
 			line-height: 2.7;
+		}
+		/* a phone has no room for the whole name of every page */
+		.full {
+			display: none;
+		}
+		.brief {
+			display: inline;
 		}
 		.more-panel {
 			top: 100%;

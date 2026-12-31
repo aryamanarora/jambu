@@ -91,6 +91,19 @@ PRERENDER_LIMIT=50 npm run build && npm run preview
 `fallback` is **`404.html`**, not `200.html` — GitHub Pages ignores a 200 fallback and serves its
 own 404 for unknown paths, so 404.html is the only shell it returns for client-rendered deep links.
 
+## Sound laws
+
+- `/laws` and the derivation on a word page (`Derivation.svelte`) run the same laws on the same words:
+  `src/lib/laws/testWords.ts` decides for both which words are tested and how they are spelled.
+- A law has no exceptions and knows only sounds. Never let it ask for a word, a meaning or a source.
+  What is irregular belongs after `%irregular` or into `exceptions.csv`, in the folder `sound_laws/` of
+  the data repository. Outcomes are computed and never stored.
+- `jambu.db` carries the files of that folder in its table `law_files`. After each `db:stage`, npm runs
+  `scripts/build_laws.mjs` (16 seconds), which makes `static/laws/<family>-<hash>/` from them. To try a
+  changed law of a data checkout on all words, run
+  `node scripts/build_laws.mjs ../data/sound_laws .dbwork/site.db static/laws`.
+- A new family or language goes into `src/lib/laws/source.ts`, with the same names as in the data.
+
 ## Page model invariants
 
 - **Unified entry page.** `/entries/[id]` renders **any node** in the etymon graph — an etymon, a

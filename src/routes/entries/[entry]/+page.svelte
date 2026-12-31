@@ -31,6 +31,7 @@
 	import CladeBars from '$lib/components/CladeBars.svelte';
 	import Ancestry from '$lib/components/Ancestry.svelte';
 	import Alignment from '$lib/components/Alignment.svelte';
+	import Derivation from '$lib/components/Derivation.svelte';
 	import SegmentChip from '$lib/components/SegmentChip.svelte';
 	import { alignmentGrid, type AlignmentCell as Cell } from '$lib/alignmentGrid';
 	import ReflexDetail from '$lib/components/ReflexDetail.svelte';
@@ -591,6 +592,7 @@
 {/if}
 	</details>
 {/if}
+	<Derivation word={entry.id} />
 	</div>
 	{#if entryReferences.length || hasDescendants}
 	<aside class="entry-context" aria-label="Sources and coverage">

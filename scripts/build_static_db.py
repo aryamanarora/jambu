@@ -108,6 +108,9 @@ def build_base_schema(con: sqlite3.Connection) -> None:
             lemma_count INTEGER DEFAULT 0,
             unetymologised_count INTEGER DEFAULT 0
         );
+        -- The files of sound_laws/ in the data repository. scripts/build_laws.mjs makes the files of the
+        -- page "Sound laws" from them, so the browser's copy of the database goes without them.
+        CREATE TABLE law_files (name TEXT PRIMARY KEY, text TEXT NOT NULL) WITHOUT ROWID;
         -- CLDF Original is an import-time transliteration source; no display/query path reads it.
         -- The rendered form is word, so omitting Original avoids shipping ~2.1M dead characters.
         -- origin_lemma_id = the rank-1 (accepted) edge target: the actual variant target for
@@ -241,6 +244,14 @@ def load_languages(
     con.commit()
     log(f"loaded {len(rows)} languages and {len(dialect_rows)} explicit dialect tags")
     return clade_of
+
+
+def load_law_files(con: sqlite3.Connection, folder: Path) -> None:
+    files = [path for path in sorted(folder.glob("*")) if path.suffix in {".laws", ".csv"}]
+    con.executemany(
+        "INSERT INTO law_files VALUES (?,?)", [(path.name, path.read_text(encoding="utf-8")) for path in files]
+    )
+    log(f"loaded {len(files)} files of sound laws")
 
 
 def load_references(con: sqlite3.Connection, path: Path) -> None:
@@ -1089,6 +1100,7 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     build_base_schema(con)
     clade_of = load_languages(con, cldf / "languages.csv", cldf / "dialects.csv")
     load_references(con, cldf / "references.csv")
+    load_law_files(con, cldf.parent / "sound_laws")
     edge_rows = load_edge_rows(cldf)
     build_aliases = load_lemmas(con, cldf / "forms.csv", edge_rows, clade_of)
     aliases = load_lemma_aliases(con, cldf, build_aliases)
