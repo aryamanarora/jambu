@@ -1,20 +1,10 @@
 <script module lang="ts">
 	import { base } from '$app/paths';
 	import { meaningName, spellingStart, type MeaningList, type MeaningsBySpelling } from '$lib/meaning';
+	import { pageFile } from '$lib/pageFiles';
 
-	const kept = new Map<string, Promise<unknown>>();
-	/** A file of this section, fetched once. */
-	function file<T>(name: string): Promise<T> {
-		const url = `${base}/concepts/${name}`;
-		if (!kept.has(url))
-			kept.set(
-				url,
-				fetch(url)
-					.then((response) => (response.ok ? response.json() : Promise.reject(new Error(`${response.status}`))))
-					.catch((error) => (kept.delete(url), Promise.reject(error)))
-			);
-		return kept.get(url) as Promise<T>;
-	}
+	/** A file of this section. */
+	const file = <T,>(name: string): Promise<T> => pageFile(`concepts/${name}`);
 	export const allMeanings = () => file<MeaningList>('list.json');
 
 	export interface MeaningSearch extends Record<string, string> {

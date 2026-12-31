@@ -1,27 +1,15 @@
-<script module lang="ts">
-	import { base } from '$app/paths';
-	import type { LanguageListRow } from '$lib/types';
-
-	/** The names and places of all languages, which every page of one asks for. */
-	let list: Promise<LanguageListRow[]> | undefined;
-	const allLanguages = (): Promise<LanguageListRow[]> =>
-		(list ??= fetch(`${base}/languages/list.json`)
-			.then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-			.catch((error) => {
-				list = undefined;
-				throw error;
-			}));
-</script>
-
 <script lang="ts">
 	// The map on the page of a language: the languages of today by how much of the basic vocabulary they
 	// share with it, or the places of its own dialects. Beside it, what its words come from.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
 	import { BRANCHES, branchOf, cladeTitle, familyOf, FAMILIES } from '$lib/branches';
 	import { kindName, placeOf, shadesOf, type LanguageDialect } from '$lib/language';
 	import type { LanguageView } from '$lib/languageView.svelte';
 	import { project, REGION } from '$lib/coast';
+	import { pageFile } from '$lib/pageFiles';
+	import type { LanguageListRow } from '$lib/types';
 	import AreaMap, { SOUTH_ASIA, type MapMark } from './AreaMap.svelte';
 
 	let { view }: { view: LanguageView } = $props();
@@ -29,7 +17,7 @@
 
 	let languages = $state.raw<LanguageListRow[]>([]);
 	onMount(() => {
-		allLanguages().then((all) => (languages = all)).catch(() => {});
+		pageFile<LanguageListRow[]>('languages/list.json').then((all) => (languages = all)).catch(() => {});
 	});
 
 	const number = (n: number) => n.toLocaleString('en');

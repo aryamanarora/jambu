@@ -22,6 +22,7 @@
 import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select } from './db.svelte';
 import type { Filter, From, Order } from './engine';
 import { CLADE_ORDER } from './clades';
+import { once } from './once';
 import { plainText, referenceLabel } from './render';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
@@ -84,18 +85,6 @@ const ofWords = (table: string): string =>
 	`(SELECT value AS wanted FROM json_each(?)) CROSS JOIN ${table}
 	   ON ${table}.key BETWEEN wanted * ${SLOTS} AND wanted * ${SLOTS} + ${SLOTS - 1}`;
 const wordOfKey = (key: number): number => Math.floor(key / SLOTS);
-
-/** Run at most once and keep the answer, unless it fails. */
-function once<T>(load: () => Promise<T>): () => Promise<T> {
-	let answer: Promise<T> | null = null;
-	return () => {
-		if (!answer) {
-			answer = load();
-			answer.catch(() => (answer = null));
-		}
-		return answer;
-	};
-}
 
 const unique = (rids: Iterable<number | null | undefined>): number[] =>
 	[...new Set(rids)].filter((rid): rid is number => !!rid);
@@ -2333,19 +2322,26 @@ async function headwordsShown(rids: number[]) {
 	return new Map(rows.map((row) => [row.rid, { ...row, id: idOf(row.rid), gloss: plainText(row.gloss) }]));
 }
 
-/** Words with a known origin that are spelled like the typed text or start like it, however it
- *  was typed (see spelling.ts). */
-export async function suggestWords(typed: string, limit = 9): Promise<WordHits> {
+/** Looks for all spellings that a typed text can stand for, or begin with it. Those answers come first
+ *  that have a word spelled just like it. */
+async function byTypedSpelling<Row extends { exact: number }>(typed: string, find: (from: string, to: string) => Promise<Row[]>): Promise<Row[][]> {
+	// a space is the first and { the next character after those that a spelling can have
+	const ask = (spelling: string, longer: boolean) => find(spelling, spelling + (longer ? '{' : ' '));
 	const spellings = typedSpellings(typed);
-	const find = (key: string, longer: boolean) =>
-		// a space is the first and { the next character after those that a spelling can have
-		query<SpellingRow>(SPELLED, [key, key + (longer ? '{' : ' '), typed.trim().normalize('NFC'), limit]);
-	const [answers] = await Promise.all([Promise.all(spellings.map((spelling) => find(spelling, spelling.length > 2))), loadLanguages()]);
-	const exact = (rows: SpellingRow[]) => rows.some((row) => row.exact);
+	const answers = await Promise.all(spellings.map((spelling) => ask(spelling, spelling.length > 2)));
+	const exact = (rows: Row[]) => rows.some((row) => row.exact);
 	answers.sort((a, b) => Number(exact(b)) - Number(exact(a)));
 	// gaon, too, is a way to write gā̃o
 	const [own = ''] = spellings;
-	if (/[aeiou]n$/.test(own) && !answers.some(exact)) answers.unshift(await find(own.slice(0, -1), false));
+	if (/[aeiou]n$/.test(own) && !answers.some(exact)) answers.unshift(await ask(own.slice(0, -1), false));
+	return answers;
+}
+
+/** Words with a known origin that are spelled like the typed text or start like it, however it
+ *  was typed (see spelling.ts). */
+export async function suggestWords(typed: string, limit = 9): Promise<WordHits> {
+	const find = (from: string, to: string) => query<SpellingRow>(SPELLED, [from, to, typed.trim().normalize('NFC'), limit]);
+	const [answers] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
 	const group = (later: number) => answers.map((answer) => answer.filter((row) => row.later === later));
 	const count = (later: number) => group(later).reduce((sum, [first]) => sum + (first?.total ?? 0), 0);
 	const [heads, later] = [0, 1].map((kind) => group(kind).flat().slice(0, limit));
@@ -2357,6 +2353,29 @@ export async function suggestWords(typed: string, limit = 9): Promise<WordHits> 
 		return { id: id!, old: old!, word: row.word, gloss: gloss!, language, languages: languages!, loan: !!row.loan, exact: !!row.exact };
 	};
 	return { heads: heads.map(hit), headCount: count(0), later: later.map(hit), laterCount: count(1) };
+}
+
+/** A descendant of a headword that is spelled like a typed text. */
+export interface LaterWord {
+	word: string;
+	language: string;
+	/** it does not only begin like that */
+	exact: boolean;
+}
+/** The rows of the headwords that have such a descendant, each with the most widespread one. */
+export async function headwordsOf(typed: string, limit = 3000): Promise<Map<number, LaterWord>> {
+	type Row = { rid: number; word: string; lang_rid: number; exact: number };
+	const find = (from: string, to: string) =>
+		query<Row>(
+			`SELECT rid, word, lang_rid, spelling = ?1 AS exact FROM spellings
+			  WHERE spelling >= ?1 AND spelling < ?2 AND langs > 0 ORDER BY exact DESC, langs DESC LIMIT ?3`,
+			[from, to, limit]
+		);
+	const [answers] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
+	const found = new Map<number, LaterWord>();
+	for (const { rid, word, lang_rid, exact } of answers.flat())
+		if (!found.has(rid)) found.set(rid, { word, language: languagesByRid.get(lang_rid)?.name ?? '', exact: !!exact });
+	return found;
 }
 
 /** Fetch the inner part of the table of spellings, which every search needs, before the first one. */

@@ -195,12 +195,12 @@ export const sortKey = (word: string): string => {
 /** Where a word stands that is only recorded in another script. */
 export const OTHER_LETTER = '…';
 /** The plain letter under which a word is listed: a for ā and ə, t for ṭ. */
-const letterOf = (key: string): string => {
+export const letterOf = (key: string): string => {
 	const [first = ''] = key;
 	return /[a-z]/.test(first) ? first : looseSpelling(first)[0] || OTHER_LETTER;
 };
 /** The place of a meaning, without the little words before it. */
-const glossKey = (gloss: string): string =>
+export const glossKey = (gloss: string): string =>
 	gloss
 		.toLowerCase()
 		.replace(/^(\([^)]*\)|[^\p{L}])+/u, '')
