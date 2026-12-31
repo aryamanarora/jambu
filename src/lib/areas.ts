@@ -134,6 +134,8 @@ export interface Label {
 	size: number;
 	/** gives way to all the others */
 	quiet?: boolean;
+	/** takes its place before all the others, on their dots if need be */
+	first?: boolean;
 	area?: { shape: Point[]; middle: Point };
 }
 export interface PlacedLabel<T extends Label> {
@@ -183,20 +185,16 @@ export function placeLabels<T extends Label>(labels: T[], room: Room): PlacedLab
 		return true;
 	};
 
-	for (const label of queue) {
-		if (!label.area) continue;
+	const putInside = (label: T) => {
+		if (!label.area) return false;
 		const size = label.size * (label.quiet ? 0.92 : 1);
 		const wide = measure(label.text, size);
 		const [mx, my] = label.area.middle;
-		[0, 0.35, 0.7, 1].some((step) =>
+		return [0, 0.35, 0.7, 1].some((step) =>
 			put(label, label.x + (mx - label.x) * step - wide / 2, label.y + (my - label.y) * step, size, wide, true)
 		);
-	}
-	for (const label of labels)
-		if (!placed.has(label)) taken.add([label.x - dot, label.y - dot, label.x + dot, label.y + dot]);
-
-	for (const label of queue) {
-		if (placed.has(label)) continue;
+	};
+	const putBeside = (label: T) => {
 		const { x, y, text } = label;
 		const size = label.quiet ? Math.min(label.size, 12.5) : label.size;
 		const wide = measure(text, size);
@@ -205,8 +203,14 @@ export function placeLabels<T extends Label>(labels: T[], room: Room): PlacedLab
 			[x + gap, y], [x - gap - wide, y], [x + 1, y - up], [x + 1, y + up], [x - wide - 1, y - up],
 			[x - wide - 1, y + up], [x - wide / 2, y - size * 0.95], [x - wide / 2, y + size * 0.95]
 		]; // prettier-ignore
-		beside.some((point) => put(label, ...point, size, wide));
-	}
+		return beside.some((point) => put(label, ...point, size, wide));
+	};
+
+	for (const label of queue) if (label.first) void (putInside(label) || putBeside(label));
+	for (const label of queue) if (!placed.has(label)) putInside(label);
+	for (const label of labels)
+		if (!placed.has(label)) taken.add([label.x - dot, label.y - dot, label.x + dot, label.y + dot]);
+	for (const label of queue) if (!placed.has(label)) putBeside(label);
 
 	if (!small)
 		for (const label of queue) {

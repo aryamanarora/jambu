@@ -151,20 +151,20 @@ export const references = () =>
 		() => new Map(all<Reference & { rid: number }>('SELECT rowid AS rid, * FROM "references"').map((r) => [r.rid, r]))
 	);
 
-/** Language, origin and flags of every word, by rid: what pages about many words count. */
+/** Language, origin and flags of every word, by rid: what pages about many words count. `etymon` is the
+ *  word that its sounds are compared with, `main` the entry that a mere reference leads to, and
+ *  `counts` belongs to headwords: descendants * COUNT_STEP + languages. */
 export const words = () =>
 	once('words', () => {
 		const size = one<{ n: number }>('SELECT MAX(rid) AS n FROM lem_core')!.n + 1;
 		const language = new Uint16Array(size);
-		const origin = new Uint32Array(size);
 		const flags = new Uint8Array(size);
-		const rows = getDb().prepare('SELECT rid, lang_rid, origin_rid, flags FROM lem_core').raw().iterate();
-		for (const [rid, lang, from, bits] of rows as IterableIterator<number[]>) {
-			language[rid] = lang ?? 0;
-			origin[rid] = from ?? 0;
-			flags[rid] = bits;
+		const [origin, etymon, main, counts] = Array.from({ length: 4 }, () => new Uint32Array(size));
+		const rows = getDb().prepare('SELECT rid, lang_rid, origin_rid, flags, etymon_rid, link_rid, counts FROM lem_core');
+		for (const [rid, ...row] of rows.raw().iterate() as IterableIterator<number[]>) {
+			[language[rid], origin[rid], flags[rid], etymon[rid], main[rid], counts[rid]] = row;
 		}
-		return { language, origin, flags };
+		return { language, origin, flags, etymon, main, counts };
 	});
 
 export const PRERENDER_LIMIT = process.env.PRERENDER_LIMIT

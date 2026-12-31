@@ -4,13 +4,10 @@
 	import { base } from '$app/paths';
 	import type { MeaningLanguage } from '$lib/meaning';
 	import { getWordsForMeaning } from '$lib/query';
-	import { safe } from '$lib/render';
 	import type { Lemma } from '$lib/types';
 	import Card from './Card.svelte';
-	import FormWord from './FormWord.svelte';
 	import QueryError from './QueryError.svelte';
-	import ReferenceLink from './ReferenceLink.svelte';
-	import Tags from './Tags.svelte';
+	import WordRecord from './WordRecord.svelte';
 
 	let {
 		meaning,
@@ -43,21 +40,7 @@
 		<p class="muted">Fetching its words…</p>
 	{:then list}
 		<ul>
-			{#each list as word (word.id)}
-				<li>
-					<a class="lemma" href="{base}/entries/{word.id}"><FormWord word={word.word} references={word.references} /></a>
-					{#if word.gloss}<span>{@html safe(word.gloss)}</span>{/if}
-					<Tags tags={word.tags} />
-					<div class="muted">
-						{#if word.origin_lemma?.word}{word.relation === 'borrowed' ? 'borrowed from' : 'from'}
-							<a class="eref" data-eref={word.origin_lemma.id} href="{base}/entries/{word.origin_lemma.id}"
-								><FormWord word={word.origin_lemma.word} /></a
-							>,
-						{/if}
-						{#each word.references ?? [] as reference, i (reference.id)}{i ? ', ' : ''}<ReferenceLink {reference} />{/each}
-					</div>
-				</li>
-			{/each}
+			{#each list as word (word.id)}<WordRecord {word} />{/each}
 		</ul>
 	{:catch error}
 		<QueryError {error} />

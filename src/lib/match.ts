@@ -9,16 +9,42 @@ export function startsWord(typed: string): (text: string) => boolean {
 	return (text) => pattern.test(unicodeSearchFold(text));
 }
 
+const bareMeaning = (text: string) =>
+	text
+		.replace(/\([^)]*\)|[.?!]/g, ' ')
+		.trim()
+		.replace(/^(to|an?|the) /, '');
+/** How squarely a gloss says the typed meaning: 3 it says nothing else, 2 the meaning is one of several,
+ *  1 it only has the word in it, as ‘waterfall’ has ‘water’, 0 it has not even that. */
+export function glossedLike(typed: string): (gloss: string) => number {
+	const has = startsWord(typed);
+	const wanted = bareMeaning(unicodeSearchFold(typed));
+	return (gloss) => {
+		if (!has(gloss)) return 0;
+		const meanings = unicodeSearchFold(gloss).split(/[,;/]/).map(bareMeaning);
+		return !meanings.includes(wanted) ? 1 : meanings.length > 1 ? 2 : 3;
+	};
+}
+
+const bare = (word: string) => unicodeSearchFold(word).replace(/^[*√-]+/, '');
+/** The forms by which words are found. After each typed letter a search asks for the same ones again. */
+const known = new Map<string, { own: string; loose?: string }>();
+const KEPT = 100_000;
+
 /** How closely a word is spelled like the typed one: 3 the same without its accents, 2 one of the
  *  usual ways to type it (gaanv for gā̃v), 1 it starts like that, 0 another word. */
 export function spelledLike(typed: string): (word: string) => number {
-	const bare = (word: string) => unicodeSearchFold(word).replace(/^[*√-]+/, '');
 	const plain = bare(typed.trim());
 	const loose = typedSpellings(typed).filter((spelling) => spelling.length > 1);
 	return (word) => {
-		const own = bare(word);
+		let forms = known.get(word);
+		if (!forms) {
+			if (known.size >= KEPT) known.clear();
+			known.set(word, (forms = { own: bare(word) }));
+		}
+		const { own } = forms;
 		if (own === plain) return 3;
-		const spelling = loose.length ? looseSpelling(word) : '';
+		const spelling = loose.length ? (forms.loose ??= looseSpelling(word)) : '';
 		if (loose.includes(spelling)) return 2;
 		return own.startsWith(plain) || loose.some((start) => spelling.startsWith(start)) ? 1 : 0;
 	};

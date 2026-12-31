@@ -52,6 +52,11 @@ const PERIODS: Record<string, Years> = {
 	OMal: [800, 1300]
 };
 
+/** The years of an old language, if they are known; Sanskrit has no such limits. */
+export const periodOf = (language: string): Years | undefined => PERIODS[language];
+/** Those of the texts that dictionaries cite Sanskrit words from. */
+export const SANSKRIT: Years = [-1500, 1700];
+
 /** Sanskrit has a tag for the texts in which a word is first found. */
 const STAGES: [tag: string, name: string, years: Years][] = [
 	['RV', 'Rigveda', [-1500, -1000]],

@@ -30,7 +30,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
     `/entries/[id]` (43k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (883),
     `/concepts/[id]` (3,373) and `/texts/[id]` (812) — each carries its headword, gloss, `<title>`,
-    and meta so crawlers see content without JS.
+    and meta so crawlers see content without JS. The page of a language reads all its words from one
+    packed file of its own, `/languages/[id]/words.bin`, and searches them without the database.
   - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
     filtered/sorted list views (served the `404.html` SPA fallback).
 
@@ -193,7 +194,10 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/areas.ts` — the land that each language gets on a map, and where its word stands.
 - `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
   what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
-  timeline that no dictionary cites from a text.
+  timeline that no dictionary cites from a text, and the languages on the timeline of `/languages`.
+- `src/lib/server/languages.ts` — collects what the page of a language shows: what its words come from,
+  the languages that share most old words with it, and the packed file of its words. `src/lib/language.ts`
+  unpacks and sorts them in the browser, and finds what became of each old sound.
 
 ## Notes
 

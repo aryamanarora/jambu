@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { openEngine, openSite } from '../scripts/node_query.mjs';
@@ -320,7 +321,8 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	process.env.JAMBU_MEANINGS = join(folder, 'meanings.db');
 	const { outputFiles } = await build({
 		stdin: {
-			contents: "export * from './db'; export * from './meanings'; export { unpackMeaning } from '$lib/meaning';",
+			contents:
+				"export * from './db'; export * from './languages'; export * from './meanings'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
 		bundle: true,
@@ -377,6 +379,32 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.deepEqual(server.meaningsBySpelling('gh'), { ghar: [HOUSE, 1], gharu: [HOUSE, 1, HUT, 1] });
 	assert.deepEqual(server.dialectPlaces(), { P: ['Ludhiana'] });
 	assert.deepEqual(server.languageList().find(([id]) => id === 'P').slice(0, 3), ['P', 'Punjabi', 'Punjabic']);
+
+	// the page of a language: what its words come from, who recorded them, and its words in one file
+	const own = (id) => current.filter((f) => f.Language_ID === id);
+	for (const id of ['P', 'H', 'Tamil', 'Indo-Aryan']) {
+		const page = server.languagePage(id);
+		const { words, old } = server.unpackLexicon(JSON.parse(inflateRawSync(server.languageWords(id)).toString()));
+		assert.deepEqual(words.map((w) => w.word).sort(), own(id).map((f) => f.Form.normalize('NFC')).sort(), `words of ${id}`);
+		assert.equal(page.kinds.reduce((sum, kind) => sum + kind.words, 0), words.length);
+		page.kinds.forEach((kind, i) => assert.equal(words.filter((w) => w.kind === i).length, kind.words, `${kind.name} in ${id}`));
+		for (const [i, source] of page.sources.entries()) {
+			assert.equal(source.words, own(id).filter((f) => cites(f, source.id)).length, `${source.id} in ${id}`);
+			assert.equal(words.filter((w) => w.sources.includes(i)).length, source.words);
+		}
+		for (const { word, older } of words.filter((w) => w.older?.id)) assert.equal(older.word, byId.get(older.id).Form.normalize('NFC'), `origin of ${word}`);
+		assert.deepEqual(old, id === 'P' || id === 'H' ? { id: 'Indo-Aryan', name: 'Sanskrit' } : null);
+		assert.equal(page.old, null, 'a handful of old sounds makes no table');
+		if (id !== 'P') continue;
+		assert.deepEqual([page.time, page.dialects.map((d) => [d.name, d.words])], [0, [['Ludhiana', current.filter((f) => tagsOf(f)[0].startsWith('dialect:')).length]]]);
+		const found = (spelling) => words.find((w) => w.word === spelling);
+		const kindOf = (spelling) => page.kinds[found(spelling).kind];
+		assert.deepEqual([kindOf('gharu').name, kindOf('gharu').loan], ['Sanskrit, in the Rigveda', false]);
+		assert.deepEqual([kindOf('makān-ghar').name, kindOf('makān-ghar').loan, found('makān-ghar').older.word], ['Loans from Indo-Aryan', true, 'ghar']);
+		assert.deepEqual(found('gharu').sounds, { from: found('gharu').older, pairs: steps.map(([from, to]) => [from, to]) });
+	}
+	assert.equal(server.languagePage('no such language'), null);
+	assert.equal(server.languageWords('no such language'), null);
 
 	// the texts: all that are cited, by date, and the page of one
 	const texts = server.textList();

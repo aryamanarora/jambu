@@ -70,7 +70,11 @@ export const changelog: ChangelogEntry[] = [
 			"The maps show the great rivers, and the names of the languages where there is room for them.",
 			"The search finds words with ʦ and ʣ, as in Pashto, Marathi and Burushaski, when they are typed with ts and dz: tsovrang finds ʦovṛang.",
 			"The page of a meaning shows how it changed: on the left what its words used to mean, on the right what its old words mean now, each as a band that is as wide as its number of languages. ‘Girl’ was ‘boy’ in 53 languages. Choose a change to read its words and to see it alone on the map.",
-			"“Changes”, a new page in the menu, lists about 3,600 such changes by topic and can be searched by the old and the new meaning. Rain became the year in 62 languages, and the hand became the arm in 64."
+			"“Changes”, a new page in the menu, lists about 3,600 such changes by topic and can be searched by the old and the new meaning. Rain became the year in 62 languages, and the hand became the arm in 64.",
+			"The page of a language is new. It begins with a map of the languages that share the most old words with it, and beside it stands where its own words come from, such as the Rigveda, later Sanskrit, Persian or a neighbouring language. The page of an old language shows where its words live on.",
+			"Below that is a table of what the old sounds became in the language, at the start, in the middle and at the end of words: Sanskrit y- became j- in 94% of the Hindi words, and Sanskrit bh- became ph- in most words of European Romani. Choose a change to read the words that show it.",
+			"All words of a language now stand on its page as in a dictionary, by word, by meaning or by the old word. Each part of an entry has a search field of its own: the word, its meaning, what it comes from, the dialect and the source. The dialects, texts and sources are listed with their numbers of words, in place of the coloured rings.",
+			"The page of all languages has a timeline of the old ones, from Sanskrit and Avestan to Middle Bengali. On a phone it scrolls sideways, and the page is 40% shorter there than before."
 		],
 		ingested: {
 			languages: [

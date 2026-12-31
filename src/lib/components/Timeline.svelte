@@ -1,34 +1,43 @@
 <script module lang="ts">
-	/** A word on the line, over the years in which it was written. */
+	/** A word on the line, over the years in which it was written, or a whole language. */
 	export interface Dated {
 		from: number;
 		to: number;
-		word: string;
+		word?: string;
 		/** its language or text */
 		name: string;
 		gloss?: string;
+		/** of a language */
+		words?: number;
 		href?: string;
 		/** the word that the page is about */
 		own?: boolean;
+		/** Those of a group stand together below its name. The groups come one after the other. */
+		group?: string;
 	}
 </script>
 
 <script lang="ts">
-	// Dated words over one scale. It keeps its size where the window is narrower, and scrolls sideways.
+	// Dated words or languages over one scale. It keeps its size where the window is narrower, and
+	// scrolls sideways.
 	import { onMount } from 'svelte';
 
 	let { items, today }: { items: Dated[]; /** how many languages have the word today */ today?: number } = $props();
 
 	const NARROWEST = 1160;
-	const ROW = 52;
+	const HEADING = 30;
 	const END = 2030; // a little room before the line of today
 	const TICKS = [-1500, -1000, -500, 1, 500, 1000, 1500];
 
 	let box: HTMLDivElement;
 	let room = $state(0);
+	let atStart = $state(true);
 	let atEnd = $state(true);
 	let fonts = $state(0);
 
+	const languages = $derived(!items.some(({ word }) => word));
+	/** a word takes two lines, a language one */
+	const line = $derived(languages ? 34 : 52);
 	const start = $derived(Math.min(-1500, ...items.map((item) => item.from)));
 	const width = $derived(Math.max(NARROWEST, room));
 	const x = $derived((year: number) => 1 + ((year - start) / (END - start)) * (width - 2));
@@ -37,55 +46,91 @@
 		return from === to ? year(from) : from < 0 && to < 0 ? `${-from}–${-to} BCE` : `${year(from)}–${year(to)}`;
 	};
 	const short = (gloss = '') => (gloss.length > 34 ? `${gloss.slice(0, 32).trimEnd()}…` : gloss);
+	const count = (words = 0) => words.toLocaleString('en');
 
-	/** each word in the first row where nothing stands in its way */
-	const rows = $derived.by(() => {
+	/** each of them in the first row where nothing stands in its way */
+	const chart = $derived.by(() => {
 		void fonts;
-		if (!room) return [];
+		if (!room) return { rows: [], groups: [], height: 0 };
 		const pen = document.createElement('canvas').getContext('2d')!;
 		const style = getComputedStyle(box);
 		const measure = (text: string, size: number, font: string) => {
 			pen.font = `${size}px ${style.getPropertyValue(font)}`;
 			return pen.measureText(text).width;
 		};
-		const ends: number[] = [];
-		return [...items]
-			.sort((a, b) => a.from - b.from || a.to - b.to)
-			.map((item) => {
-				const line = item.name + (item.gloss ? ` ‘${short(item.gloss)}’` : '');
-				const wide = Math.max(measure(item.word, 17, '--font-serif'), measure(line, 14.5, '--font-text')) + 16;
-				const [left, right] = [x(item.from), Math.max(x(item.from) + 3, x(item.to))];
-				const at = Math.min(left, width - wide);
-				let row = 0;
-				while (ends[row] > at) row++;
-				ends[row] = Math.max(at + wide, right + 10);
-				return { item, row, at, left, length: right - left };
-			});
+		const textOf = ({ name, gloss, words }: Dated) => name + (gloss ? ` ‘${short(gloss)}’` : words ? ` ${count(words)}` : '');
+		const size = languages ? 16 : 14.5;
+		let top = 26;
+		const groups: { name: string; top: number }[] = [];
+		const rows = [...new Set(items.map(({ group = '' }) => group))].flatMap((name) => {
+			if (name) {
+				groups.push({ name, top });
+				top += HEADING;
+			}
+			const first = top;
+			const ends: number[] = [];
+			const placed = items
+				.filter(({ group = '' }) => group === name)
+				.sort((a, b) => a.from - b.from || a.to - b.to)
+				.map((item) => {
+					const wide = Math.max(measure(item.word ?? '', 17, '--font-serif'), measure(textOf(item), size, '--font-text')) + 16;
+					const [left, right] = [x(item.from), Math.max(x(item.from) + 3, x(item.to))];
+					const at = Math.min(left, width - wide);
+					let row = 0;
+					while (ends[row] > at) row++;
+					ends[row] = Math.max(at + wide, right + 10);
+					return { item, top: first + row * line, at, wide: Math.max(wide, right - at), left, length: right - left };
+				});
+			top += ends.length * line + (name ? 12 : 0);
+			return placed;
+		});
+		return { rows, groups, height: top + 4 };
 	});
-	const height = $derived((Math.max(0, ...rows.map(({ row }) => row)) + 1) * ROW);
+	const { rows, groups, height } = $derived(chart);
 
-	const edge = () => (atEnd = box.scrollLeft + box.clientWidth > box.scrollWidth - 8);
+	const edge = () => {
+		atStart = box.scrollLeft < 8;
+		atEnd = box.scrollLeft + box.clientWidth > box.scrollWidth - 8;
+	};
 	onMount(() => {
 		void document.fonts?.ready.then(() => fonts++);
 	});
-	// begin at the first word instead of an empty stretch
+	// begin at the first word, and with languages where a narrow window shows the most of them
+	const beginning = () => {
+		const starts = rows.map(({ at }) => at).sort((a, b) => a - b);
+		if (!languages) return starts[0];
+		const shown = (from: number) => starts.filter((at) => at >= from && at < from + room - 120).length;
+		return starts.reduce((best, from) => (shown(from) > shown(best) ? from : best));
+	};
 	let begun = false;
 	$effect(() => {
 		if (!rows.length) return;
-		if (!begun) box.scrollLeft = Math.max(0, Math.min(...rows.map(({ at }) => at)) - 16);
+		if (!begun) box.scrollLeft = Math.max(0, beginning() - 24);
 		begun = true;
 		edge();
 	});
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls) -->
-<div class="timeline" class:more={!atEnd} bind:this={box} bind:clientWidth={room} onscroll={edge} role="group" aria-label="Timeline" tabindex="0">
-	<div class="scale" style:width="{width}px" style:height="{height + 30}px">
+<div
+	class="timeline"
+	class:before={!atStart}
+	class:after={!atEnd}
+	class:languages
+	bind:this={box}
+	bind:clientWidth={room}
+	onscroll={edge}
+	role="group"
+	aria-label="Timeline"
+	tabindex="0"
+>
+	<div class="scale" style:width="{width}px" style:height="{height}px">
 		{#each TICKS.filter((year) => year >= start) as year (year)}
 			<span class="tick" style:left="{x(year)}px">{year === 1 ? '1 CE' : year < 0 ? `${-year} BCE` : year}</span>
 		{/each}
 		<span class="tick today" style:left="{x(END)}px">{today ? `${today} ${today === 1 ? 'language' : 'languages'} today` : 'Today'}</span>
-		{#each rows as { item, row, at, left, length } (item)}
+		{#each groups as { name, top } (name)}<div class="group" style:top="{top}px"><h3>{name}</h3></div>{/each}
+		{#each rows as { item, top, at, wide, left, length } (item)}
 			<svelte:element
 				this={item.href ? 'a' : 'span'}
 				class="item"
@@ -93,11 +138,14 @@
 				href={item.href}
 				title="{item.name}, {years(item.from, item.to)}"
 				style:left="{at}px"
-				style:top="{26 + row * ROW}px"
+				style:top="{top}px"
+				style:width="{wide}px"
 			>
 				<i style:left="{left - at}px" style:width="{length}px"></i>
-				<span class="word-text">{item.word}</span>
-				<span class="name">{item.name}{#if item.gloss}{' '}‘{short(item.gloss)}’{/if}</span>
+				{#if item.word}<span class="word-text">{item.word}</span>{/if}
+				<span class="name"
+					>{item.name}{#if item.gloss}{' '}‘{short(item.gloss)}’{:else if item.words}<span class="muted">{` ${count(item.words)}`}</span>{/if}</span
+				>
 			</svelte:element>
 		{/each}
 	</div>
@@ -148,9 +196,11 @@
 	.own i {
 		background: var(--accent);
 	}
-	/* the lines of the years stop at a word */
+	/* The lines of the years stop at a word, and it stays in sight as long as its own line does. */
 	.item .word-text,
 	.item .name {
+		position: sticky;
+		left: 0;
 		display: block;
 		width: fit-content;
 		padding-right: 3px;
@@ -164,6 +214,32 @@
 		color: var(--muted);
 		font-size: 14.5px;
 	}
+	.languages .name {
+		color: var(--ink);
+		font-size: 1rem;
+		line-height: 20px;
+	}
+	.languages .item {
+		padding-top: 5px;
+	}
+	.group {
+		position: absolute;
+		right: 0;
+		left: 0;
+	}
+	/* the name of a group stays in sight */
+	h3 {
+		position: sticky;
+		left: 0;
+		width: fit-content;
+		margin: 0;
+		padding-right: 6px;
+		background: var(--paper);
+		color: var(--accent);
+		font-size: 1rem;
+		font-weight: 400;
+		line-height: 24px;
+	}
 	a.item:hover {
 		text-decoration: none;
 	}
@@ -175,8 +251,16 @@
 			margin-inline: calc(-1 * var(--side));
 			padding-left: var(--side);
 		}
-		.timeline.more {
-			mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+		.timeline {
+			--from: #000;
+			--to: #000;
+			mask-image: linear-gradient(90deg, var(--from), #000 24px calc(100% - 40px), var(--to));
+		}
+		.before {
+			--from: transparent;
+		}
+		.after {
+			--to: transparent;
 		}
 	}
 </style>
