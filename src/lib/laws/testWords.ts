@@ -7,8 +7,8 @@ import type { Head, Language, Word } from './language.ts';
 export type Entry = {
 	id: string;
 	word: string;
+	/** this and the notes without markup */
 	gloss: string;
-	/** without markup */
 	notes: string;
 	tags: string;
 	sources: { id: string; name: string }[];

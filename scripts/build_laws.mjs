@@ -163,7 +163,7 @@ async function openDictionary(path) {
 		db.prepare(`SELECT c.rid, w.word, g.gloss, g.notes, c.tags, c.refs, c.lang_rid AS lang, c.origin_rid AS origin
 			FROM lem_core c JOIN lem_word w USING (rid) JOIN lem_gloss g USING (rid) WHERE ${condition} ORDER BY c.rid`);
 	const entry = (r) => ({
-		id: ids[r.rid], word: r.word ?? '', gloss: r.gloss ?? '', notes: plainText(r.notes ?? ''), tags: readVarints(r.tags).map((t) => tags.get(t)).join(' '),
+		id: ids[r.rid], word: r.word ?? '', gloss: plainText(r.gloss ?? ''), notes: plainText(r.notes ?? ''), tags: readVarints(r.tags).map((t) => tags.get(t)).join(' '),
 		// Turner's dictionary is the source of every old word and says nothing about a single one
 		sources: [...new Set(readVarints(r.refs))].map((s) => sources.get(s)).filter((s) => s.id !== 'CDIAL')
 	});

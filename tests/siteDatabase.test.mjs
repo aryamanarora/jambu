@@ -159,6 +159,33 @@ table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 
 		steps.map(([Etymon_Seg, Reflex_Seg, Change], Pos) => ({ Form_ID, Origin_ID: '1', Pos, Etymon_Idx: Pos, Etymon_Seg, Reflex_Seg, Change, Prev_Seg: '#', Next_Seg: '#' }))
 	)
 ]);
+// Texts, each with the words that are cited from it. A word names its texts in the order of their
+// dates, by the year by which each was surely written, and those without a date last.
+const works = [
+	{ ID: 'songs', Title: 'Songs', Language_ID: 'H', Kind: 'text' },
+	{ ID: 'poem', Title: 'Padmāvat', Author: 'Jāyasī', Language_ID: 'H', Kind: 'text', From: 1540, To: 1541, Date_Source: 'dedr[35, 40]; lost2005' },
+	{ ID: 'veda', Title: 'R̥gveda', Language_ID: 'Indo-Aryan', Kind: 'text', From: -1500, To: -1000, Date_Source: 'dedr' },
+	{ ID: 'hymns', Title: 'Hymns', Language_ID: 'H', Kind: 'corpus', From: 1450, To: 1604, Circa: 'c.', Note: 'collected in 1604' },
+	{ ID: 'epic', Title: 'Mahābhārata', Language_ID: 'Indo-Aryan', Kind: 'text', From: -300, To: 300 },
+	{ ID: 'unread', Title: 'Unread', Language_ID: 'H', Kind: 'text', From: 1500, To: 1500 }
+];
+const [CHRONOLOGY, UNDATED] = [['veda', 'epic', 'unread', 'poem', 'hymns'], ['songs']];
+const citedFrom = new Map([['1', ['veda', 'epic']], ['h_house', ['poem', 'songs']], ['h_variant', ['songs']]]);
+for (const { ID } of forms)
+	if (/^g\d+(_\d+)?$/.test(ID) && random(3)) {
+		const own = [...CHRONOLOGY, ...UNDATED].filter((id) => id !== 'unread' && !random(3));
+		if (own.length) citedFrom.set(ID, own);
+	}
+const yearsOf = (ids) => {
+	const dated = works.filter((work) => ids.includes(work.ID) && work.To);
+	return dated.length ? { from: Math.min(...dated.map((w) => w.From)), to: Math.min(...dated.map((w) => w.To)) } : { from: null, to: null };
+};
+const OWN_YEAR = { from: 1545, to: 1545 }; // of one quotation
+table('texts', ['ID', 'Title', 'Author', 'Language_ID', 'Kind', 'From', 'To', 'Circa', 'Date_Source', 'Note', 'Tags', 'Words'], works);
+table('attestations', ['Form_ID', 'From', 'To', 'Earliest_Text_ID', 'Text_IDs'], [...citedFrom].map(([Form_ID, ids]) => {
+	const { from, to } = Form_ID === 'h_house' ? OWN_YEAR : yearsOf(ids);
+	return { Form_ID, From: from, To: to, Earliest_Text_ID: ids[0], Text_IDs: ids.join(' ') };
+}));
 
 run('python3', script('build_static_db.py'), join(folder, 'compact.db'), '--cldf', join(folder, 'cldf'));
 run('python3', script('site_db.py'), join(folder, 'compact.db'), join(folder, 'site.db'));
@@ -336,6 +363,26 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.deepEqual(server.meaningsBySpelling('gh'), { ghar: [HOUSE, 1], gharu: [HOUSE, 1, HUT, 1] });
 	assert.deepEqual(server.dialectPlaces(), { P: ['Ludhiana'] });
 	assert.deepEqual(server.languageList().find(([id]) => id === 'P').slice(0, 3), ['P', 'Punjabi', 'Punjabic']);
+
+	// the texts: all that are cited, by date, and the page of one
+	const texts = server.textList();
+	const order = ['veda', 'epic', 'poem', 'hymns', 'songs'];
+	assert.equal(texts.words, citedFrom.size);
+	assert.deepEqual(texts.texts.map(([id, , , , , , , , words]) => [id, words]), order.map((id) => [id, citedBy(id).length]));
+	assert.deepEqual(texts.texts[3], ['hymns', 'Hymns', '', texts.languages.indexOf('Hindi'), 'corpus', 1450, 1604, 1, citedBy('hymns').length]);
+	assert.deepEqual(server.allTextIds(), order.map((text) => ({ text })));
+	const poem = server.getText('poem');
+	assert.deepEqual(
+		poem.datedBy.map(({ reference, id, pages }) => [reference?.short ?? null, id, pages]),
+		[['B1984', 'dedr', '35, 40'], [null, 'lost2005', '']]
+	);
+	assert.deepEqual([poem.words, poem.firsts], [citedBy('poem').length, citedBy('poem', true).length]);
+	assert.deepEqual(poem.near.map((text) => text.id), ['veda', 'epic', 'poem', 'hymns'], 'neither undated nor uncited texts');
+	assert.equal(poem.languages.reduce((sum, language) => sum + language.words, 0), poem.words);
+	assert.equal(poem.sources[0].words, Math.max(...['CDIAL', 'survey'].map((source) => citedBy('poem').filter((id) => cites(byId.get(id), source)).length)));
+	assert.deepEqual(server.getText('songs').near, []);
+	assert.equal(server.getText('no such text'), null);
+	assert.deepEqual(['dedr', 'survey'].map((source) => server.textsDatedBy(source).map((text) => text.id)), [['veda', 'poem'], []]);
 });
 
 /** What the lists and searches should find, straight from the tables above. */
@@ -344,6 +391,39 @@ const parent = new Map(edges.filter((e) => e.Rank === 1 && ['reflex', 'variant',
 const idsWhere = (test) => current.filter(test).map((f) => f.ID).sort();
 const tagsOf = (f) => (f.Tags ?? '').split(' ');
 const cites = (f, source) => (f.Source ?? '').split(';').some((s) => s.split('[')[0] === source);
+
+/** The words that are cited from a text, or only those that no earlier one is cited for. */
+const citedBy = (text, first = false) =>
+	[...citedFrom].filter(([, ids]) => (first ? ids[0] === text : ids.includes(text))).map(([id]) => id).sort();
+
+test('the words of a text, and when a word was first in use', async () => {
+	for (const textId of ['veda', 'epic', 'poem', 'hymns', 'songs']) {
+		assert.deepEqual((await wholeList('reflexes', {}, { textId })).sort(), citedBy(textId));
+		const firsts = await wholeList('reflexes', { earliestOnly: true }, { textId });
+		assert.deepEqual(firsts.sort(), textId === 'songs' ? [] : citedBy(textId, true), `earliest from ${textId}`);
+	}
+	assert.deepEqual(
+		(await wholeList('reflexes', { earliestOnly: true, gloss: 'water', origin_lang: 'P' }, { textId: 'epic' })).sort(),
+		citedBy('epic', true).filter((id) => byId.get(id).Gloss.toLowerCase().includes('water') && byId.get(id).Language_ID === 'P')
+	);
+	assert.equal((await list('reflexes', {}, { textId: 'no such text' })).count, 0);
+
+	const { rows } = await list('reflexes', {}, { textId: 'hymns' });
+	for (const row of rows) {
+		assert.deepEqual(row.dates.texts.map((text) => text.id), citedFrom.get(row.id));
+		assert.deepEqual({ from: row.dates.from, to: row.dates.to }, yearsOf(citedFrom.get(row.id)));
+	}
+	assert.equal((await list('reflexes', {}, { referenceId: 'survey' })).rows[0].dates, undefined, 'only where they are shown');
+
+	const dates = await queries.getTextDates(['1', 'h_house', 'h_variant', 'h_building', 'no such word']);
+	assert.deepEqual([...dates.keys()], ['1', 'h_house', 'h_variant']);
+	assert.deepEqual([dates.get('1').from, dates.get('1').to], [-1500, -1000]);
+	assert.deepEqual([dates.get('h_house').from, dates.get('h_house').to], [1545, 1545], 'the year of the quotation');
+	assert.deepEqual([dates.get('h_variant').from, dates.get('h_variant').to], [null, null]);
+	const { id, title, author, from, to, circa } = dates.get('h_house').texts[0];
+	assert.deepEqual([id, title, author, from, to, circa], ['poem', 'Padmāvat', 'Jāyasī', 1540, 1541, 0]);
+	assert.deepEqual((await queries.getCitedTexts()).map((text) => text.id), ['veda', 'epic', 'poem', 'hymns', 'songs']);
+});
 
 test('lists', async () => {
 	assert.deepEqual((await wholeList('reflexes', {})).sort(), idsWhere(() => true));

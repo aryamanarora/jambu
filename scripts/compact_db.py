@@ -33,6 +33,9 @@ v2 schema (mirrored by scripts/compact_codec.ts — the two codecs MUST stay in 
   corr_lang2     (proto_rid, etymon_sid, lang_rid) → blob of (cell_id, n, example_rid) varints;
                  replaces both corr and corr_lang (clade rollups are aggregated at query time).
   concepts.rids  varint-delta blob of linked lemma rowids (replaces lemma_concept).
+  cited_texts, attestations   the texts that dictionaries cite, and by lemma rowid the years between
+                 which a word is first cited and all its texts, earliest first (varint rowids of
+                 cited_texts). Empty for tables from before texts.csv.
   languages.lex  per-language lemma rowids in display ("order") order (replaces the
                  (language_id, "order") index).
   ref_lex        per-reference citation index: ref_rid → (lex, langs). `lex` is the non-redirect
@@ -657,6 +660,14 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
             prev = rid
         updates.append((bytes(out), cid))
     con.executemany("UPDATE concepts SET rids = ? WHERE id = ?", updates)
+
+    # 8b. the texts that words are cited from keep their table; only the words get new numbers.
+    cited = con.execute("SELECT lemma_rid, year_from, year_to, texts FROM attestations").fetchall()
+    con.execute("DELETE FROM attestations")
+    con.executemany(
+        "INSERT INTO attestations VALUES (?,?,?,?)",
+        sorted((new_rowid_of_old[rid], *rest) for rid, *rest in cited),
+    )
 
     # 9. typed non-attestation edges → integer rids + kind codes (order: child, kind, rank, pos).
     typed = []

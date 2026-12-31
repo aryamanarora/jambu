@@ -168,6 +168,18 @@ def build_base_schema(con: sqlite3.Connection) -> None:
             concept_id INTEGER NOT NULL, lemma_rid INTEGER NOT NULL,
             PRIMARY KEY (concept_id, lemma_rid)
         ) WITHOUT ROWID;
+        -- The texts that the dictionaries of old languages cite words from. Years before the common
+        -- era are negative; a text without years has no known date.
+        CREATE TABLE cited_texts (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, language_id TEXT NOT NULL,
+            kind TEXT NOT NULL, year_from INTEGER, year_to INTEGER, circa INTEGER NOT NULL,
+            date_source TEXT NOT NULL, note TEXT NOT NULL, tags TEXT NOT NULL
+        );
+        -- The texts of each word, the earliest first (varints of cited_texts rowids), and the years
+        -- between which it is first cited.
+        CREATE TABLE attestations (
+            lemma_rid INTEGER PRIMARY KEY, year_from INTEGER, year_to INTEGER, texts BLOB NOT NULL
+        );
         """
     )
 
@@ -850,6 +862,57 @@ def load_concepts(con: sqlite3.Connection, cldf: Path, aliases: dict[str, str]) 
         f"{con.execute('SELECT COUNT(*) FROM concepts').fetchone()[0]} concepts")
 
 
+def load_cited_texts(con: sqlite3.Connection, cldf: Path, aliases: dict[str, str]) -> None:
+    """Load the texts that the dictionaries cite, with their dates, and the texts of each word
+    (attestations.py output). Without these tables the site has no section on texts."""
+    texts_csv, words_csv = cldf / "texts.csv", cldf / "attestations.csv"
+    if not texts_csv.exists() or not words_csv.exists():
+        log(f"(no texts.csv/attestations.csv at {cldf}; skipping texts)")
+        return
+
+    def year(value: str) -> int | None:
+        return int(value) if value else None
+
+    with texts_csv.open(encoding="utf-8") as f:
+        texts = [
+            (
+                r["ID"], r["Title"], r["Author"], r["Language_ID"], r["Kind"], year(r["From"]),
+                year(r["To"]), int(bool(r["Circa"])), r["Date_Source"], r["Note"], r["Tags"],
+            )
+            for r in csv.DictReader(f)
+        ]
+    con.executemany(f"INSERT INTO cited_texts VALUES ({','.join('?' * 11)})", texts)
+    text_no = {text[0]: number for number, text in enumerate(texts, 1)}
+    rowid_of = {r[1]: r[0] for r in con.execute("SELECT rowid, id FROM lemmas")}
+    words: dict[int, tuple[int | None, int | None, list[int]]] = {}
+    lost = 0
+    with words_csv.open(encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            fid = r["Form_ID"]
+            while fid in aliases:
+                fid = aliases[fid]
+            rid = rowid_of.get(fid)
+            if rid is None:
+                lost += 1
+                continue
+            start, end = year(r["From"]), year(r["To"])
+            cited = [text_no[text] for text in r["Text_IDs"].split()]
+            if rid in words:  # two words that the site shows as one
+                other_start, other_end, others = words[rid]
+                if end is None or (other_end is not None and other_end <= end):
+                    cited, others = others, cited
+                cited = list(dict.fromkeys(cited + others))
+                start = min((y for y in (start, other_start) if y is not None), default=None)
+                end = min((y for y in (end, other_end) if y is not None), default=None)
+            words[rid] = (start, end, cited)
+    con.executemany(
+        "INSERT INTO attestations VALUES (?,?,?,?)",
+        ((rid, start, end, compact_db.varints(cited)) for rid, (start, end, cited) in sorted(words.items())),
+    )
+    con.commit()
+    log(f"loaded {len(texts)} cited texts and those of {len(words):,} words" + (f"; {lost} words are unknown" if lost else ""))
+
+
 def load_graph_edges(con: sqlite3.Connection, edge_rows: list[dict]) -> None:
     """Ship the non-attestation graph: component/derived edges (the old derivation graph, now
     typed and ordered) plus rank>=2 alternate-etymology hypotheses. Rank-1 attestation edges are
@@ -1142,6 +1205,8 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     # 3b. Concepticon concept sets mapped from glosses (../data/concepts.py output).
     load_concepts(con, cldf, aliases)
 
+    # 3c. The texts that dictionaries cite, and the years they give a word (../data/attestations.py).
+    load_cited_texts(con, cldf, aliases)
 
     # 3. Precomputed totals so the client never issues a full-table COUNT(*) (a whole-index scan
     #     is many range requests over the wire; these are 1-row lookups instead).

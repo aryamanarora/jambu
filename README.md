@@ -28,9 +28,9 @@ SQLite itself and fetches only the parts of the database that a page needs.
   it does. The changes stay in that browser, and the page can copy them in the form of those files.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
-    `/entries/[id]` (36k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (831) and
-    `/concepts/[id]` (3,373) — each carries its headword, gloss, `<title>`, and meta so crawlers
-    see content without JS.
+    `/entries/[id]` (43k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (883),
+    `/concepts/[id]` (3,373) and `/texts/[id]` (812) — each carries its headword, gloss, `<title>`,
+    and meta so crawlers see content without JS.
   - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
     filtered/sorted list views (served the `404.html` SPA fallback).
 

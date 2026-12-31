@@ -62,14 +62,12 @@
 		white-space: normal;
 		text-align: left;
 		transform: translateX(-50%);
-		opacity: 0;
-		visibility: hidden;
+		/* none, not invisible: an invisible hint beside the right edge still makes the page wider */
+		display: none;
 		pointer-events: none;
-		transition: opacity 0.12s ease;
 	}
 	.ocr-badge:hover::after,
 	:global(a:focus-visible) .ocr-badge::after {
-		opacity: 1;
-		visibility: visible;
+		display: block;
 	}
 </style>

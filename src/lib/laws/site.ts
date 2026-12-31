@@ -32,7 +32,7 @@ export const sources = FAMILIES.filter((f) => !__JAMBU_LAWS__ || __JAMBU_LAWS__[
 export const lawHref = (lang: string, law = '') => `${base}/laws?lang=${lang}${law ? '&law=' + law : ''}`;
 
 const entryOf = (l: Lemma): Entry => ({
-	id: l.id, word: l.word ?? '', gloss: l.gloss ?? '', notes: plainText(l.notes ?? ''), tags: l.tags ?? '',
+	id: l.id, word: l.word ?? '', gloss: plainText(l.gloss ?? ''), notes: plainText(l.notes ?? ''), tags: l.tags ?? '',
 	sources: (l.references ?? []).filter((r) => r.id !== 'CDIAL').map((r) => ({ id: r.id, name: referenceLabel(r) }))
 });
 
