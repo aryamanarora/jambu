@@ -26,7 +26,9 @@
 		guide,
 		guideIsWord = true,
 		narrowest = 290,
-		size: fixed
+		size: fixed,
+		noun = 'word',
+		parts = 'First letter'
 	}: {
 		list: WordList<Item>;
 		/** One word: a div of the class `line` with a link or button of the class `word`, which has the
@@ -39,6 +41,10 @@
 		narrowest?: number;
 		/** Words in a block. Without it the list waits until its width is known. */
 		size?: number;
+		/** what is listed */
+		noun?: string;
+		/** what the list is divided by, if not by letters */
+		parts?: string;
 	} = $props();
 
 	const GAP = 36;
@@ -64,7 +70,7 @@
 </script>
 
 {#if list.letters.length > 1 && list.found.length + missing > size}
-	<p class="letters" role="group" aria-label="First letter" bind:this={letters}>
+	<p class="letters" role="group" aria-label={parts} bind:this={letters}>
 		<button aria-pressed={!list.letters.includes(list.letter)} onclick={() => choose('')}>All</button>
 		{#each list.letters as letter (letter)}
 			<button aria-pressed={list.letter === letter} onclick={() => choose(letter)}>{letter}</button>
@@ -85,10 +91,10 @@
 </div>
 {#if left}
 	<button class="more" onclick={() => (list.blocks += MORE)}
-		>Show {Math.min(left, MORE * size).toLocaleString('en')} more {left === 1 ? 'word' : 'words'}</button
+		>Show {Math.min(left, MORE * size).toLocaleString('en')} more {noun}{left === 1 ? '' : 's'}</button
 	>
 {/if}
-{#if !list.found.length}<p class="muted">No such word.</p>{/if}
+{#if !list.found.length}<p class="muted">No such {noun}.</p>{/if}
 
 <style>
 	p {

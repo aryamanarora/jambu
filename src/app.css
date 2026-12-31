@@ -67,6 +67,9 @@
 	--s2: #e9d9ee;
 	--s3: #dabce4;
 	--s4: #c99bd7;
+	--o2: #fae3c8; /* the same for the other of two sides */
+	--o3: #f3c88f;
+	--o4: #e5a857;
 
 	--font-serif: 'Jambu Serif', 'Charis SIL', Charter, Georgia, serif;
 	--font-phon: var(--font-serif);
@@ -120,6 +123,9 @@
 	--s2: #38283f;
 	--s3: #4f3459;
 	--s4: #6b4579;
+	--o2: #3b2a14;
+	--o3: #553a14;
+	--o4: #735017;
 }
 
 *,

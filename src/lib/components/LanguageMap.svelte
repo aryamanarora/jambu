@@ -206,7 +206,7 @@
 						{#if spoken === 'beyond'}Its own place is outside this map.{/if}
 					</p>
 				{/if}
-				{#if languages.length && compares === 'origins'}
+				{#if languages.length}
 					<label class="with"
 						>Compare it with
 						<select onchange={(event) => event.currentTarget.value && goto(`${pageOf(language.id)}/${encodeURIComponent(event.currentTarget.value)}`)}>
