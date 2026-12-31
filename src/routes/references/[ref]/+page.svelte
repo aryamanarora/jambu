@@ -19,10 +19,13 @@
 	import type { Language, MapMarker } from '$lib/types';
 	import { cladeColor } from '$lib/clades';
 	import { activePoint, highlightPoint, livePoint, mutedPoint } from '$lib/atlas';
+	import { yearsText } from '$lib/texts';
 	import { buildQuery } from '$lib/urlParams';
 
 	let { data } = $props();
 	const ref = $derived(data.reference);
+	/** Some works are only here because texts have their dates from them. */
+	const onlyDates = $derived(!ref.lemma_count && data.texts.length > 0);
 	let bibtex = $state('');
 	let copyState = $state<'idle' | 'copying' | 'copied' | 'error'>('idle');
 	let citationError = $state(false);
@@ -122,14 +125,17 @@
 
 <svelte:head>
 	<title>{referenceLabel(ref)} [{ref.id}] — Jambu</title>
-	<meta name="description" content={`Forms cited in ${referenceLabel(ref)} in the Jambu etymological dictionary.`} />
+	<meta name="description" content={`${onlyDates ? 'Texts dated after' : 'Forms cited in'} ${referenceLabel(ref)} in the Jambu etymological dictionary.`} />
 </svelte:head>
 
 <RecordHeader title={referenceLabel(ref)} id={ref.id} backHref={`${base}/references`} backLabel="All sources">
-	<div><dt>Digitisation</dt><dd><span class="badge {referenceProgress(ref.progress)}">{(ref.progress || 'No').replaceAll('--', '–')}</span></dd></div>
-	<div><dt>Forms</dt><dd>{(ref.lemma_count ?? 0).toLocaleString()}</dd></div>
-	{#if languages.length}<div><dt>Languages</dt><dd>{languages.length.toLocaleString()}</dd></div>{/if}
-	<div><dt>Unetymologised</dt><dd>{unetymologisedPercent(ref.lemma_count ?? 0, ref.unetymologised_count ?? 0)}</dd></div>
+	{#if !onlyDates}
+		<div><dt>Digitisation</dt><dd><span class="badge {referenceProgress(ref.progress)}">{(ref.progress || 'No').replaceAll('--', '–')}</span></dd></div>
+		<div><dt>Forms</dt><dd>{(ref.lemma_count ?? 0).toLocaleString()}</dd></div>
+		{#if languages.length}<div><dt>Languages</dt><dd>{languages.length.toLocaleString()}</dd></div>{/if}
+		<div><dt>Unetymologised</dt><dd>{unetymologisedPercent(ref.lemma_count ?? 0, ref.unetymologised_count ?? 0)}</dd></div>
+	{/if}
+	{#if data.texts.length}<div><dt>Texts dated</dt><dd><a href="#texts">{data.texts.length.toLocaleString()}</a></dd></div>{/if}
 </RecordHeader>
 
 <OverviewCards label="Source overview">
@@ -153,6 +159,7 @@
 </OverviewCards>
 {#if loadError}<p role="alert" class="muted">Could not load the language distribution: {loadError}</p>{/if}
 
+{#if !onlyDates}
 <LexiconLayout title="Cited forms" label={`${referenceLabel(ref)} cited forms`} sideId="reference-filters" sideLabel="Source map and language filters" bind:open={sideOpen}>
 
 	{#if selectedLanguage}
@@ -192,6 +199,21 @@
 
 	{/snippet}
 </LexiconLayout>
+{/if}
+
+{#if data.texts.length}
+	<section class="dated" id="texts">
+		<h2>Texts with a date from this source</h2>
+		<ul>
+			{#each data.texts as text (text.id)}
+				<li>
+					<a href="{base}/texts/{text.id}" title={text.author || undefined}>{text.title}</a>
+					<span class="muted">{yearsText(text, 'c.')}</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <div class="ref-drawers">
 	<details id="metadata" class="page-disclosure">
@@ -229,6 +251,10 @@
 	.citation-actions [role='status'] { font-size: 0.9rem; color: var(--muted); }
 	.source { font-size: 1.05rem; overflow-wrap: anywhere; }
 	.meta { grid-area: meta; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.87rem; line-height: 1.3; }
+	.dated { margin-top: 1.75rem; }
+	.dated h2 { margin: 0 0 0.6rem; font-size: 1.12rem; }
+	.dated ul { columns: 19rem; column-gap: 2.5rem; margin: 0; padding: 0; list-style: none; font-size: 0.98rem; line-height: 1.45; font-variant-numeric: lining-nums; }
+	.dated li { break-inside: avoid; padding: 0.1rem 0 0.1rem 1rem; text-indent: -1rem; }
 	.ref-drawers { margin-top: 2rem; }
 	.reference-metadata { margin: 0.7rem 0 0; padding: 0.4rem 1.15rem; }
 	.prop { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }

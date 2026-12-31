@@ -6,8 +6,9 @@
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import type { AlignSeg, AlternateEtymon, AncestorRef } from '$lib/query';
 	import { entryNumber, relationLabel, safe, striptags } from '$lib/render';
-	import type { Lemma } from '$lib/types';
+	import type { Lemma, TextDates } from '$lib/types';
 	import Alignment from './Alignment.svelte';
+	import EarliestText from './EarliestText.svelte';
 	import FormWord from './FormWord.svelte';
 	import Tags from './Tags.svelte';
 
@@ -17,7 +18,8 @@
 		ancestry,
 		alternates,
 		variants,
-		changes
+		changes,
+		cited
 	}: {
 		entry: Lemma;
 		view: FamilyView | null;
@@ -28,6 +30,8 @@
 		variants: Lemma[];
 		/** its own sounds beside those of the word that it comes from */
 		changes: AlignSeg[];
+		/** the texts that dictionaries cite it from, the earliest first */
+		cited?: TextDates;
 	} = $props();
 
 	const word = $derived(striptags(entry.word));
@@ -66,6 +70,10 @@
 	const SHOWN = 6;
 	let allOthers = $state(false);
 	const listed = $derived(allOthers || others.length <= SHOWN + 2 ? others : others.slice(0, SHOWN));
+	/** the other texts, or all of them if none has a date */
+	const texts = $derived(cited?.texts.slice(cited.texts[0].to === null ? 0 : 1) ?? []);
+	let allTexts = $state(false);
+	const listedTexts = $derived(allTexts || texts.length <= 5 ? texts : texts.slice(0, 3));
 	// the stored numbers leave out the loans
 	const languages = $derived(view ? view.languages.length : (entry.lang_count ?? 0));
 	const words = $derived(view ? view.family.words.length : (entry.reflex_count ?? 0));
@@ -111,6 +119,14 @@
 						><FormWord word={variant.word} references={variant.references} /></a
 					>{#if gloss}{' '}‘{gloss}’{/if}{/each}
 				{#if listed.length < others.length}<button class="more" onclick={() => (allOthers = true)}>and {others.length - listed.length} more</button>{/if}
+			</p>
+		{/if}
+		{#if cited}
+			<p>
+				{#if cited.texts[0].to === null}Cited from{' '}{:else}Earliest text cited: <EarliestText dates={cited} />{texts.length ? ', then ' : ''}{/if}{#each listedTexts as text, i (text.id)}{i
+						? ', '
+						: ''}<a href="{base}/texts/{text.id}" title={text.author || undefined}>{text.title}</a>{/each}
+				{#if listedTexts.length < texts.length}<button class="more" onclick={() => (allTexts = true)}>and {texts.length - listedTexts.length} more</button>{/if}
 			</p>
 		{/if}
 		{#if changes.length}<Alignment segs={changes} />{/if}
@@ -167,6 +183,12 @@
 		color: var(--ink);
 		font-size: 1.2rem;
 		line-height: 1.45;
+	}
+	.definition a[href*='/texts/'] {
+		color: inherit;
+	}
+	.definition a[href*='/texts/']:hover {
+		color: var(--accent);
 	}
 	.language {
 		color: var(--muted);

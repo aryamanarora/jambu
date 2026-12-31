@@ -5,6 +5,8 @@
  * their words from. The Iranian ones follow the Encyclopaedia Iranica (“Iran vi. Iranian languages
  * and scripts”, “Central Asia xiii. Iranian languages”), and the rest what handbooks usually say.
  */
+import type { TextDates } from './types';
+
 type Years = [from: number, to: number];
 
 const PERIODS: Record<string, Years> = {
@@ -61,8 +63,15 @@ const STAGES: [tag: string, name: string, years: Years][] = [
 	['Medieval', 'Medieval Sanskrit', [800, 1700]]
 ];
 
-/** The time of a word, and the name of its language or texts; null if nothing says when it was. */
-export function dated(word: { language_id: string; tags?: string | null }, language: string): { name: string; from: number; to: number } | null {
+/** The time of a word, and the name of its language or texts; null if nothing says when it was. The
+ *  earliest text that a dictionary cites it from says it best. */
+export function dated(
+	word: { language_id: string; tags?: string | null },
+	language: string,
+	cited?: TextDates
+): { name: string; from: number; to: number; text?: true } | null {
+	const text = cited?.texts[0];
+	if (text && text.to !== null) return { name: text.title, from: text.from!, to: text.to, text: true };
 	const known = PERIODS[word.language_id];
 	if (known) return { name: language, from: known[0], to: known[1] };
 	if (word.language_id !== 'Sk' && word.language_id !== 'Indo-Aryan') return null;

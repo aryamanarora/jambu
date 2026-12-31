@@ -3,9 +3,10 @@
 	import { base } from '$app/paths';
 	import type { FamilyWord } from '$lib/family';
 	import { cognatesetParts, md, safe } from '$lib/render';
-	import type { Language } from '$lib/types';
+	import type { Language, TextDates } from '$lib/types';
 	import Alignment from './Alignment.svelte';
 	import Card from './Card.svelte';
+	import EarliestText from './EarliestText.svelte';
 	import FormWord from './FormWord.svelte';
 	import ReferenceLink from './ReferenceLink.svelte';
 	import Tags from './Tags.svelte';
@@ -14,6 +15,7 @@
 		words,
 		language,
 		place,
+		texts,
 		anchor,
 		onclose
 	}: {
@@ -21,6 +23,8 @@
 		language: Language;
 		/** the name of a dialect, if they are the words of one */
 		place?: string;
+		/** the texts that old words are cited from, by the ids of the words */
+		texts?: Map<string, TextDates> | null;
 		anchor: HTMLElement;
 		onclose: () => void;
 	} = $props();
@@ -58,6 +62,9 @@
 				{/if}
 				{#if segs.length}<Alignment {segs} />{/if}
 				{#if lemma.notes}<div class="markdown notes">{@html md(lemma.notes)}</div>{/if}
+				{#if texts?.get(lemma.id)?.texts[0].to != null}
+					<div><span class="muted">Earliest text cited:</span> <EarliestText dates={texts.get(lemma.id)} /></div>
+				{/if}
 				<div class="muted">
 					{#if KINDS[kind]}{KINDS[kind]}.{' '}{/if}{#each lemma.references ?? [] as reference, i (reference.id)}{i ? ', ' : ''}<ReferenceLink
 							{reference}

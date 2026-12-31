@@ -47,11 +47,14 @@ const DATABASE = `
 	export const expectWord = (rid) => void ask('expect')(rid).catch(() => {});
 `;
 
-/** Everything that src/lib/query.ts exports, on such an engine. */
-export async function openSite(folder, options) {
+/**
+ * Everything that src/lib/query.ts exports, on such an engine. `also` names more modules of src/lib
+ * that work with it, such as './laws/site'.
+ */
+export async function openSite(folder, { also = [], ...options } = {}) {
 	const { outputFiles } = await build({
 		stdin: {
-			contents: "export * from './query'; export { connect } from './db.svelte';",
+			contents: ['./query', ...also].map((name) => `export * from '${name}';`).join('') + "export { connect } from './db.svelte';",
 			resolveDir: fileURLToPath(new URL('../src/lib', import.meta.url))
 		},
 		bundle: true,
@@ -59,6 +62,7 @@ export async function openSite(folder, options) {
 		format: 'esm',
 		platform: 'node',
 		logLevel: 'error',
+		define: { __JAMBU_LAWS__: 'null' },
 		plugins: [
 			{
 				name: 'without a browser',

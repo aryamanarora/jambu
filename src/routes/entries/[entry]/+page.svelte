@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import BuiltWords from '$lib/components/BuiltWords.svelte';
+	import Derivation from '$lib/components/Derivation.svelte';
 	import FamilyCard from '$lib/components/FamilyCard.svelte';
 	import FamilyMap from '$lib/components/FamilyMap.svelte';
 	import FamilyMeanings from '$lib/components/FamilyMeanings.svelte';
@@ -26,13 +27,15 @@
 		getEntryVariants,
 		getLemma,
 		getReflexAlignment,
+		getTextDates,
 		type AlignSeg,
 		type AlternateEtymon,
 		type AncestorRef,
 		type DerivedNode
 	} from '$lib/query';
 	import { striptags } from '$lib/render';
-	import type { CrossFamilyComparison, Language, Lemma } from '$lib/types';
+	import { isEarlier } from '$lib/texts';
+	import type { CrossFamilyComparison, Language, Lemma, TextDates } from '$lib/types';
 
 	let { data } = $props();
 	const entry = $derived(data.entry);
@@ -44,6 +47,8 @@
 		comparisons: CrossFamilyComparison[];
 		built: DerivedNode[];
 		changes: AlignSeg[];
+		/** the texts that dictionaries cite it from */
+		cited?: TextDates;
 	}
 	const NOTHING: About = { variants: [], ancestry: [], alternates: [], comparisons: [], built: [], changes: [] };
 	let about = $state.raw(NOTHING);
@@ -51,6 +56,8 @@
 	let view = $state.raw<FamilyView | null>(null);
 	/** or, where nothing does, from the word that it comes from itself */
 	let relatives = $state.raw<{ head: Lemma; view: FamilyView } | null>(null);
+	/** the texts that its descendants in the old languages are cited from, by the ids of the words */
+	let texts = $state.raw<Map<string, TextDates> | null>(null);
 	let failure = $state.raw<unknown>(null);
 	let open = $state.raw<{ words: FamilyWord[]; language: Language; place?: string; anchor: HTMLElement } | null>(null);
 
@@ -65,20 +72,24 @@
 		};
 		const load = async () => {
 			const words = family(id, gloss);
-			const [variants, ancestry, alternates, comparisons, built, changes] = await Promise.all([
+			const [variants, ancestry, alternates, comparisons, built, changes, cited] = await Promise.all([
 				getEntryVariants(id),
 				getAncestryChain(id),
 				getAlternates(id),
 				getCrossFamilyComparisons(id),
 				getDerivedTree(id),
-				getReflexAlignment(id)
+				getReflexAlignment(id),
+				getTextDates([id])
 			]);
 			if (!current) return;
-			about = { variants, ancestry, alternates, comparisons, built, changes };
+			about = { variants, ancestry, alternates, comparisons, built, changes, cited: cited.get(id) };
 			const own = await words;
 			if (!current) return;
 			own.search.word = page.url.searchParams.get('word')?.trim() ?? '';
 			view = own;
+			const dates = await getTextDates(own.languages.flatMap(({ old, words }) => (old ? words.map(({ lemma }) => lemma.id) : [])));
+			if (!current) return;
+			texts = dates;
 			const origin = ancestry[0]?.[0];
 			if (own.family.words.length || !origin) return;
 			const [head, theirs] = await Promise.all([getLemma(origin.id), family(origin.id, '')]);
@@ -89,7 +100,7 @@
 		return () => {
 			current = false;
 			about = NOTHING;
-			view = relatives = failure = open = null;
+			view = relatives = texts = failure = open = null;
 		};
 	});
 
@@ -104,15 +115,23 @@
 
 	/** the word itself and its descendants in the old languages, as far as they have a date */
 	const written = $derived.by((): Dated[] => {
-		if (!view) return [];
-		const own = dated(entry, entry.language?.name ?? '');
+		if (!view || !texts) return [];
+		const own = dated(entry, entry.language?.name ?? '', about.cited);
 		const later = view.languages.flatMap(({ language, old, words }): Dated[] => {
-			const time = old ? dated(words[0].lemma, language.name) : null;
+			if (!old) return [];
+			// of a language the word with the earliest text, or else all of its words
+			let [first, text] = [words[0], texts!.get(words[0].lemma.id)?.texts[0]];
+			for (const one of words) {
+				const its = texts!.get(one.lemma.id)?.texts[0];
+				if (its && (!text || isEarlier(its, text))) [first, text] = [one, its];
+			}
+			const { sense, lemma } = first;
+			const time = dated(lemma, language.name, texts!.get(lemma.id));
 			if (!time) return [];
-			const { sense, lemma } = words[0];
 			const spellings = [...new Set(words.map((one) => one.word))].slice(0, 2).join(', ');
 			const gloss = sense && sense !== view!.family.oldSense ? sense.name : '';
-			return [{ ...time, word: spellings, gloss, href: `${base}/entries/${lemma.id}` }];
+			const name = time.text && language.id !== entry.language_id ? `${language.name}, ${time.name}` : time.name;
+			return [{ ...time, name, word: time.text ? first.word : spellings, gloss, href: `${base}/entries/${lemma.id}` }];
 		});
 		return own ? [{ ...own, word, own: true }, ...later] : later;
 	});
@@ -143,11 +162,13 @@
 		<section class="map-below">
 			<header>
 				<h2>Written down</h2>
-				<p class="muted">The usual dates of the old texts and languages, which are rough.</p>
+				<p class="muted">By the earliest text that a dictionary cites, or else by the usual dates of the language, which are rough.</p>
 			</header>
 			<Timeline items={written} {today} />
 		</section>
 	{/if}
+
+	<div class="laws"><Derivation word={entry.id} /></div>
 
 	{#if view?.family.words.length}
 		<FamilyMeanings {view} />
@@ -178,7 +199,7 @@
 </article>
 
 {#if open}
-	{#key open}<FamilyCard {...open} onclose={() => (open = null)} />{/key}
+	{#key open}<FamilyCard {...open} {texts} onclose={() => (open = null)} />{/key}
 {/if}
 
 <style>
@@ -187,6 +208,12 @@
 	}
 	.map-plate.small {
 		height: clamp(300px, 46dvh, 460px);
+	}
+	.laws {
+		padding-inline: var(--side);
+	}
+	.laws :global(section) {
+		margin-bottom: 0;
 	}
 	.relatives > header {
 		display: flex;

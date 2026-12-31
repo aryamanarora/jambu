@@ -1,0 +1,129 @@
+<script lang="ts">
+	// One word, unfolded: every step from the old word, beside it the way that the attested word took,
+	// and the reason for the difference.
+	import { reveal, type LabState, type Row } from '$lib/laws/labState.svelte';
+	import { path, type Step } from '$lib/laws/explain';
+	import type { Law } from '$lib/laws/laws';
+	import { oldWord } from '$lib/laws/language';
+	import { kindNames, reasons } from '$lib/laws/verdict';
+	import Reason from './Reason.svelte';
+	import Family from './Family.svelte';
+
+	let { lab, row: first, toList }: { lab: LabState; row: Row; toList: (view: LabState['view']) => void } = $props();
+
+	let picked = $state(''); // another word of the same old word
+	let many = $state(8);
+	const others = $derived.by(() => { void lab.tick; return lab.source.once ? lab.besides(first) : []; });
+	const row = $derived(others.find((r) => r.word.id === picked) ?? first);
+	const rest = $derived([first, ...others].filter((r) => r !== row));
+	const why = (r: Row) => {
+		if (r.r.ok) return 'regular';
+		const note = lab.noteOf(r);
+		if (note) return kindNames(note.kind) + (note.kind && note.note ? ': ' : '') + note.note;
+		const v = lab.look(r)!;
+		return (v.kind ? kindNames(v.kind) : 'Unexplained') + ': ' + reasons(v, lab.inv).join('; ');
+	};
+
+	const w = $derived(row.word);
+	const reading = $derived(row.r.reading);
+	const v = $derived.by(() => { void lab.tick; return lab.look(row); });
+	const two = $derived(!!v?.why.devs.length || !!v?.suffix); // a second way beside the plain one
+	type Line = { law: Law | null; plain: Step | null; other: Step | null };
+	const lines = $derived.by((): Line[] => {
+		const form = lab.inv.cut(reading.basis.form);
+		const a = path(lab.slots!, form, [], lab.fam);
+		if (!two) return a.map((s) => ({ law: s.law, plain: s, other: null }));
+		const b = path(lab.slots!, v!.suffix ? lab.inv.cut(v!.suffix.basis.form) : form, v!.why.devs, lab.fam);
+		// both ways side by side, law by law
+		const order = new Map<Law, number>();
+		lab.laws.forEach((l, i) => order.set(l, i * 3 + 1));
+		for (const d of v!.why.devs) if (d.how === 'odd') order.set(d.law, d.at * 3 + ((d.law.place ?? '').startsWith('before') ? 0 : (d.law.place ?? '').startsWith('instead') ? 1.5 : 2));
+		const all = [...new Set([...a, ...b].map((s) => s.law))].sort((x, y) => (x ? order.get(x)! : -1) - (y ? order.get(y)! : -1));
+		return all.map((law) => ({ law, plain: a.find((s) => s.law === law) ?? null, other: b.find((s) => s.law === law) ?? null }));
+	});
+	const spell = (f: number[]) => lab.inv.spell(f);
+	let family = $state(false);
+	function openLaw(law: Law) {
+		const odd = law.kind !== undefined;
+		lab.open = law.id;
+		toList(odd ? 'odd' : 'laws');
+		reveal(law.id);
+	}
+	const plain = (s: string) => s.replace(/^\*|-$/g, '');
+	const standard = $derived(!w.head.about && w.head.source && plain(w.head.source) !== w.head.form ? w.head.source : '');
+</script>
+
+<div class="detail">
+	<table>
+		<thead class:visually-hidden={!two}><tr><th>law</th><th>by the laws</th>{#if two}<th>{v?.suffix ? `with ${v.suffix.basis.label}` : 'the way it took'}</th>{/if}</tr></thead>
+		<tbody>
+			{#each lines as l}
+				<tr class:turn={l.other?.how}>
+					<td>{#if l.law}<button type="button" class="plain" onclick={() => openLaw(l.law!)}>{l.law.name}</button>{:else}<span class="muted">{lab.source.from}{reading.basis.label ? ', ' + reading.basis.label : ''}</span>{/if}</td>
+					<td class="word-text">{l.plain ? spell(l.plain.form) : ''}</td>
+					{#if two}<td class="word-text">{#if l.other?.how === 'skip'}{#if v?.why.devs.some((d) => d.law === l.law && d.site !== undefined)}{spell(l.other.form)} <span class="not">not everywhere</span>{:else}<span class="not">does not apply</span>{/if}{:else if l.other}{spell(l.other.form)}{/if}</td>{/if}
+				</tr>
+			{/each}
+			<tr class="end">
+				<td class="muted">attested{reading.verb ? ' (3rd person singular)' : ''}</td>
+				<td class="word-text">{#if row.r.ok}{spell(reading.target)} <span class="ok">✓</span>{:else}{spell(row.r.out)} <span class="no">✗</span>{/if}</td>
+				{#if two}<td class="word-text">{spell(reading.target)} {#if v?.why.rest.length}<span class="no">✗</span>{:else}<span class="ok">✓</span>{/if}</td>{/if}
+			</tr>
+		</tbody>
+	</table>
+	{#if !row.r.ok}
+		{#if !two}<p>Attested is <span class="word-text">{w.form}</span>{reading.verb ? ', in the 3rd person singular ' : ''}{#if reading.verb}<span class="word-text">{spell(reading.target)}</span>{/if}.</p>{/if}
+		{#key row.word.id}<Reason {lab} {row} />{/key}
+	{/if}
+	<p class="about">
+		{#if w.head.about}<span>{w.head.about}</span>{/if}
+		{#if w.head.gloss}<span><span class="word-text">{oldWord(w.head)}</span> ‘{w.head.gloss}’{#if w.gloss && w.gloss !== w.head.gloss}, <span class="word-text">{w.form}</span> ‘{w.gloss}’{/if}</span>{/if}
+		{#if w.note}<span>The dictionary adds: {w.note}</span>{/if}
+		{#if standard}<span>The source writes the old word <span class="word-text">{standard}</span>.</span>{/if}
+		{#if w.source}<span>{w.ref.includes(', ') ? 'Its sources write' : 'The source writes'} the word <span class="word-text">{w.source}</span>.</span>{/if}
+		{#if w.ref}<span>{w.ref.includes(', ') ? 'Sources' : 'Source'}: {w.ref}</span>{/if}
+		<span class="acts">
+			<button type="button" class="plain" aria-expanded={family} onclick={() => (family = !family)}>{family ? 'Hide the other languages' : 'In all languages'}</button>
+			{#if lab.source.href && !w.head.fresh}<a href={lab.source.href(w.head.id)}>Page of <span class="word-text">{oldWord(w.head)}</span></a>{/if}
+		</span>
+	</p>
+	{#if rest.length}
+		<div>
+			<span class="muted">Other words from it in {lab.info?.name}</span>
+			<ul>
+				{#each rest.slice(0, many) as r (r.word.id)}
+					<li><button type="button" onclick={() => (picked = r.word.id)}><span class="word-text">{r.word.form}</span> <span class="muted">{why(r)}</span></button></li>
+				{/each}
+			</ul>
+			{#if rest.length > many}<button type="button" class="plain more" onclick={() => (many = Infinity)}>{rest.length - many} more</button>{/if}
+		</div>
+	{/if}
+	{#if family}<Family {lab} head={w.head} />{/if}
+</div>
+
+<style>
+	.detail { display: grid; gap: 0.6rem; padding: 0.2rem 0 1rem 1rem; margin-left: 0.1rem; border-left: 1.5px solid var(--accent); margin-bottom: 0.6rem; }
+	table { width: auto; max-width: 44rem; border-collapse: collapse; font-size: 0.98rem; }
+	th { padding: 0.1rem 1.2rem 0.1rem 0; color: var(--muted); font-weight: 400; text-align: left; }
+	td { padding: 0.1rem 1.2rem 0.1rem 0; vertical-align: baseline; }
+	.turn td { color: var(--accent); }
+	.not { font-family: var(--font-text); }
+	.end td { padding-top: 0.25rem; border-top: 1px solid var(--border-strong); }
+	.ok { color: var(--ok); }
+	.no { color: var(--bad); }
+	p { margin: 0; }
+	.about { display: grid; gap: 0.2rem; color: var(--muted); }
+	.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 1.2rem; }
+	.plain { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+	.plain:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+	.acts .plain, .more { color: var(--accent); }
+	ul { margin: 0; padding: 0; list-style: none; }
+	li button { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.8rem; width: 100%; padding: 0.1rem 0; border: 0; background: none; color: var(--ink); font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+	li button:hover .word-text { color: var(--accent); }
+	@media (max-width: 700px) {
+		.detail { padding-left: 0.7rem; }
+		td, th { padding-right: 0.7rem; }
+		li button { padding: 0.45rem 0; }
+		.acts .plain, .more { min-height: 44px; }
+	}
+</style>

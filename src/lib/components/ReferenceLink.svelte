@@ -91,8 +91,7 @@
 		>
 			{@render name()}
 		</span>
-	{/if}
-	{#if visible && hasCard}
+	{/if}{#if visible && hasCard}
 		<Tooltip {anchor} prefer="below" interactive={false}>
 			<span class="tooltip">
 			<span class="tooltip-head">

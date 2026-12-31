@@ -60,11 +60,13 @@ import {
 import {
 	PAGE_SIZE,
 	MIN_SEARCH_CHARS,
+	type CitedText,
 	type Language,
 	type Dialect,
 	type Lemma,
 	type LinkedLemma,
 	type Reference,
+	type TextDates,
 	type EntryTextBlock,
 	type CrossFamilyComparison,
 	type ListParams,
@@ -225,6 +227,10 @@ function sharedRows<T>(columns: string, table: string) {
 const tags = sharedRows<{ txt: string; forms: number }>('txt, forms', 'tags');
 const cognatesets = sharedRows<{ txt: string }>('txt', 'cogsets');
 const references = sharedRows<Reference>('*', '"references"');
+const citedTexts = sharedRows<CitedText & { words: number; firsts: number }>(
+	'id, title, author, year_from AS "from", year_to AS "to", circa, words, firsts',
+	'cited_texts'
+);
 
 const tagsOf = (blob: Uint8Array | null): string[] => readVarints(blob).map((rid) => tags.get(rid)?.txt ?? '');
 /** Words with a tag that passes the test. */
@@ -306,6 +312,8 @@ interface Extras {
 	subCounts?: boolean;
 	/** `variants`: its variant forms */
 	variants?: boolean;
+	/** `dates`: the texts that it is cited from */
+	dates?: boolean;
 }
 
 /** The words with these rids, in the order given. */
@@ -317,10 +325,11 @@ async function lemmasByRids(rids: number[], extras: Extras = {}): Promise<HLemma
 		loadIds(rids)
 	]);
 	for (const r of rows) if (far.has(r.rid)) remember(r.origin_rid!, far.get(r.rid)!.id);
-	const [lemmas, near, dependents] = await Promise.all([
+	const [lemmas, near, dependents, dates] = await Promise.all([
 		hydrate(rows),
 		extras.origins ? linkedWords(rows.map((r) => (far.has(r.rid) ? null : r.origin_rid))) : null,
-		extras.subCounts || extras.variants ? dependentsOf(rows, !!extras.variants) : null
+		extras.subCounts || extras.variants ? dependentsOf(rows, !!extras.variants) : null,
+		extras.dates ? datesOf(rids) : null
 	]);
 	if (near)
 		lemmas.forEach((l, i) => {
@@ -334,8 +343,37 @@ async function lemmasByRids(rids: number[], extras: Extras = {}): Promise<HLemma
 			l.reflex_sub_count = related(REL_REFLEX).length;
 			if (extras.variants) l.variants = related(REL_VARIANT).map((rid) => dependents.variants.get(rid)!);
 		}
+	if (dates) for (const l of lemmas) l.dates = dates.get(l.rid);
 	const byRid = new Map(lemmas.map((l) => [l.rid, l]));
 	return rids.map((rid) => byRid.get(rid)).filter((l): l is HLemma => !!l);
+}
+
+/** Every text that some word is cited from, in the order of their dates, with the number of words. */
+export const getCitedTexts = async () => (await citedTexts.all()).filter((text) => text.words);
+
+/** The texts that these words are cited from. Words without any are missing. */
+async function datesOf(rids: number[]): Promise<Map<number, TextDates>> {
+	type Row = { rid: number; texts: Uint8Array; year_from: number | null; year_to: number | null };
+	const [rows] = await Promise.all([
+		query<Row>(`SELECT * FROM attestations WHERE rid IN ${IN_JSON}`, [jsonList(rids)], rids),
+		citedTexts.all()
+	]);
+	return new Map(
+		rows.map(({ rid, year_from, year_to, texts }) => {
+			const cited = readVarints(texts).map((text) => citedTexts.get(text)!);
+			const dated = cited.filter(({ to }) => to !== null);
+			const first = (year: 'from' | 'to') => (dated.length ? Math.min(...dated.map((text) => text[year]!)) : null);
+			return [rid, { from: year_from ?? first('from'), to: year_to ?? first('to'), texts: cited }];
+		})
+	);
+}
+
+/** The texts that the dictionaries cite these words from, and the years of the first citation. Takes
+ *  public ids. Words for which no text is known are missing, and years are null if none has a date. */
+export async function getTextDates(ids: string[]): Promise<Map<string, TextDates>> {
+	const rids = await Promise.all(ids.map((id) => ridById.get(id) ?? findWord(id)));
+	const dates = await datesOf(unique(rids));
+	return new Map(ids.flatMap((id, i) => (dates.has(rids[i]!) ? [[id, dates.get(rids[i]!)!]] : [])));
 }
 
 /** How each child of these words is related to it, and the variants among them. */
@@ -689,13 +727,14 @@ interface ListOpts {
 	mode: Mode;
 	languageId?: string;
 	referenceId?: string;
+	textId?: string; // the words that are cited from this text, each with its dates
 	conceptId?: string; // restrict to entries expressing this Concepticon concept
 	params: ListParams;
 	withOrigin?: boolean; // attach origin_lemma (not in mode 'entries')
 }
 
 export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
-	const { mode, languageId, referenceId, conceptId, params } = opts;
+	const { mode, languageId, referenceId, textId, conceptId, params } = opts;
 	const page = Math.max(1, params.page ?? 1);
 	const offset = (page - 1) * PAGE_SIZE;
 	const [filters] = await Promise.all([filtersOf(params, mode), loadLanguages()]);
@@ -705,7 +744,7 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 	let rids: number[];
 	let matches: Map<number, { forms: number; langs: number }> | null = null;
 	const plain = !filters.length && !order && !conceptId && !params.loanSourcesOnly;
-	if (plain && (mode !== 'reflexes' || referenceId)) {
+	if (plain && (mode !== 'reflexes' || referenceId || textId)) {
 		// An unfiltered list is stored, in parts, so only the part with this page is read.
 		const [table, owner, total] = await storedList(opts);
 		count = total;
@@ -719,6 +758,10 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 		if (mode === 'entries') all.push(entryKind(params, conceptId));
 		if (mode === 'lexicon' && languageId) all.push({ listed: 'lang_lex', owners: [languageRid(languageId)] });
 		if (referenceId) all.push({ listed: 'ref_lex', owners: await referencesWhere((r) => r.id === referenceId) });
+		if (textId) {
+			const { rid } = await textWithId(textId);
+			all.push({ listed: params.earliestOnly ? 'text_firsts' : 'text_lex', owners: [rid] });
+		}
 		if (conceptId) {
 			matches = await conceptEtyma(conceptId);
 			all.push({ rows: [...matches.keys()] });
@@ -740,7 +783,7 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 
 	const rows = await (mode === 'entries'
 		? headsByRids(rids)
-		: lemmasByRids(rids, { origins: opts.withOrigin, subCounts: true }));
+		: lemmasByRids(rids, { origins: opts.withOrigin, subCounts: true, dates: !!textId }));
 	if (matches)
 		for (const r of rows) {
 			r.concept_match = matches.get(r.rid)?.forms ?? 0;
@@ -749,12 +792,19 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 	return { rows, count, page };
 }
 
+const textWithId = async (id: string) =>
+	(await citedTexts.all()).find((text) => text.id === id) ?? { rid: -1, words: 0, firsts: 0 };
+
 /** Which stored list an unfiltered view shows, and how long it is. */
 async function storedList(opts: ListOpts): Promise<[table: string, owner: number, count: number]> {
 	if (opts.referenceId) {
 		const [owner = -1] = await referencesWhere((r) => r.id === opts.referenceId);
 		const row = await queryOne<{ forms: number }>('SELECT forms FROM ref_stats WHERE ref_rid = ?', [owner]);
 		return ['ref_lex', owner, row?.forms ?? 0];
+	}
+	if (opts.textId) {
+		const { rid, words, firsts } = await textWithId(opts.textId);
+		return opts.params.earliestOnly ? ['text_firsts', rid, firsts] : ['text_lex', rid, words];
 	}
 	if (opts.mode === 'lexicon') {
 		const language = languagesById.get(opts.languageId ?? '');
