@@ -104,6 +104,27 @@ export interface Lemma {
 	origin_lemma?: LinkedLemma | null;
 	references?: Reference[];
 	ocr?: boolean | number; // reference-backed query flag for projections without hydrated references
+	dates?: TextDates; // hydrated: the texts that its dictionaries cite it from
+}
+
+/** When a text was written: the years between which it was, as far as that is known. Years before
+ *  the common era are negative, and there is no year 0. */
+export interface TextYears {
+	from: number | null; // null if the text has no date
+	to: number | null;
+	circa: number;
+}
+/** A text that dictionaries cite words from. */
+export interface CitedText extends TextYears {
+	id: string;
+	title: string;
+	author: string;
+}
+/** The texts that a word is cited from, and the years between which it is first cited. */
+export interface TextDates {
+	from: number | null; // null if none of the texts has a date
+	to: number | null;
+	texts: CitedText[]; // the earliest first, those without a date last
 }
 
 /** What lists show of a word that another one comes from. */
@@ -178,6 +199,7 @@ export interface ListParams {
 	sectionsOnly?: boolean; // CDIAL promoted section-forms (ids like 3643-2)
 	loanSourcesOnly?: boolean; // reflexes that are the source of borrowings into other languages
 	crossFamilyOnly?: boolean; // entries participating in at least one cross-family comparison
+	earliestOnly?: boolean; // of the words of a cited text, those that no earlier text is cited for
 	sort?: string; // "asc-<col>" | "desc-<col>"
 	page?: number;
 }
@@ -325,3 +347,41 @@ export type LanguageListRow = [
 	time: 0 | 1 | 2,
 	dialects: number
 ];
+
+/** A text in the list of them all. */
+export type TextListRow = [
+	id: string,
+	title: string,
+	author: string,
+	/** index in `TextList.languages` */
+	language: number,
+	kind: string,
+	from: number | null,
+	to: number | null,
+	circa: number,
+	words: number
+];
+export interface TextList {
+	/** how many different words are cited from them all */
+	words: number;
+	languages: string[];
+	/** in the order of their dates, those without one last */
+	texts: TextListRow[];
+}
+
+/** What the page of a text says about it. */
+export interface TextPage extends CitedText {
+	kind: string;
+	note: string;
+	language: { id: string; name: string } | null;
+	/** how many words are cited from it, and how many of them from no earlier text */
+	words: number;
+	firsts: number;
+	/** the works that its date comes from, with the place in each */
+	datedBy: { reference: Reference | null; id: string; pages: string }[];
+	/** the words by language and by the dictionaries that they are from, the most first */
+	languages: { id: string; name: string; words: number }[];
+	sources: { reference: Reference; words: number }[];
+	/** the texts before and after it, itself among them */
+	near: (CitedText & { language: string; words: number })[];
+}

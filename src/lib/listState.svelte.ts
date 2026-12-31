@@ -23,7 +23,15 @@ export interface ListState {
 
 export function createListState(
 	mode: 'reflexes' | 'entries' | 'lexicon',
-	opts: { languageId?: string; referenceId?: string; conceptId?: string; withOrigin?: boolean } = {}
+	opts: {
+		languageId?: string;
+		referenceId?: string;
+		textId?: string;
+		conceptId?: string;
+		withOrigin?: boolean;
+		/** searches always ignore accents, not only when the address says so */
+		relaxed?: boolean;
+	} = {}
 ): ListState {
 	let result = $state<ListResult | null>(null);
 	let loading = $state(true);
@@ -31,7 +39,11 @@ export function createListState(
 
 	// `url.searchParams` is off-limits during prerender; the interactive list is client-only anyway,
 	// so on the server we render an empty default frame and populate params after hydration.
-	const params = $derived(browser ? paramsFromUrl(page.url.searchParams) : {});
+	const params = $derived.by((): ListParams => {
+		if (!browser) return {};
+		const asked = paramsFromUrl(page.url.searchParams);
+		return opts.relaxed ? { ...asked, relaxed: true } : asked;
+	});
 
 	$effect(() => {
 		const p = params; // track
@@ -42,6 +54,7 @@ export function createListState(
 			mode,
 			languageId: opts.languageId,
 			referenceId: opts.referenceId,
+			textId: opts.textId,
 			conceptId: opts.conceptId,
 			params: p,
 			withOrigin: opts.withOrigin

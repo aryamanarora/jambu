@@ -9,7 +9,7 @@
  * Reads the same site database as the browser (scripts/site_db.py documents its tables), whole
  * from disk.
  *
- * PRERENDER_LIMIT (optional env): cap how many entry/meaning/language/reference pages are prerendered.
+ * PRERENDER_LIMIT (optional env): cap how many entry/meaning/language/reference/text pages are prerendered.
  * For fast LOCAL build smoke-tests only — production must prerender everything.
  */
 import Database from 'better-sqlite3';
@@ -44,7 +44,10 @@ import type {
 	Language,
 	LanguageListRow,
 	Lemma,
-	Reference
+	Reference,
+	TextList,
+	TextListRow,
+	TextPage
 } from '$lib/types';
 
 const DB_PATH = process.env.JAMBU_DB ?? '.dbwork/site.db';
@@ -190,6 +193,9 @@ export function allDialectIds(): { lang1: string }[] {
 export function allReferenceIds(): { ref: string }[] {
 	return limit(all<{ ref: string }>(`SELECT id AS ref FROM "references" ORDER BY short, id`));
 }
+
+export const allTextIds = (): { text: string }[] =>
+	limit(textRows().filter((text) => text.words)).map(({ id }) => ({ text: id }));
 
 // ---- single-record loads --------------------------------------------------
 
@@ -421,6 +427,94 @@ export function allReferenceCladeDistributions(): Record<string, { clade: string
 			];
 		})
 	);
+}
+
+// ---- the texts that dictionaries cite -------------------------------------
+
+type TextRow = Omit<TextPage, 'language' | 'datedBy' | 'languages' | 'sources' | 'near'> & {
+	rid: number;
+	language_id: string | null;
+	language: string | null;
+	date_source: string;
+};
+/** All texts in the order of their dates, those without one last. */
+const textRows = () =>
+	once('texts', () =>
+		all<TextRow>(
+			`SELECT t.rowid AS rid, t.id, title, author, kind, year_from AS "from", year_to AS "to", circa, date_source, note,
+			        words, firsts, l.id AS language_id, l.name AS language
+			 FROM cited_texts t LEFT JOIN languages l ON l.rowid = lang_rid ORDER BY t.rowid`
+		)
+	);
+
+/** Every text that some word is cited from. */
+export function textList(): TextList {
+	const languages: string[] = [];
+	const indexOf = (language: string) => {
+		if (!languages.includes(language)) languages.push(language);
+		return languages.indexOf(language);
+	};
+	const texts = textRows()
+		.filter((text) => text.words)
+		.map(({ id, title, author, language, kind, from, to, circa, words }): TextListRow => [
+			id, title, author, indexOf(language ?? ''), kind, from, to, circa, words
+		]);
+	return { words: one<{ n: number }>('SELECT count(*) AS n FROM attestations')!.n, languages, texts };
+}
+
+/** The works that a text has its date from, with their pages: `hastings2002[137];keay1920[52]`. */
+const dateSources = (text: TextRow) =>
+	[...text.date_source.matchAll(/([^;[]+)(?:\[([^\]]*)\])?/g)].map(([, source, pages]) => ({ id: source.trim(), pages: pages ?? '' }));
+
+/** The texts that have their date from a work, by date. */
+export const textsDatedBy = (reference: string) =>
+	textRows()
+		.filter((text) => text.words && dateSources(text).some(({ id }) => id === reference))
+		.map(({ id, title, author, from, to, circa }) => ({ id, title, author, from, to, circa }));
+
+/** How many texts before and after a text its page shows. */
+const NEAR = 4;
+
+export function getText(id: string): TextPage | null {
+	const row = textRows().find((text) => text.id === id);
+	if (!row) return null;
+	const { rid, language_id, language, date_source: _, ...text } = row;
+	const rids = all<{ data: Buffer }>(
+		'SELECT data FROM text_lex WHERE part BETWEEN ? AND ? ORDER BY part',
+		rid * LIST_PART,
+		(rid + 1) * LIST_PART - 1
+	).flatMap(({ data }) => readDeltas(data));
+	const most = (counts: Map<number, number>) => [...counts].sort((a, b) => b[1] - a[1]);
+	const [byLanguage, bySource] = [new Map<number, number>(), new Map<number, number>()];
+	const add = (counts: Map<number, number>, key: number) => counts.set(key, (counts.get(key) ?? 0) + 1);
+	for (const { lang_rid, refs } of all<{ lang_rid: number; refs: Buffer | null }>(
+		`SELECT lang_rid, refs FROM lem_core WHERE rid IN ${IN_JSON}`,
+		jsonList(rids)
+	)) {
+		add(byLanguage, lang_rid);
+		for (const ref of new Set(readVarints(refs))) add(bySource, ref);
+	}
+	const byId = once('references by id', () => new Map([...references().values()].map((r) => [r.id, r])));
+	const dated = textRows().filter((other) => other.words && other.to !== null);
+	const at = dated.findIndex((other) => other.id === id);
+	return {
+		...text,
+		language: language_id === null ? null : { id: language_id, name: language! },
+		datedBy: dateSources(row).map((source) => ({ reference: byId.get(source.id) ?? null, ...source })),
+		languages: most(byLanguage).map(([lang, words]) => {
+			const { id, name } = once('languages by rid', () =>
+				new Map(all<{ rid: number; id: string; name: string }>('SELECT rowid AS rid, id, name FROM languages').map((l) => [l.rid, l]))
+			).get(lang)!;
+			return { id, name, words };
+		}),
+		sources: most(bySource).map(([ref, words]) => ({ reference: references().get(ref)!, words })),
+		near:
+			at < 0
+				? []
+				: dated.slice(Math.max(0, at - NEAR), at + NEAR + 1).map(({ id, title, author, from, to, circa, language, words }) => ({
+						id, title, author, from, to, circa, words, language: language ?? ''
+					}))
+	};
 }
 
 // ---- global corpus stats --------------------------------------------------

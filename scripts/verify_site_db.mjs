@@ -6,7 +6,7 @@
  *
  * scripts/site_db.py writes the site database; this reads both with the code that the site and the
  * parity checks use, so an error in either codec shows up here too. It compares every word, id,
- * citation, text, link, comparison, alignment and meaning, and the lists that searches rely on.
+ * citation, text, link, comparison, alignment, meaning and date, and the lists that searches rely on.
  */
 import Database from 'better-sqlite3';
 import * as compact from './compact_codec.ts';
@@ -282,6 +282,49 @@ report('sound alignments');
 	for (const [rid, data] of rows) same(conceptsOf.get(rid), site.readVarints(data), () => `meanings of ${idOf[rid]}`);
 }
 report('meanings');
+
+// ── the texts that dictionaries cite ────────────────────────────────────────
+{
+	const of = "id, title, author, kind, year_from, year_to, circa, date_source, note, tags";
+	const texts = new Map(all(old, `SELECT rowid, language_id, ${of} FROM cited_texts`).map(([rowid, ...text]) => [rowid, text]));
+	const stored = all(now, `SELECT l.id, ${of.replace('id', 't.id')}, words, firsts FROM cited_texts t LEFT JOIN languages l ON l.rowid = lang_rid ORDER BY t.rowid`);
+	const byId = new Map(stored.map((text) => [text[1], text.slice(0, -2)]));
+	same(texts.size, stored.length, () => 'number of cited texts');
+	for (const [, text] of texts) same(text, byId.get(text[1]), () => `cited text ${text[1]}`);
+	const years = (text) => text.slice(5, 7);
+	/** Undated texts are last, and of the others the one that was surely there first. */
+	const later = (a, b) => (a[1] === null) - (b[1] === null) || a[1] - b[1] || a[0] - b[0];
+	for (let i = 1; i < stored.length; i++) same(true, later(years(stored[i - 1]), years(stored[i])) <= 0, () => `place of cited text ${stored[i][1]}`);
+	const [cited, first] = [new Map(), new Map()];
+	const found = new Map(all(now, 'SELECT rid, texts, year_from, year_to FROM attestations').map(([rid, ...rest]) => [rid, rest]));
+	const words = all(old, 'SELECT lemma_rid, year_from, year_to, texts FROM attestations').map(([rowid, ...rest]) => [ridOf[rowid], ...rest]);
+	same(words.length, found.size, () => 'words that are cited from texts');
+	const earliest = (list) => (list.length ? Math.min(...list) : null);
+	for (const [rid, from, to, data] of words.sort((a, b) => a[0] - b[0])) {
+		const own = compact.readVarints(data).map((rowid) => texts.get(rowid));
+		const [numbers, start, end] = found.get(rid) ?? [];
+		const read = site.readVarints(numbers).map((number) => stored[number - 1]);
+		same(own.map((text) => text[1]), read.map((text) => text[1]), () => `texts of ${idOf[rid]}`);
+		const dated = read.map(years).filter(([, last]) => last !== null);
+		const said = end === null ? [0, 1].map((i) => earliest(dated.map((range) => range[i]))) : [start, end];
+		same([from, to], said, () => `years of ${idOf[rid]}`);
+		if (redirected.has(rid)) continue;
+		for (const text of own) append(cited, text[1], rid);
+		if (years(own[0])[1] !== null) for (const text of own) if (!later(years(text), years(own[0]))) append(first, text[1], rid);
+	}
+	const total = (lists, id) => lists.get(id)?.length ?? 0;
+	for (const [, id, ...text] of stored) same([total(cited, id), total(first, id)], text.slice(-2), () => `words counted for ${id}`);
+	for (const [table, wanted] of [['text_lex', cited], ['text_firsts', first]]) {
+		const lists = new Map();
+		for (const [part, data] of all(now, `SELECT part, data FROM ${table} ORDER BY part`)) {
+			const { 1: id } = stored[Math.floor(part / site.LIST_PART) - 1];
+			for (const rid of site.readDeltas(data)) append(lists, id, rid);
+		}
+		same(wanted.size, lists.size, () => `lists in ${table}`);
+		for (const [id, rids] of wanted) same(rids, lists.get(id), () => `${table} of ${id}`);
+	}
+}
+report('cited texts');
 
 // ── lists ───────────────────────────────────────────────────────────────────
 {

@@ -55,6 +55,14 @@ differences between sorted values, zigzag marks a signed first value):
              with main = 2 holds that string and is not a text of its own
   concept_forms, form_concepts   meaning → words and word → meanings (ordered by name)
   concept_etyma  meaning → (rid delta, words, languages) for every headword its words come from
+  cited_texts  the texts that dictionaries cite words from, in the order in which they date a word: by
+             the year by which each was surely written, then by the first possible one, and undated
+             ones last. `words` is how many words are cited from the text, `firsts` how many of them
+             from no earlier text
+  text_lex, text_firsts   the rids of those words, like lang_lex (owner = rowid in cited_texts)
+  attestations  rid → the texts that a word is cited from, earliest first (varints), and the years
+             between which it is first cited: NULL if they are the earliest years of these texts, as
+             they nearly always are, since few quotations have a year of their own
   edges      key of the child → its links in the typed graph beside the accepted origin, with what
              pages show of the parent
   edges_down  key of the parent → the same links by their key in edges, with what pages show of the
@@ -351,6 +359,16 @@ CREATE TABLE texts (
 CREATE TABLE concept_forms (concept_id INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE concept_etyma (concept_id INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE form_concepts (rid INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE cited_texts (
+    id TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, lang_rid INTEGER, kind TEXT NOT NULL,
+    year_from INTEGER, year_to INTEGER, circa INTEGER NOT NULL, date_source TEXT NOT NULL,
+    note TEXT NOT NULL, tags TEXT NOT NULL, words INTEGER NOT NULL, firsts INTEGER NOT NULL
+);
+CREATE TABLE text_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE text_firsts (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE attestations (
+    rid INTEGER PRIMARY KEY, texts BLOB NOT NULL, year_from INTEGER, year_to INTEGER
+);
 CREATE TABLE edges (
     key INTEGER PRIMARY KEY, parent_rid INTEGER NOT NULL, kind INTEGER NOT NULL,
     rank INTEGER NOT NULL, pos INTEGER, note TEXT,
@@ -888,7 +906,45 @@ def build(source: str, target: str) -> None:
     many("INSERT INTO concept_etyma VALUES (?,?)", sorted(etyma_of))
     many("INSERT INTO form_concepts VALUES (?,?)", ((r, varints(concepts_of[r])) for r in sorted(concepts_of)))
 
-    # 13. Sound alignments. A cell was a (pair, neighbours) id; the neighbours are simply the
+    # 13. The texts that dictionaries cite, and the words cited from each.
+    cited_texts = [
+        (old, (end, start) if end is not None else None, text)
+        for old, end, start, *text in src.execute(
+            "SELECT t.rowid, year_to, year_from, t.id, title, author, l.rowid, kind, year_from, year_to,"
+            " circa, date_source, note, tags FROM cited_texts t LEFT JOIN languages l ON l.id = language_id"
+        )
+    ]
+    cited_texts.sort(key=lambda t: (t[1] is None, t[1], t[2][0]))
+    text_no = {old: number for number, (old, *_) in enumerate(cited_texts, 1)}
+    years_of = {number: years for number, (_, years, _) in enumerate(cited_texts, 1)}
+    text_words: dict[int, list[int]] = defaultdict(list)
+    text_firsts: dict[int, list[int]] = defaultdict(list)
+    attested = []
+    for rid, start, end, data in sorted(
+        (rid_of[old], start, end, data)
+        for old, start, end, data in src.execute("SELECT lemma_rid, year_from, year_to, texts FROM attestations")
+    ):
+        cited = [text_no[text] for text in read_varints(data)]
+        dated = [years_of[text] for text in cited if years_of[text]]
+        if dated and (start, end) == (min(y[1] for y in dated), min(y[0] for y in dated)):
+            start = end = None
+        attested.append((rid, varints(cited), start, end))
+        if redirect[rid]:
+            continue
+        for text in cited:
+            text_words[text].append(rid)
+            if years_of[text] and years_of[text] == years_of[cited[0]]:
+                text_firsts[text].append(rid)
+    many("INSERT INTO attestations VALUES (?,?,?,?)", attested)
+    many(
+        f"INSERT INTO cited_texts VALUES ({','.join('?' * 13)})",
+        ((*text, len(text_words[no]), len(text_firsts[no])) for no, (_, _, text) in enumerate(cited_texts, 1)),
+    )
+    for table, lists in ("text_lex", text_words), ("text_firsts", text_firsts):
+        many(f"INSERT INTO {table} VALUES (?,?)", (r for k in sorted(lists) for r in list_rows(k, lists[k])))
+    log(f"{len(attested):,} words cited from {len(cited_texts)} texts")
+
+    # 14. Sound alignments. A cell was a (pair, neighbours) id; the neighbours are simply the
     #     segments next to it, so only the pair is kept.
     cells = read_varints(src.execute("SELECT data FROM cells").fetchone()[0])
     pair_of_cell = cells[0::2]
@@ -929,7 +985,7 @@ def build(source: str, target: str) -> None:
         roots[lang_of[rid]] += [len(reflex_langs[rid]), *sorted(reflex_langs[rid])]
     many("INSERT INTO root_langs VALUES (?,?)", ((f, varints(values)) for f, values in sorted(roots.items())))
 
-    # 14. How headwords and their descendants are spelled, for the search box.
+    # 15. How headwords and their descendants are spelled, for the search box.
     loan_tags = {no for old, no in tag_no.items() if tag_text[old - 1] == "loanword" or tag_text[old - 1].startswith("loan:")}
     tagged_loan = {
         rid
@@ -979,7 +1035,7 @@ def build(source: str, target: str) -> None:
     many("INSERT INTO spellings VALUES (?,?,?,?,?,?,?,?,?,?)", sorted(spelling_rows, key=lambda row: row[:2]))
     log(f"{len(spelling_rows):,} spellings of headwords and their descendants")
 
-    # 15. Everything small.
+    # 16. Everything small.
     entry_langs = {
         lang_of[rid]
         for rid in range(1, n + 1)

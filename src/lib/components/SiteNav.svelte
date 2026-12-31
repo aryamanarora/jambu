@@ -9,11 +9,13 @@
 	import DbStatusMenu from './DbStatusMenu.svelte';
 	import Favorites from './Favorites.svelte';
 
+	/** `wide` ones stand in the More menu instead where the line is too short for them all. */
 	const tabs = [
 		{ href: '/entries', label: 'Words' },
 		{ href: '/concepts', label: 'Meanings' },
 		{ href: '/languages', label: 'Languages' },
 		{ href: '/correspondences', label: 'Sounds' },
+		{ href: '/texts', label: 'Texts', wide: true },
 		{ href: '/references', label: 'Sources' }
 	];
 	const more = [
@@ -65,11 +67,16 @@
 
 <nav aria-label="Pages">
 	{#each tabs as tab (tab.href)}
-		<a href="{base}{tab.href}" aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
+		<a href="{base}{tab.href}" class:wide={tab.wide} aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
 	{/each}
 	<details class="more-menu" bind:open bind:this={menu}>
-		<summary class:current={more.some((item) => isCurrent(item.href))}>More</summary>
+		<summary class:current={more.some((item) => isCurrent(item.href))} class:holds={tabs.some((tab) => tab.wide && isCurrent(tab.href))}>
+			More
+		</summary>
 		<div class="more-panel">
+			{#each tabs.filter((tab) => tab.wide) as tab (tab.href)}
+				<a class="menu-row short" href="{base}{tab.href}" aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
+			{/each}
 			{#each more as item (item.href)}
 				<a class="menu-row" href="{base}{item.href}" aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a>
 			{/each}
@@ -131,6 +138,19 @@
 		margin: 0.35rem 0.6rem;
 		border: 0;
 		border-top: 1px solid var(--border);
+	}
+	@media (min-width: 861px) {
+		.short {
+			display: none;
+		}
+	}
+	@media (max-width: 860px) {
+		.wide {
+			display: none;
+		}
+		summary.holds {
+			color: var(--plum-2);
+		}
 	}
 	@media (max-width: 760px) {
 		nav {

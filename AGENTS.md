@@ -104,6 +104,12 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,
   variants, and loans. Rank≥2 alternate etymologies are excluded from the chain and surfaced
   as the "also proposed" line (`getAlternates`).
+- **Texts.** `/texts` lists the texts that dictionaries cite words from, `/texts/[text]` the words of
+  one. A word has the date of the earliest text that it is cited from (`getTextDates` in `query.ts`,
+  `EarliestText.svelte`). Say “earliest text cited”, never “first attested”: the word may be older,
+  and the dictionaries did not read everything. A text's years are the range in which it was written,
+  so the text that dates a word is the one with the earliest *last* year. Texts without words are
+  left out everywhere, and undated ones come last.
 - **Known prod caveat**: the unified entry page relies on dev/build SSR for arbitrary reflex IDs.
   Non-prerendered reflex IDs need a **client-fetch fallback** wired up before deploy — verify this
   is in place if you touch that route or ship.
@@ -115,6 +121,7 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
 - `src/lib/clades.ts` (`CLADE_COLORS`, `CLADE_ORDER`) + `src/lib/cladeTree.ts` (GROUP/SUPER
   hierarchy) + `src/lib/branches.ts` (families and branches on the maps and in lists)
   ↔ `../data/cldf/languages.csv` Clade column.
+- `src/lib/texts.ts` (`KINDS`) ↔ the kinds of texts in `../data/cldf/texts.csv`.
 - `src/lib/tags.ts` (`ERA_TAGS`, tag categories/names) ↔ `../data/tags.py` + `sanskrit_works.tsv`.
 
 ## Conventions
@@ -145,6 +152,8 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`.
+- Time lines (`/texts` and its pages) are thin grey lines on an axis with round years, purple only for
+  the text that is chosen. On a phone they scroll sideways below names that stay in place.
 
 ## Changelog (required for every push)
 

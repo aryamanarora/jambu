@@ -48,8 +48,8 @@ export type Filter =
 	| { digits: string; div?: number; mod?: number; contains: string }
 	/** exactly these rows */
 	| { rows: number[] }
-	/** the words of these languages or sources, from their stored lists */
-	| { listed: 'lang_lex' | 'ref_lex'; owners: number[] }
+	/** the words of these languages or sources or cited texts, from their stored lists */
+	| { listed: 'lang_lex' | 'ref_lex' | 'text_lex' | 'text_firsts'; owners: number[] }
 	/** words whose origin (always a headword) satisfies a filter on `heads` */
 	| { origin: Filter }
 	/** retired entries that only point elsewhere */
@@ -107,13 +107,14 @@ const INDEXES = { gloss: ['gloss_words', 'gloss_lex'], notes: ['note_words', 'no
 const TEXTS = ['word', 'phonemic', 'gloss', 'notes', 'variant_forms', 'parent_words', 'comparison_words'];
 /** Tables with rows for single words, and how far apart the keys of neighbouring words are. */
 const WORD_TABLES = new Map([
-	...['lem_core', 'lem_word', 'lem_gloss', 'far_origins', 'heads', 'heads_more', 'alignment', 'form_concepts'].map(
-		(name) => [name, 1] as const
-	),
+	...[
+		...['lem_core', 'lem_word', 'lem_gloss', 'far_origins', 'heads', 'heads_more', 'alignment', 'form_concepts'],
+		'attestations'
+	].map((name) => [name, 1] as const),
 	...['texts', 'edges', 'edges_down', 'comparisons', 'compared'].map((name) => [name, SLOTS] as const)
 ]);
 /** Those that only lists read. */
-const LIST_TABLES = ['heads', 'heads_more'];
+const LIST_TABLES = ['heads', 'heads_more', 'attestations'];
 
 const NONE = -1;
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;
