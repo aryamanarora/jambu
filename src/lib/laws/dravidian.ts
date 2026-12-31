@@ -66,7 +66,8 @@ export function dravidianRoot(word: string, lang: string): Root | null {
 	// Kota: the i or e of the next syllable is heard before the consonant
 	const early = lang === 'Kota' && cons.length > 1 && cons[0] === 'y' && 'ṛrlḷṇnṭtcjd'.includes(cons[1]);
 	if (early) cons = cons.slice(1);
-	// a nasal is spoken where the stop after it is
+	// a nasal is spoken where the stop after it is, also where the source writes ṁ for it: aṁṭu is aṇṭu
+	cons = cons.map((x, k) => (!'ṁṃ'.includes(x) ? x : k + 1 < cons.length && (VELAR + PALATAL + RETROFLEX + 'tdṯḏ').includes(cons[k + 1]) ? 'n' : 'm'));
 	for (let k = 0; k + 1 < cons.length; k++) {
 		const stop = cons[k + 1];
 		if (!('nŋ'.includes(cons[k]) || ('ṇñ'.includes(cons[k]) && !(VELAR + LABIAL).includes(stop)))) continue;

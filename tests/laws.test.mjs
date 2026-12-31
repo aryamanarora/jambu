@@ -237,6 +237,10 @@ test('a Dravidian word is cut to its root, and to the vowel after it', () => {
 		['Tamil', 'kāṭu', 'kāṭ', ''], // this u only helps to speak
 		['Tamil', 'nañju', 'nañj', ''],
 		['Kannada', 'hāl', 'pāl', ''],
+		['Kannada', 'aṁṭu', 'aṇṭ', ''],
+		['Kannada', 'aṁgal', 'aŋg', 'a'],
+		['Kannada', 'eṁb', 'emb', ''],
+		['Telugu', 'ceṁ', 'cem', ''],
 		['Telugu', 'rēyi', 'rē', 'i', 'moved'],
 		['Telugu', 'koḍku', 'koḍ', '', 'joined'],
 		['Kota', 'kayṛ', 'kaṛ', 'i'], // the vowel after the root is heard before its last consonant
