@@ -10,6 +10,7 @@
 	import type { SelectOption } from '$lib/languageOptions';
 	import LemmaFilters from './LemmaFilters.svelte';
 	import LemmaList from './LemmaList.svelte';
+	import LoanBadge from './LoanBadge.svelte';
 	import RefList from './RefList.svelte';
 	import Tags from './Tags.svelte';
 	import EntryNumber from './EntryNumber.svelte';
@@ -151,7 +152,7 @@
 										>{@html highlightText(r.origin_lemma.language.name, [list.params.word, ...originLanguageHighlights], list.params.relaxed)}</span
 									> {/if}<a class="origin" href="{base}/entries/{r.origin_lemma.id}"
 									><FormWord word={r.origin_lemma.word} ocr={r.origin_lemma.ocr} highlight={[list.params.word, list.params.origin]} relaxed={list.params.relaxed} /> <EntryNumber id={r.origin_lemma.id} highlight={list.params.word} relaxed={list.params.relaxed} /></a
-								>
+								><LoanBadge lemma={r} />
 							{:else}<span class="faint">—</span>{/if}
 						</td>
 						<td class="muted" data-label="Meaning">{@html highlightHtml(safe(r.gloss), [list.params.word, list.params.gloss], list.params.relaxed) || '—'}</td>

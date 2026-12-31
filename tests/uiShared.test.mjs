@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alignmentGrid } from '../src/lib/alignmentGrid.ts';
 import { countListFilters, resultRange } from '../src/lib/listFilters.ts';
+import { isUntaggedLoan } from '../src/lib/loans.ts';
 import { referenceProgress, unetymologisedPercent } from '../src/lib/referenceStatus.ts';
 
 test('alignment preserves sparse ancestor columns and insertion order without changing input', () => {
@@ -39,4 +40,14 @@ test('source progress and percentages share unknown and empty states', () => {
 	assert.deepEqual(['Yes', 'Partial', 'No', null].map(referenceProgress), ['ok', 'warn', 'bad', 'bad']);
 	assert.equal(unetymologisedPercent(0, 0), '—');
 	assert.equal(unetymologisedPercent(3, 1), '33.3%');
+});
+
+test('a borrowed word is marked unless its own tags already call it a loan', () => {
+	const borrowed = (tags) => isUntaggedLoan({ relation: 'borrowed', tags });
+	assert.deepEqual([null, '', 'noun uncertain', 'loan-source'].map(borrowed), [true, true, true, true]);
+	assert.deepEqual(['noun loanword', 'loan:Arabic m', 'borrowing', 'borrowed:hin'].map(borrowed), [
+		false, false, false, false
+	]);
+	for (const relation of ['reflex', 'variant', 'unlinked', '', null])
+		assert.equal(isUntaggedLoan({ relation, tags: null }), false);
 });
