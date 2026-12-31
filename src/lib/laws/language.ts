@@ -15,10 +15,14 @@ export type Head = {
 	id: string;
 	set?: string; // for old words with several forms: what they have in common; they count as one
 	form: string; // in the spelling that the laws read, without an asterisk
+	/** Where only roots are compared: the root in it, and the vowels that may follow it, the usual one first. */
+	root?: string;
+	next?: string[];
 	source: string; // as the source writes it, where that is different
 	gloss: string;
 	stem: boolean;
 	star?: boolean; // attested nowhere
+	from?: string; // its language, if that is not the old language of the family but the one of a branch
 	proposed?: boolean; // Jambu's own suggestion, which nobody has judged yet
 	fresh?: boolean; // a set that is not in Jambu yet: shown, never counted
 	about?: string; // where the form comes from
@@ -36,17 +40,18 @@ export type Word = {
 	given?: Note; // the reason for an exception that comes with the data
 };
 
-/** An old word as it is written for a reader. */
-export const oldWord = (h: Head) => (h.star ? '*' : '') + h.form;
+/** An old word as the laws read it, written for a reader. */
+export const oldWord = (h: Head, form = h.form) => (h.star ? '*' : '') + form;
+/** The same as a headword: where the laws read only its root, it stands as in the dictionary. */
+export const headword = (h: Head) => (h.root !== undefined && h.source) || oldWord(h);
 /** What an old word is known by, whichever of its forms a later word goes back to. */
 export const setOf = (h: Head) => h.set ?? h.id;
 /** A later word as it is written for a reader. */
 export const newWord = (w: Word) => w.whole ?? w.form;
 /** What a word has after the root that is compared; null if the root is written differently in it. */
-export function afterRoot(w: Word): string | null {
-	if (!w.whole) return '';
-	const [whole, root] = [w.whole.normalize('NFD'), w.form.normalize('NFD')];
-	return whole.startsWith(root) && !/^\p{M}/u.test(whole.slice(root.length)) ? whole.slice(root.length).normalize('NFC') : null;
+export function afterRoot(word: string, root: string): string | null {
+	const [w, r] = [word.replace(/^\*/, '').normalize('NFD'), root.normalize('NFD')];
+	return w.startsWith(r) && !/^\p{M}/u.test(w.slice(r.length)) ? w.slice(r.length).normalize('NFC') : null;
 }
 
 /** Without the accent marks. */
@@ -66,10 +71,15 @@ const VERB = [
 	['itr̩', '-itr̩-'], ['iya', '-iya-'], ['in', '-in-'], ['ira', '-ira-'], ['itavya', '-itavya-']
 ];
 
+/** A reason that lies in how a word is built or written: its kind, and what to say. */
+export type Built = [kind: string, text: string];
+
 export abstract class Language {
 	id: string;
 	name: string;
 	fam: Family;
+	/** Only the roots of its words are compared, so nothing in them is an ending. */
+	roots = false;
 	constructor(id: string, name: string, fam: Family) {
 		this.id = id;
 		this.name = name;
@@ -78,12 +88,20 @@ export abstract class Language {
 	/** Everything a word may be tested from, the most direct first. */
 	abstract readings(w: Word): Reading[];
 	/** A word of the dictionary in the spelling that the laws write; null for a part of a word. */
-	spell(word: string): string | null {
+	spell(word: string, _source?: string): string | null {
 		return word;
+	}
+	/** The word itself, where `spell` gives only its root. */
+	whole(_word: string): string {
+		return '';
 	}
 	/** The same stem with a suffix that the dictionary does not mention. Only asked when nothing else fits. */
 	others(_w: Word): Reading[] {
 		return [];
+	}
+	/** What the ending or the spelling of a word says about why it does not come out right. `outcome` runs the laws on another form. */
+	because(_w: Word, _out: number[], _target: number[], _outcome: (form: string) => number[]): Built | null {
+		return null;
 	}
 	/** Differences of spelling that say nothing about the sound. */
 	fold(w: number[]): number[] {

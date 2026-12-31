@@ -137,14 +137,6 @@ export function cladeFamily(clade: string): Family {
 	return 'Indo-Aryan'; // Old / Middle / New Indo-Aryan supers
 }
 
-/** The family of a proto-language id (as used on the Sounds page): PDr, PMu, PIr, PNur, Indo-Aryan. */
-export function protoFamily(proto: string): Family {
-	if (proto === 'PDr') return 'Dravidian';
-	if (proto === 'PMu') return 'Munda';
-	if (proto === 'PIr') return 'Iranian';
-	return 'Indo-Aryan'; // Indo-Aryan and PNur (Nuristani is Indo-Aryan)
-}
-
 /** Order a set of groups by the earliest clade they contain (roughly the canonical family order). */
 export function orderGroups(groups: string[], cladesOf: (g: string) => string[]): string[] {
 	return [...groups].sort(
