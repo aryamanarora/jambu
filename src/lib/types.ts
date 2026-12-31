@@ -312,3 +312,16 @@ export interface Coverage {
 	languages: [id: string, name: string][];
 	places: CoveragePlace[];
 }
+
+/** A language in the list of them all. */
+export type LanguageListRow = [
+	id: string,
+	name: string,
+	clade: string,
+	long: number | null,
+	lat: number | null,
+	words: number,
+	/** 0 spoken today, 1 old and known from texts, 2 reconstructed */
+	time: 0 | 1 | 2,
+	dialects: number
+];

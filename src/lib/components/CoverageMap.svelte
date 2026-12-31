@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { coastline, project, REGION_HEIGHT } from '$lib/coast';
+	import { land, project, REGION } from '$lib/coast';
 	import type { Coverage, CoveragePlace } from '$lib/types';
 
 	const FAR_WEST = 'Iranian'; // the one family that reaches far beyond South Asia
@@ -27,7 +27,7 @@
 				draw();
 			})
 			.catch(() => {}); // the page is complete without its map
-		coastline().then((path) => ((coast = path), draw())).catch(() => {});
+		land().then((path) => ((coast = path), draw())).catch(() => {});
 		const size = new ResizeObserver(draw);
 		size.observe(box);
 		const theme = new MutationObserver(draw);
@@ -61,7 +61,7 @@
 			pen.translate(dx, dy);
 			pen.scale(scale, scale);
 			pen.beginPath();
-			pen.rect(from, 0, to - from, REGION_HEIGHT);
+			pen.rect(from, 0, to - from, REGION.height);
 			pen.clip();
 			pen.lineJoin = 'round';
 			pen.lineWidth = 0.9 / scale;

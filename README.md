@@ -28,7 +28,7 @@ SQLite itself and fetches only the parts of the database that a page needs.
   it does. The changes stay in that browser, and the page can copy them in the form of those files.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
-    `/entries/[id]` (42k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (831) and
+    `/entries/[id]` (36k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (831) and
     `/concepts/[id]` (3,373) — each carries its headword, gloss, `<title>`, and meta so crawlers
     see content without JS.
   - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
@@ -39,7 +39,7 @@ SQLite itself and fetches only the parts of the database that a page needs.
 ```bash
 npm install
 npm run db:build       # the data that is live now → .dbwork/jambu.db
-npm run db:stage       # → .dbwork/site.db, checked against jambu.db → static/db/
+npm run db:stage       # → .dbwork/site.db, checked against jambu.db → static/db/, and .dbwork/meanings.db
 npm run dev
 ```
 
@@ -166,6 +166,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `scripts/site_db.py` — lays it out for the site; its header documents every table.
   `scripts/verify_site_db.mjs` compares each value with the original on every `db:stage`.
 - `scripts/pack_site_db.mjs` — cuts the site database into the files in `static/db/`.
+- `scripts/meaning_words.py` — chooses the everyday word of each language for each meaning, and the
+  older word that it comes from, for the maps of the meanings. Its header says how. It takes topics and
+  definitions from `scripts/concepticon.tsv`, a copy of the list of Concepticon.
 - `src/lib/sqlite.worker.ts` — the database thread: gets blocks from the device or the server.
   `engine.ts` runs queries, lists and searches on them, `pack.ts` finds and unpacks blocks,
   `pageCodec.ts` and `dbCodec.ts` read their contents, `blockStore.ts` keeps them on the device.
@@ -182,15 +185,16 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only.
   `scripts/cut_fonts.py` and `scripts/cut_text_font.py` make the cuts; run them again when new data
   brings new letters.
-- `src/lib/coast.json` — the coast on the front page, cut out of Natural Earth by `scripts/coast.py`.
+- `src/lib/coast.json` — the coasts on the maps, cut out of Natural Earth by `scripts/coast.py`.
+- `src/lib/areas.ts` — the land that each language gets on a map, and where its word stands.
 
 ## Notes
 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
   words of db-v40, pages opened just as fast. The first search of all forms from the home page
   reads the text of every form, so it does grow with the corpus.
-- The finished site is 1.04 GB with db-v41. The word pages are half of that and the pages of the
-  meanings a third, although `src/lib/conceptPack.ts` packs the words that they carry. GitHub
+- The finished site is 0.82 GB with db-v41. The word pages are more than half of that and the pages
+  of the meanings a fifth; each carries its words as one packed string (`src/lib/meaning.ts`). GitHub
   officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
   refuses sites over 10 GB and deployments that take longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,

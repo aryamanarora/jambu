@@ -68,6 +68,10 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
   names the current files and is baked into the build. The codecs in `src/lib/dbCodec.ts` MUST stay in
   sync with `scripts/site_db.py`. Bump `PACK_FORMAT` (`src/lib/pack.ts`, `scripts/pack_site_db.mjs`)
   when pages that are still open could not read the new files.
+- It ends with `npm run db:meanings`, which writes `.dbwork/meanings.db` from `jambu.db`: for each
+  meaning, the everyday word of every language and the older word that it comes from. The header of
+  `scripts/meaning_words.py` says how they are chosen. Only the build reads that file
+  (`src/lib/server/meanings.ts`); the pages of the meanings carry their part of it.
 - **CI** builds the DB from the commit in `data-version.json` and keeps it until that file or a build
   script changes. So a data change only reaches prod after the tables in `cldf/` were rebuilt and
   committed in moli-mandala/data, and `data-version.json` names that commit. See "Which data is live"
@@ -122,7 +126,8 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 These mirror data-side categories; if the pipeline adds/renames one, update here too:
 
 - `src/lib/clades.ts` (`CLADE_COLORS`, `CLADE_ORDER`) + `src/lib/cladeTree.ts` (GROUP/SUPER
-  hierarchy) ↔ `../data/cldf/languages.csv` Clade column.
+  hierarchy) + `src/lib/branches.ts` (families and branches on the maps and in lists)
+  ↔ `../data/cldf/languages.csv` Clade column.
 
 Tags have no copy here: `vite.config.ts` builds their names and groups into the site from the table
 `tag_names` of `.dbwork/jambu.db`, which holds `../data/cldf/tags.csv`. A new tag is a new row there.
@@ -130,7 +135,7 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
 ## Conventions
 
 - Run `npm run check` (svelte-check) and `npm test` before considering a change done; keep the check
-  at **0 errors** (there are 6 pre-existing warnings).
+  at **0 errors** (there are 4 pre-existing warnings).
 - Text fields (`word`, `gloss`, `notes`, etymology) may contain **hand-authored HTML** and are
   rendered as such — this is intentional (trusted, curated content), matches the original site.
 - `FilterCell.svelte` supports an optional picker (pickerKey/pickerOptions/…) rendered first in a
@@ -149,6 +154,12 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   dictionary gave it (`EntryNumber.svelte`).
 - `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
   of every page (what it finds comes from `src/lib/suggest.ts`).
+- A search inside a page stands apart from its contents, in a strip with one field for each part of
+  an entry (`FieldSearch.svelte`).
+- `AreaMap.svelte` draws the maps of the meanings and of the languages: a pale area for each language
+  in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
+  same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
+  around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`.
 
 ## Changelog (required for every push)
 

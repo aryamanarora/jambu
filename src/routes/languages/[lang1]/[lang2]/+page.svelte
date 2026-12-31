@@ -169,7 +169,7 @@
 {:else}
 	<section class="comparison-hero">
 		<div class="hero-main">
-			<a class="back-link" href="{base}/languages">← Language atlas</a>
+			<a class="back-link" href="{base}/languages">← All languages</a>
 			<p class="eyebrow">Language comparison</p>
 			<div class="title-line">
 				<h1>{lang1.name} <span>and</span> {lang2.name}</h1>

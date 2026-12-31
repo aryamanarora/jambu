@@ -1,18 +1,15 @@
 <script lang="ts">
-	import ConceptAtlas from '$lib/components/ConceptAtlas.svelte';
-	import { unpackConcept } from '$lib/conceptPack';
+	import Meaning from '$lib/components/Meaning.svelte';
 
 	let { data } = $props();
-	const detail = $derived(unpackConcept(data));
-	const concept = $derived(detail.concept);
 </script>
 
 <svelte:head>
 	<title>Meanings — Jambu</title>
 	<meta
 		name="description"
-		content="Map the etyma expressing a meaning across the languages of South Asia, starting from {concept.name}."
+		content="Maps of the words for more than 3,000 meanings in the languages of South Asia, coloured by the older words that they come from."
 	/>
 </svelte:head>
 
-<ConceptAtlas {detail} />
+<Meaning data={data.meaning} />

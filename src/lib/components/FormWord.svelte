@@ -26,31 +26,17 @@
 
 <style>
 	.ocr-word {
-		text-decoration-line: underline;
-		text-decoration-style: dotted;
-		text-decoration-color: #b97812;
-		text-decoration-thickness: 1.5px;
-		text-underline-offset: 0.18em;
-		background: color-mix(in srgb, #e8a62a 10%, transparent);
-		border-radius: 2px;
+		text-decoration: underline dotted var(--muted) 1px;
+		text-underline-offset: 0.2em;
 	}
 	.ocr-badge {
 		position: relative;
-		display: inline-flex;
-		align-items: center;
-		margin-left: 0.32rem;
-		padding: 0.08rem 0.34rem;
-		border: 1px solid color-mix(in srgb, #b97812 55%, transparent);
-		border-radius: var(--radius-sm);
-		background: color-mix(in srgb, #e8a62a 16%, var(--surface));
-		color: color-mix(in srgb, #8b5708 88%, var(--ink));
+		margin-left: 0.3rem;
+		color: var(--muted);
 		font-family: var(--font-text);
 		font-size: 0.8rem;
 		font-style: normal;
-		font-weight: 700;
-		line-height: 1.25;
-		letter-spacing: 0.055em;
-		vertical-align: 0.14em;
+		font-weight: 400;
 		white-space: nowrap;
 		cursor: help;
 	}

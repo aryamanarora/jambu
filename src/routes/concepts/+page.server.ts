@@ -1,15 +1,15 @@
 import { error } from '@sveltejs/kit';
-import { packConcept } from '$lib/conceptPack';
-import { defaultConceptId, getConceptDetail } from '$lib/server/db';
+import { meaning, meaningList } from '$lib/server/meanings';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
 
-// /concepts is the atlas. With no concept named it opens on the most widely attested one; the
-// picker in its header changes concepts from there, and /concepts/browse still lists them all.
+// The list of all meanings. Where there is room beside it, it opens with 'village' or, should that
+// ever be gone, with the meaning that the most languages have a word for.
+const VILLAGE = 930;
+
 export const load: PageServerLoad = () => {
-	const id = defaultConceptId();
-	const detail = id ? getConceptDetail(id) : null;
-	if (!detail) throw error(404, 'No concepts available');
-	return packConcept(detail);
+	const first = meaning(VILLAGE) ?? meaning(meaningList().meanings[0]?.[0]);
+	if (!first) throw error(404, 'No meanings available');
+	return { meaning: first };
 };

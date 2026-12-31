@@ -457,6 +457,20 @@ export async function getConceptReflexes(entryId: string, conceptId: string): Pr
 	);
 }
 
+/** The words that one language has for a meaning, with their origins and sources. */
+export async function getWordsForMeaning(conceptId: number, languageId: string): Promise<Lemma[]> {
+	const [forms] = await Promise.all([
+		queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [conceptId]),
+		loadLanguages()
+	]);
+	if (!forms) return [];
+	const { rids } = await select({
+		from: 'lem',
+		where: { all: [{ rows: readDeltas(forms.data) }, { listed: 'lang_lex', owners: [languageRid(languageId)] }] }
+	});
+	return lemmasByRids([...rids], { origins: true });
+}
+
 // ---- filters ---------------------------------------------------------------
 
 type Mode = 'reflexes' | 'entries' | 'lexicon';

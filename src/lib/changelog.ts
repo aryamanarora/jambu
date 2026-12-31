@@ -37,7 +37,6 @@ export const changelog: ChangelogEntry[] = [
 			"The accent filter on the “Sound correspondences” page finds the accents of Old Indo-Aryan again.",
 			"Sources are now named by the year in which they appeared, and not by a year that their citation mentions in passing.",
 			"The page of Koda shows its sources in a ring again, like the pages of the other languages. The ring was missing because two of the sources have the same short name.",
-			"The list of all meanings opens in half a second instead of three. It shows the first 200 at once and the others as you scroll.",
 			"Added the Iranian family: 61 languages in six groups (Old, Middle, Southwestern, Northwestern and Eastern Iranian, and Pamir), 31 of them new to Jambu. They now have their own colours, their own branch in the language atlas and their own place in lists, instead of sitting under “Other”.",
 			"Added a Proto-Iranian layer from two dictionaries that are kept separate: 701 verbal roots with 12,960 cited forms from Cheung’s Etymological Dictionary of the Iranian Verb, and 587 headwords from volumes 1–3 of Rastorgueva and Edel’man’s Etymological Dictionary of the Iranian Languages. The cited forms in the latter are not included yet, and its English glosses are an editorial translation.",
 			"Added the Old Avestan Dictionary of Uesugi and Catt (1,198 headwords and 164 alternants) and Kamioka and Yamada’s Lari Basic Vocabulary (1,946 forms). The Lari forms were read from a scan, and unreviewed readings are marked uncertain.",
@@ -56,6 +55,10 @@ export const changelog: ChangelogEntry[] = [
 			"The pages of words show the same: how the sound laws lead from an old word to its descendants in these languages, law by law. The table of sound correspondences is still there, and the page of sound laws leads to it.",
 			"One search on every page finds old words, their descendants in any language, meanings, languages and sources while you type, and it forgives the spelling: gaanv finds gā̃v, shakkar finds śakkar. The key / leads to it.",
 			"A new front page: the search in the middle, and below it a map with a dot for every language and dialect that has a place. This list of news and how to cite Jambu are now on a page of their own.",
+			"Every meaning has a map of its own: each language has the land around it in the colour of the older word that its word for this meaning comes from, and its word stands in it. Choose an origin to see it alone, or a language to see all its words with their sources. Everything on the map is listed below it, by branch.",
+			"The languages are one map as well, from Iran to Vietnam. Families and branches beside it filter it, and it can be searched by language, by dialect or place, and by time.",
+			"The meanings and the languages have a search of their own, apart from the rest of the page, with one field for each part of an entry: the meaning, a word for it in any language, its topic. The list of all meanings now stands beside each of them.",
+			"Words that are no headwords themselves but live on in other languages, about 7,100 of them, always have a ready-made page now, such as the numbered parts of Turner’s articles. They open faster, and search engines can find them.",
 			"“Concepts” are called “Meanings” now."
 		],
 		ingested: {

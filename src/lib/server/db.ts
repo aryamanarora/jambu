@@ -9,7 +9,7 @@
  * Reads the same site database as the browser (scripts/site_db.py documents its tables), whole
  * from disk.
  *
- * PRERENDER_LIMIT (optional env): cap how many entry/language/reference pages are prerendered.
+ * PRERENDER_LIMIT (optional env): cap how many entry/meaning/language/reference pages are prerendered.
  * For fast LOCAL build smoke-tests only — production must prerender everything.
  */
 import Database from 'better-sqlite3';
@@ -17,7 +17,6 @@ import { statSync } from 'node:fs';
 import { dev } from '$app/environment';
 import { cladeFamily } from '$lib/cladeTree';
 import { CLADE_ORDER } from '$lib/clades';
-import { bestEtymologyGuess, type GuessForm } from '$lib/etymologyGuess';
 import {
 	aliasKey,
 	aliasLookup,
@@ -25,35 +24,25 @@ import {
 	hydrateLem,
 	idCandidates,
 	idSlot,
-	readChildren,
 	readDeltas,
 	readVarints,
 	COUNT_STEP,
-	FLAG_OCR,
 	ID_CHUNK,
 	KIND_COMPONENT,
 	KIND_DERIVED,
 	LEM_COLUMNS,
 	LIST_PART,
-	RELATION,
-	REL_UNLINKED,
-	REL_VARIANT,
 	SLOTS,
 	type Citation,
 	type RawLem
 } from '$lib/dbCodec';
 import type {
-	AttestationPlace,
-	ConceptAttestation,
-	ConceptBarGroup,
-	ConceptDetail,
-	ConceptEtymon,
-	ConceptRow,
 	Coverage,
 	CoveragePlace,
 	EntryTextBlock,
 	GlobalStats,
 	Language,
+	LanguageListRow,
 	Lemma,
 	Reference
 } from '$lib/types';
@@ -179,22 +168,22 @@ export const PRERENDER_LIMIT = process.env.PRERENDER_LIMIT
 	? parseInt(process.env.PRERENDER_LIMIT, 10)
 	: Infinity;
 
-function limit<T>(rows: T[]): T[] {
+export function limit<T>(rows: T[]): T[] {
 	return Number.isFinite(PRERENDER_LIMIT) ? rows.slice(0, PRERENDER_LIMIT) : rows;
 }
 
 // ---- id enumerations for prerender `entries()` ---------------------------
 
+/** The words whose pages are finished in advance: every headword, and every other word that another
+ *  language has a word from. The pages of the rest are drawn in the browser. */
 export function allEntryIds(): { entry: string }[] {
 	const parts = all<{ data: Buffer }>('SELECT data FROM entry_lex ORDER BY part');
-	return limit(parts.flatMap((part) => readDeltas(part.data))).map((rid) => ({ entry: idOf(rid) }));
-}
-
-/** The entries that get a file of their own: the headwords, and the words under them that have a
- * bar in the list of meanings. Any other word opens through the SPA fallback. */
-export function allEntryPages(): { entry: string }[] {
-	const inBars = allConcepts().flatMap((concept) => (concept.bars ?? []).map((bar) => ({ entry: bar.etymon })));
-	return limit([...new Map([...allEntryIds(), ...inBars].map((page) => [page.entry, page])).values()]);
+	const found = new Set(parts.flatMap((part) => readDeltas(part.data)));
+	const { language, origin } = words();
+	origin.forEach((older, rid) => {
+		if (older && language[older] && language[rid] && language[older] !== language[rid]) found.add(older);
+	});
+	return limit([...found]).map((rid) => ({ entry: idOf(rid) }));
 }
 
 export function allLanguageIds(): { lang1: string }[] {
@@ -207,291 +196,6 @@ export function allDialectIds(): { lang1: string }[] {
 
 export function allReferenceIds(): { ref: string }[] {
 	return limit(all<{ ref: string }>(`SELECT id AS ref FROM "references" ORDER BY short, id`));
-}
-
-export function allConceptIds(): { id: string }[] {
-	const rows = all<{ id: number }>(
-		`SELECT id FROM concepts WHERE form_count > 0 ORDER BY etyma_count DESC, name`
-	);
-	return limit(rows.map((r) => ({ id: String(r.id) })));
-}
-
-/** The concept the atlas opens on when no id is given: the most widely attested one. */
-export function defaultConceptId(): string | null {
-	const row = one<{ id: number }>(
-		`SELECT id FROM concepts WHERE form_count > 0 ORDER BY form_count DESC, name LIMIT 1`
-	);
-	return row ? String(row.id) : null;
-}
-
-// ---- concepts -------------------------------------------------------------
-
-const BAR_SEGMENTS = 16;
-const REFLEX_FAMILIES = ['Indo-Iranian', 'Dravidian', 'Other'] as const;
-
-function reflexFamily(clade: string | null): (typeof REFLEX_FAMILIES)[number] {
-	const family = clade ? cladeFamily(clade) : 'Other';
-	if (family === 'Indo-Aryan' || family === 'Iranian') return 'Indo-Iranian';
-	if (family === 'Dravidian') return 'Dravidian';
-	return 'Other';
-}
-
-/** The dictionary a numeric/prefixed etymon id comes from. */
-function etymonSource(id: string): string {
-	if (/^d\d/.test(id)) return 'DEDR';
-	if (/^m\d/.test(id)) return 'Munda';
-	if (/^r\d/.test(id)) return 'CDIAL'; // Sanskrit verbal roots (√…), the deepest IA etyma
-	if (/^\d/.test(id)) return 'CDIAL';
-	return 'other';
-}
-
-/** The words that express a concept, in display order. */
-const formsOfConcept = (id: number): number[] =>
-	readDeltas(one<{ data: Buffer }>('SELECT data FROM concept_forms WHERE concept_id = ?', id)?.data);
-
-export function allConcepts(): ConceptRow[] {
-	const concepts = all<ConceptRow>(
-		`SELECT id, name, category, etyma_count, unetym_count, lang_count, form_count
-		 FROM concepts WHERE form_count > 0 ORDER BY etyma_count DESC, name`
-	);
-	const langFamilies = new Map(
-		all<{ rid: number; clade: string | null }>('SELECT rowid AS rid, clade FROM languages').map((r) => [
-			r.rid,
-			reflexFamily(r.clade)
-		])
-	);
-	const { language, origin, flags } = words();
-	const barsOf = (counts: Map<number, number>) => {
-		const list = [...counts]
-			.map(([entry, n]) => ({ etymon: idOf(entry), n }))
-			.sort((a, b) => b.n - a.n || a.etymon.localeCompare(b.etymon));
-		return {
-			bars: list.slice(0, BAR_SEGMENTS),
-			rest: list.slice(BAR_SEGMENTS).reduce((sum, b) => sum + b.n, 0)
-		};
-	};
-	for (const c of concepts) {
-		// Count each concept-linked form under the immediate entry it belongs to.
-		const byImm = new Map<number, number>();
-		const byFamilyImm = new Map(REFLEX_FAMILIES.map((family) => [family, new Map<number, number>()]));
-		const familyUnetym = new Map(REFLEX_FAMILIES.map((family) => [family, 0]));
-		for (const rid of formsOfConcept(c.id)) {
-			const family = langFamilies.get(language[rid]) ?? 'Other';
-			if ((flags[rid] & RELATION) === REL_UNLINKED) {
-				familyUnetym.set(family, (familyUnetym.get(family) ?? 0) + 1);
-				continue;
-			}
-			const imm = origin[rid] || rid;
-			byImm.set(imm, (byImm.get(imm) ?? 0) + 1);
-			const familyCounts = byFamilyImm.get(family)!;
-			familyCounts.set(imm, (familyCounts.get(imm) ?? 0) + 1);
-		}
-		Object.assign(c, barsOf(byImm));
-		c.reflex_family_bars = REFLEX_FAMILIES.map(
-			(family): ConceptBarGroup => ({
-				family,
-				...barsOf(byFamilyImm.get(family)!),
-				unetym_count: familyUnetym.get(family) ?? 0
-			})
-		);
-	}
-	return concepts;
-}
-
-// Dialect tokens that carry coordinates, keyed by the token as it appears in lemma tags.
-const dialectPoints = () =>
-	once(
-		'dialects',
-		() =>
-			new Map(
-				all<{ token: string; name: string; lat: number; long: number }>(
-					'SELECT token, name, lat, long FROM dialects WHERE lat IS NOT NULL AND long IS NOT NULL'
-				).map((r) => [r.token, { name: r.name, lat: r.lat, long: r.long }])
-			)
-	);
-
-/**
- * Where a form should be plotted: one point per located dialect it is tagged with, falling back
- * to the language's own point when it carries no located dialect tag.
- */
-function placesFor(
-	tags: string[],
-	language: string | null,
-	lat: number | null,
-	long: number | null
-): AttestationPlace[] {
-	const points = dialectPoints();
-	const tagged = tags
-		.map((t) => {
-			const d = points.get(t);
-			return d && { key: t, name: `${language ?? '—'}: ${d.name}`, lat: d.lat, long: d.long };
-		})
-		.filter((p): p is AttestationPlace => !!p);
-	if (tagged.length) return tagged;
-	if (language && lat != null && long != null)
-		return [{ key: `language:${language}`, name: language, lat, long }];
-	return [];
-}
-
-/** The direct descendants of an etymon, for guessing. Kept, as an etymon serves many concepts. */
-const guessReflexes = (rid: number): GuessForm[] =>
-	once(`reflexes ${rid}`, () => {
-		const row = one<{ children: Buffer | null }>('SELECT children FROM lem_core WHERE rid = ?', rid);
-		return all<{ word: string; phonemic: string | null; lang_rid: number | null }>(
-			`SELECT word, phonemic, lang_rid FROM lem WHERE rid IN ${IN_JSON} AND link_rid IS NULL`,
-			jsonList(readChildren(rid, row?.children))
-		).map((r) => ({ word: r.word, phonemic: r.phonemic, language_id: languageIds().get(r.lang_rid ?? 0) ?? null }));
-	});
-
-export function getConceptDetail(id: string): ConceptDetail | null {
-	const concept = one<ConceptRow>(
-		`SELECT id, name, category, etyma_count, unetym_count, lang_count, form_count
-		 FROM concepts WHERE id = ?`,
-		id
-	);
-	if (!concept) return null;
-
-	const linked = all<{
-		rid: number;
-		word: string;
-		gloss: string;
-		phonemic: string | null;
-		flags: number;
-		origin_rid: number | null;
-		tags: Buffer | null;
-		language_id: string | null;
-		language: string | null;
-		clade: string | null;
-		color: string | null;
-		lat: number | null;
-		long: number | null;
-		lorder: number | null;
-		map_marker: string | null;
-	}>(
-		`SELECT l.rid, l.word, l.gloss, l.phonemic, l.flags, l.origin_rid, l.tags,
-		        lang.id AS language_id, lang.name AS language, lang.clade, lang.color, lang.lat, lang.long,
-		        lang."order" AS lorder, lang.map_marker
-		 FROM lem l LEFT JOIN languages lang ON lang.rowid = l.lang_rid
-		 WHERE l.rid IN ${IN_JSON}`,
-		jsonList(formsOfConcept(concept.id))
-	);
-	// by immediate etymon id (binary), then language order (NULLs first), then word
-	linked.sort((a, b) => {
-		const ea = idOf(a.origin_rid ?? a.rid);
-		const eb = idOf(b.origin_rid ?? b.rid);
-		if (ea !== eb) return ea < eb ? -1 : 1;
-		const la = a.lorder ?? -Infinity;
-		const lb = b.lorder ?? -Infinity;
-		if (la !== lb) return la - lb;
-		const wa = a.word ?? '';
-		const wb = b.word ?? '';
-		if (wa !== wb) return wa < wb ? -1 : 1;
-		return a.rid - b.rid;
-	});
-
-	// A variant's edge points at the form it varies, not at an etymon — so an alternate of a
-	// reflex would otherwise be grouped under that reflex, inventing an "etymon" that is really
-	// just another attestation. Resolve each variant through its target to the target's own
-	// etymon (and drop it into the unetymologised pile if the target has none).
-	const { origin, flags } = words();
-	/** The etymon a concept-linked row belongs under, or null if it has none. */
-	const etymonRidFor = (r: { rid: number; flags: number; origin_rid: number | null }): number | null => {
-		const relation = r.flags & RELATION;
-		if (relation === REL_UNLINKED) return null;
-		if (relation !== REL_VARIANT) return r.origin_rid ?? r.rid;
-		if (r.origin_rid == null || (flags[r.origin_rid] & RELATION) === REL_UNLINKED) return null;
-		// if the target is itself an entry (no origin), that entry is the etymon
-		return origin[r.origin_rid] || r.origin_rid;
-	};
-
-	const entryRids = new Set(linked.map(etymonRidFor).filter((rid): rid is number => rid != null));
-	const heads = new Map(
-		all<{ rid: number; word: string; gloss: string; flags: number; language: string | null; clade: string | null }>(
-			`SELECT l.rid, l.word, l.gloss, l.flags, lang.name AS language, lang.clade
-			 FROM lem l LEFT JOIN languages lang ON lang.rowid = l.lang_rid WHERE l.rid IN ${IN_JSON}`,
-			jsonList(entryRids)
-		).map((r) => [r.rid, r])
-	);
-
-	const byEtymon = new Map<number, ConceptEtymon>();
-	const unetym: ConceptAttestation[] = [];
-	const soundByForm = new Map<string, string>();
-	for (const r of linked) {
-		const formId = idOf(r.rid);
-		const att: ConceptAttestation = {
-			form_id: formId,
-			word: r.word,
-			gloss: r.gloss,
-			language_id: r.language_id,
-			language: r.language,
-			clade: r.clade,
-			color: r.color,
-			lat: r.lat,
-			long: r.long,
-			places: placesFor(readVarints(r.tags).map(tagOf), r.language, r.lat, r.long),
-			ocr: r.flags & FLAG_OCR ? 1 : 0,
-			// the curated per-language marker is a rhombus for historical and reconstructed
-			// languages and a circle for living ones — the same distinction the atlas draws
-			historical: (r.map_marker ?? '').includes('polygon')
-		};
-		soundByForm.set(formId, r.phonemic || r.word);
-		const entry = etymonRidFor(r);
-		if (entry == null) {
-			unetym.push(att);
-			continue;
-		}
-		let e = byEtymon.get(entry);
-		if (!e) {
-			const entryId = idOf(entry);
-			const head = heads.get(entry);
-			e = {
-				etymon: entryId,
-				word: head?.word || entryId,
-				gloss: head?.gloss ?? '',
-				source: etymonSource(entryId),
-				language: head?.language ?? null,
-				clade: head?.clade ?? null,
-				languages: [],
-				forms: [],
-				ocr: (head?.flags ?? 0) & FLAG_OCR ? 1 : 0
-			};
-			byEtymon.set(entry, e);
-		}
-		e.forms.push(att);
-		if (att.language && !e.languages.includes(att.language)) e.languages.push(att.language);
-	}
-	// ranked by how many languages attest the etymon, not how many forms: a single language with
-	// a dozen variant spellings is not better evidence than a dozen languages with one each
-	const etyma = [...byEtymon.values()].sort(
-		(a, b) => b.languages.length - a.languages.length || b.forms.length - a.forms.length
-	);
-	// A concept page may preview unlinked forms under a best-guess etymon. The candidate pool is
-	// deliberately only these already-attested etyma; this never proposes an etymon on semantic
-	// evidence from some other concept, and it remains a display-only suggestion.
-	if (unetym.length && byEtymon.size) {
-		const guessCandidates = [...byEtymon].map(([rid, etymon]) => ({
-			value: etymon.etymon,
-			headword: etymon.word,
-			reflexes: guessReflexes(rid)
-		}));
-		for (const form of unetym) {
-			const guess = bestEtymologyGuess(
-				{
-					word: form.word,
-					phonemic: soundByForm.get(form.form_id),
-					language_id: form.language_id
-				},
-				guessCandidates
-			);
-			if (guess)
-				form.best_guess = {
-					etymon: guess.value,
-					similarity: guess.similarity,
-					matched_word: guess.matchedWord
-				};
-		}
-	}
-	return { concept, etyma, unetym };
 }
 
 // ---- single-record loads --------------------------------------------------
@@ -646,6 +350,31 @@ export function getDialectLanguageId(id: string): string | null {
 
 export function allLanguages(): Language[] {
 	return all<Language>(`SELECT ${LANGUAGE_COLS} FROM languages ORDER BY "order", name`);
+}
+
+/** The list of all languages that have words, with their places to three decimals. */
+export function languageList(): LanguageListRow[] {
+	type Row = { id: string; name: string; clade: string; long: number | null; lat: number | null; words: number; marker: string | null; dialects: number };
+	const near = (degrees: number | null) => degrees && Math.round(degrees * 1000) / 1000;
+	return all<Row>(
+		`SELECT id, name, clade, long, lat, lemma_count AS words, map_marker AS marker,
+		        (SELECT count(*) FROM dialects d WHERE d.language_id = languages.id AND d.lemma_count > 0) AS dialects
+		 FROM languages WHERE lemma_count > 0 ORDER BY name, id`
+	).map(({ id, name, clade, long, lat, words, marker, dialects }) => {
+		// a rhombus marks what nobody speaks today
+		const time = /^(Proto|Pre)-/.test(name) ? 2 : (marker ?? '').includes('polygon') ? 1 : 0;
+		return [id, name, clade ?? '', near(long), near(lat), words, time, dialects];
+	});
+}
+
+/** The dialects of every language and where they were recorded, for the search of the list above. */
+export function dialectPlaces(): Record<string, string[]> {
+	const places: Record<string, string[]> = {};
+	for (const { language, dialect, location } of all<{ language: string; dialect: string; location: string | null }>(
+		'SELECT language_id AS language, dialect, location FROM dialects WHERE lemma_count > 0 ORDER BY language_id, dialect'
+	))
+		(places[language] ??= []).push(location?.startsWith(dialect) ? location : [dialect, location].filter(Boolean).join(', '));
+	return places;
 }
 
 export function getReferenceRow(id: string): Reference | null {

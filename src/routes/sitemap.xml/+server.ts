@@ -1,8 +1,9 @@
 import { allEntryIds, allLanguageIds, allReferenceIds } from '$lib/server/db';
+import { meaningIds } from '$lib/server/meanings';
 import { base } from '$app/paths';
 import { publishedPosts } from '$lib/blog';
 
-// Prerendered sitemap covering the citable canonical pages (entries, languages, references)
+// Prerendered sitemap covering the citable canonical pages (entries, meanings, languages, references)
 // plus the top-level list pages. Set SITE_URL in CI to your deployed origin.
 export const prerender = true;
 
@@ -13,6 +14,7 @@ export function GET() {
 		'/',
 		'/entries',
 		'/reflexes',
+		'/concepts',
 		'/languages',
 		'/references',
 		'/blogs',
@@ -20,6 +22,7 @@ export function GET() {
 		'/about',
 		...publishedPosts().map((post) => `/blogs/${post.slug}`),
 		...allEntryIds().map((e) => `/entries/${e.entry}`),
+		...meaningIds().map((id) => `/concepts/${id}`),
 		...allLanguageIds().map((l) => `/languages/${l.lang1}`),
 		...allReferenceIds().map((r) => `/references/${r.ref}`)
 	];
