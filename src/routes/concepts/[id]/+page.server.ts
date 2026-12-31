@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { packConcept } from '$lib/conceptPack';
 import { allConceptIds, getConceptDetail } from '$lib/server/db';
 import type { PageServerLoad } from './$types';
 
@@ -11,5 +12,5 @@ export function entries() {
 export const load: PageServerLoad = ({ params }) => {
 	const detail = getConceptDetail(params.id);
 	if (!detail) throw error(404, 'Concept not found');
-	return detail;
+	return packConcept(detail);
 };

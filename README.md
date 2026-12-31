@@ -171,8 +171,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
   words of db-v40, pages opened just as fast. The first search of all forms from the home page
   reads the text of every form, so it does grow with the corpus.
-- The finished site is 1.27 GB with db-v40, and the pages of the meanings are almost half of that.
-  GitHub officially supports 1 GB for a Pages site. It has published ours all the same, but it
+- The finished site is 1.06 GB with db-v41. The word pages are half of that and the pages of the
+  meanings a third, although `src/lib/conceptPack.ts` packs the words that they carry. GitHub
+  officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
   refuses sites over 10 GB and deployments that take longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).

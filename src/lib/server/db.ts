@@ -190,6 +190,13 @@ export function allEntryIds(): { entry: string }[] {
 	return limit(parts.flatMap((part) => readDeltas(part.data))).map((rid) => ({ entry: idOf(rid) }));
 }
 
+/** The entries that get a file of their own: the headwords, and the words under them that have a
+ * bar in the list of meanings. Any other word opens through the SPA fallback. */
+export function allEntryPages(): { entry: string }[] {
+	const inBars = allConcepts().flatMap((concept) => (concept.bars ?? []).map((bar) => ({ entry: bar.etymon })));
+	return limit([...new Map([...allEntryIds(), ...inBars].map((page) => [page.entry, page])).values()]);
+}
+
 export function allLanguageIds(): { lang1: string }[] {
 	return limit(all<{ lang1: string }>(`SELECT id AS lang1 FROM languages ORDER BY "order", name`));
 }

@@ -1,6 +1,14 @@
+<script module lang="ts">
+	// How many rows are drawn. Kept here, so that going back to the list finds the same place.
+	const STEP = 200;
+	let lastShown = STEP;
+</script>
+
 <script lang="ts">
+	import type { Action } from 'svelte/action';
 	import { base } from '$app/paths';
 	import { etymonSlotColor } from '$lib/etyma';
+	import { unpackConceptRow } from '$lib/conceptPack';
 	import { highlightText } from '$lib/render';
 	import { unicodeSearchIncludes } from '$lib/unicodeSearch';
 	import type { ConceptBarGroup, ConceptRow } from '$lib/types';
@@ -8,13 +16,24 @@
 	import SearchMatchToggle from '$lib/components/SearchMatchToggle.svelte';
 
 	let { data } = $props();
-	const concepts = data.concepts as ConceptRow[];
+	const concepts = data.concepts.map(unpackConceptRow);
 
 	let search = $state('');
 	let relaxed = $state(false);
 	let category = $state('all');
 	let sort = $state('etyma');
 	let splitByReflexFamily = $state(false);
+
+	// Every row has a bar of up to 18 links, so all 3,400 at once would keep the browser busy for
+	// seconds. The list starts with the first rows and grows as it is scrolled.
+	let shown = $state(lastShown);
+	$effect(() => { lastShown = shown; });
+	const restart = () => (shown = STEP);
+	const growWhenNear: Action = (node) => {
+		const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && (shown += STEP), { rootMargin: '2000px' });
+		observer.observe(node);
+		return { destroy: () => observer.disconnect() };
+	};
 
 	const categories = $derived(['all', ...new Set(concepts.map((c) => c.category).filter(Boolean))]);
 	const numericSearch = (value: number, query: string) =>
@@ -71,7 +90,7 @@
 	<SearchMatchToggle {relaxed} onToggle={(value) => (relaxed = value)} />
 	<label class="filter-control">
 		<span>Category</span>
-		<select bind:value={category}>
+		<select bind:value={category} onchange={restart}>
 			{#each categories as c}
 				<option value={c}>{c === 'all' ? 'All categories' : c}</option>
 			{/each}
@@ -79,7 +98,7 @@
 	</label>
 	<label class="filter-control">
 		<span>Sort results</span>
-		<select bind:value={sort}>
+		<select bind:value={sort} onchange={restart}>
 			<option value="etyma">Most etyma</option>
 			<option value="lang">Most languages</option>
 			<option value="form">Most forms</option>
@@ -98,7 +117,7 @@
 	searchLabel="Search all shown columns"
 	resultLabel={`${filtered.length.toLocaleString()} meanings`}
 	filterCount={(category !== 'all' ? 1 : 0) + (splitByReflexFamily ? 1 : 0) + (relaxed ? 1 : 0)}
-	onSearch={(value) => (search = value)}
+	onSearch={(value) => { search = value; restart(); }}
 	{filters}
 />
 
@@ -121,7 +140,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each filtered as c (c.id)}
+			{#each filtered.slice(0, shown) as c (c.id)}
 				<tr>
 					<td class="name-cell"><a href="{base}/concepts/{c.id}">{@html highlightText(c.name, search, relaxed)}</a></td>
 					<td class="muted" data-label="Category">{@html highlightText(c.category, [search, category !== 'all' ? category : ''], relaxed)}</td>
@@ -200,8 +219,16 @@
 		</tbody>
 	</table>
 </div>
+{#if shown < filtered.length}
+	<p class="more" use:growWhenNear>
+		<button type="button" onclick={() => (shown = filtered.length)}>Show all {filtered.length.toLocaleString()} concepts</button>
+	</p>
+{/if}
 
 <style>
+	.more { margin: 1rem 0; text-align: center; }
+	.more button { padding: 0.4rem 0.9rem; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 0.85rem; cursor: pointer; }
+	.more button:focus-visible { outline: 2px solid var(--plum-2); outline-offset: 2px; }
 	.lede {
 		color: var(--muted);
 		max-width: 60ch;

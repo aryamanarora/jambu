@@ -36,6 +36,7 @@ export const changelog: ChangelogEntry[] = [
 			"The accent filter on the “Sound correspondences” page finds the accents of Old Indo-Aryan again.",
 			"Sources are now named by the year in which they appeared, and not by a year that their citation mentions in passing.",
 			"The page of Koda shows its sources in a ring again, like the pages of the other languages. The ring was missing because two of the sources have the same short name.",
+			"The list of all concepts opens in half a second instead of three. It shows the first 200 at once and the others as you scroll.",
 			"Added the Iranian family: 61 languages in six groups (Old, Middle, Southwestern, Northwestern and Eastern Iranian, and Pamir), 31 of them new to Jambu. They now have their own colours, their own branch in the language atlas and their own place in lists, instead of sitting under “Other”.",
 			"Added a Proto-Iranian layer from two dictionaries that are kept separate: 701 verbal roots with 12,960 cited forms from Cheung’s Etymological Dictionary of the Iranian Verb, and 587 headwords from volumes 1–3 of Rastorgueva and Edel’man’s Etymological Dictionary of the Iranian Languages. The cited forms in the latter are not included yet, and its English glosses are an editorial translation.",
 			"Added the Old Avestan Dictionary of Uesugi and Catt (1,198 headwords and 164 alternants) and Kamioka and Yamada’s Lari Basic Vocabulary (1,946 forms). The Lari forms were read from a scan, and unreviewed readings are marked uncertain.",

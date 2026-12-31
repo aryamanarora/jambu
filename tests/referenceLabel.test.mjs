@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 
 // render.ts imports $app/paths and others without an extension, so load it the way the site does.
 const server = await createServer({
-	configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false },
+	configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false, watch: null },
 	optimizeDeps: { noDiscovery: true },
 	plugins: [{ name: 'paths', resolveId: (id) => (id === '$app/paths' ? '\0paths' : null), load: (id) => (id === '\0paths' ? "export const base = '';" : null) }]
 });
