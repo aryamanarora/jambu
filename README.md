@@ -182,8 +182,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/query.ts` — the query layer (port of the old Flask `search.py` + entry grouping).
 - `src/lib/laws/` — the sound laws: `laws.ts` reads and runs them, `lab.ts` tests a language,
   `explain.ts` looks for the smallest account of an exception, `source.ts` lists the families, and
-  `language.ts` says from which old form a word is tested. All of these also run in Node, but not
-  `labState.svelte.ts`, which holds what the page shows, and `site.ts`, which gets its files.
+  `language.ts` says from which old form a word is tested, with `dravidian.ts` and `munda.ts` for these
+  two families. All of these also run in Node, but not `labState.svelte.ts`, which holds what the page
+  shows, and `site.ts`, which gets its files.
 - `scripts/build_laws.mjs` — makes these files, in `static/laws/`: the words that the laws are tested
   on, and for each exception the laws that it does not follow. npm runs it after every `db:stage`;
   `npm run db:laws` runs it alone.

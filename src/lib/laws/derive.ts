@@ -8,12 +8,14 @@ import { ID, type Inventory } from './segments.ts';
 import { rank } from './verdict.ts';
 
 export type Found = { word: Word; r: Result };
-/** One form of the old word (with or without a suffix) in one language, and the words that go back to it. */
+/** One form of the old word (with or without a suffix) in one language, and the words that go back to it. Where only roots are compared, one outcome of the root. */
 export type Column = { lang: string; name: string; form: string; label: string; words: Found[]; out: number[]; steps: Map<Law, number[]>; lab: Lab };
 export type Cell = { from: number; span: number; form: number[]; changed: boolean };
 export type Line = { law: Law | null; cells: Cell[] };
 
 const key = (w: number[]) => w.join(' ');
+/** A line for each language instead of a column: where only roots are compared they start from different vowels, and more than twelve do not fit side by side. */
+export const inLines = (head: Head, langs: number) => head.root !== undefined || langs > 12;
 
 /** The columns of one language, the one with the most regular words first. */
 export function columnsOf(lab: Lab, words: Word[]): Column[] {
@@ -21,11 +23,12 @@ export function columnsOf(lab: Lab, words: Word[]): Column[] {
 	for (const word of words) {
 		const r = lab.test(word);
 		const { basis } = r.reading;
-		let c = by.get(basis.form);
+		const same = lab.lang.roots ? key(r.out) : basis.form;
+		let c = by.get(same);
 		if (!c) {
 			const steps = new Map<Law, number[]>();
 			for (const s of lab.steps(basis.form)) if (s.law) steps.set(s.law, s.form);
-			by.set(basis.form, (c = { lang: lab.lang.id, name: lab.lang.name, form: basis.form, label: basis.label, words: [], out: r.out, steps, lab }));
+			by.set(same, (c = { lang: lab.lang.id, name: lab.lang.name, form: basis.form, label: basis.label, words: [], out: r.out, steps, lab }));
 		}
 		c.words.push({ word, r });
 	}

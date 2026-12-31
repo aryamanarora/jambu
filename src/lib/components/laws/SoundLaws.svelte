@@ -185,7 +185,7 @@
 			<details class="how">
 				<summary>The books that the laws refer to</summary>
 				<div>
-					<p>The number after § is a paragraph of the book, the one after p. a page. It opens the scan at that place. Claude has looked the places up.</p>
+					<p>The number after § is a paragraph of the book, the one after p. a page. Where there is a free scan, the number opens it at that place. Claude has looked the places up.</p>
 					<dl>
 						{#each books as [name, { title, scan, pages }] (name)}<dt>{name}</dt><dd>{#if scan}<a href={scan.replace('{}', pages[1] ?? '1')} target="_blank" rel="noopener">{title}</a>{:else}{title}{/if}</dd>{/each}
 					</dl>

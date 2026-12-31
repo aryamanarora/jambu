@@ -9,6 +9,7 @@
 	import type { Snapshot } from '$lib/laws/labState.svelte';
 	import { lawHref, sources } from '$lib/laws/site';
 
+	const from = new Intl.ListFormat('en-GB').format(sources.map((s) => s.from));
 	const asked = (name: string) => (browser ? (page.url.searchParams.get(name) ?? '') : '');
 	const languages = sources.flatMap((s) => s.languages.map((l) => l.id));
 	const lang = languages.includes(asked('lang')) ? asked('lang') : 'H';
@@ -36,7 +37,7 @@
 	<title>Sound laws — Jambu</title>
 	<meta
 		name="description"
-		content="Sound laws that run on every word of Jambu, from Old Indo-Aryan to Pali, Prakrit and eight modern languages, with every exception listed. Change a law or write one and see what it does."
+		content="Sound laws that run on every word of Jambu, from {from} to {languages.length} later languages, with every exception listed. Change a law or write one and see what it does."
 	/>
 </svelte:head>
 

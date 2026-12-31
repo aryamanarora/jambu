@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 import sqlite3
 import sys
 import time
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -118,6 +120,7 @@ def build_base_schema(con: sqlite3.Connection) -> None:
         CREATE TABLE law_files (name TEXT PRIMARY KEY, text TEXT NOT NULL) WITHOUT ROWID;
         -- CLDF Original is an import-time transliteration source; no display/query path reads it.
         -- The rendered form is word, so omitting Original avoids shipping ~2.1M dead characters.
+        -- Only that of a reconstruction is kept, in its notes (see note_spelling).
         -- origin_lemma_id = the rank-1 (accepted) edge target: the actual variant target for
         -- variants, the loan source for borrowed forms. etymon_id = the attestation-tree root.
         -- relation = the rank-1 edge kind, or 'unlinked' for unetymologised imports.
@@ -335,6 +338,27 @@ def _parse_ref(src: str) -> list[tuple[str, str]]:
     return list(parsed)
 
 
+def note_spelling(row: dict[str, str], citation: str) -> str:
+    """How the author of a reconstruction writes it, as a sentence for its notes; '' if there is no more
+    to say than that an asterisk or a hyphen is missing.
+
+    The data spell the reconstructions of a family in one way and keep the author's spelling in Original.
+    Whoever quotes a form needs that one.
+    """
+    nfc = lambda form: unicodedata.normalize("NFC", form)
+    # Merriam and Fuls type the line below a letter after it: r_ for ṟ
+    original = nfc(re.sub(r"(?<=[a-z])_", "\u0331", row["Original"].replace("&lt;", "<"))).strip()
+    ours, theirs = (re.sub(r"[*\s]|-(?=[,/)\s]|$)", "", nfc(form)) for form in (row["Form"], original))
+    if not theirs or ours == theirs or not row["Form"].startswith("*"):
+        return ""
+    lines = [line.rstrip(".") for line in citation.replace("\\", "").split("\n")]
+    authors = [name.split()[-1] for name in re.split(r",? and |, ", lines[0])]
+    # the year of the work ends a line; without it, "Munda writes" would sound like the language
+    year = next(m[1] for line in lines if (m := re.search(r"\b(\d{4})(?:–\d+)?$", line)))
+    form = re.sub(r"([\\*_\[\]~`<>])", r"\\\1", "*" + original.lstrip("*"))  # notes are Markdown
+    return f"{' and '.join(authors)} ({year}) {'write' if authors[1:] else 'writes'} {form}."
+
+
 def load_edge_rows(cldf: Path) -> list[dict]:
     with (cldf / "edges.csv").open(encoding="utf-8") as f:
         return list(csv.DictReader(f))
@@ -354,6 +378,16 @@ def load_lemmas(
     lemma↔reference links."""
     with forms_csv.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+
+    reconstructed = {i for (i,) in con.execute("SELECT id FROM languages WHERE name LIKE 'Proto-%'")}
+    citations = dict(con.execute('SELECT id, source FROM "references"'))
+    for r in rows:
+        if r["Language_ID"] in reconstructed and r["Original"] and r["Source"]:
+            # An entry cites its dictionary first and the author of its headword last. DEDR reconstructs nothing, so
+            # an entry that cites nothing else does not say whose form it has.
+            author = _parse_ref(r["Source"])[-1][0]
+            if author != "dedr" and (note := note_spelling(r, citations[author])):
+                r["Description"] = "\n\n".join(filter(None, (note, r["Description"])))
 
     rank1: dict[str, tuple[str, str]] = {}
     # A survey compound (Pothwari baṛi pe̤n 'older sister' = baṛā + bhaginī) is attested by its
