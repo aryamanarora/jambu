@@ -94,6 +94,7 @@
 	const shown = $derived(lab.view === 'laws' ? 'words' : lab.view);
 	/** *words* between asterisks are set as words */
 	const inWords = (s: string) => s.split('*').map((text, i) => ({ text, word: i % 2 === 1 }));
+	const books = $derived(Object.entries(lab.file.books));
 </script>
 
 <div class="lab">
@@ -180,6 +181,17 @@
 				</p>
 			</div>
 		</details>
+		{#if books.length}
+			<details class="how">
+				<summary>The books that the laws refer to</summary>
+				<div>
+					<p>The number after § is a paragraph of the book, the one after p. a page. It opens the scan at that place. Claude has looked the places up.</p>
+					<dl>
+						{#each books as [name, { title, scan, pages }] (name)}<dt>{name}</dt><dd>{#if scan}<a href={scan.replace('{}', pages[1] ?? '1')} target="_blank" rel="noopener">{title}</a>{:else}{title}{/if}</dd>{/each}
+					</dl>
+				</div>
+			</details>
+		{/if}
 	{/if}
 </div>
 
@@ -220,8 +232,11 @@
 	.left, .right { min-width: 0; }
 	.right { scroll-margin-top: 0.5rem; }
 	.how { margin-top: 2.2rem; border-top: 1px solid var(--border); padding-top: 0.8rem; }
+	.how + .how { margin-top: 0.8rem; }
 	.how summary { cursor: pointer; }
 	.how div { max-width: 46rem; }
+	.how dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 1rem; margin: 0; }
+	.how dd { margin: 0; }
 
 	@media (min-width: 961px) {
 		.tabs { margin-left: calc(26rem + 2.5rem); }

@@ -2,6 +2,7 @@
 	// One law, unfolded: what it says, its formula to change, and what the change does to the words.
 	// Also used for a new law and for a recurring exception.
 	import { onDestroy, tick, untrack } from 'svelte';
+	import { pieces } from '$lib/laws/cited';
 	import { NOFILTER, reveal, type Draft, type Effect, type LabState, type Moved, type Place } from '$lib/laws/labState.svelte';
 	import { oldWord } from '$lib/laws/language';
 	import { lawsOf, oddOf, type Law } from '$lib/laws/laws';
@@ -18,7 +19,7 @@
 
 	// a component stands for one law, so that what is typed starts from it once
 	const first = untrack(() => ({
-		name: law?.name ?? draft?.name ?? '', note: law?.note ?? draft?.note ?? '', text: law?.text.trim() ?? draft?.text ?? '',
+		name: law?.name ?? draft?.name ?? '', note: law?.note ?? draft?.note ?? '', ref: law?.ref ?? '', text: law?.text.trim() ?? draft?.text ?? '',
 		kind: law?.fails?.kind ?? '', why: law?.fails?.note ?? ''
 	}));
 	const odd = $derived(law ? law.kind !== undefined : !!draft?.odd);
@@ -26,11 +27,12 @@
 	const was = untrack(() => ({ ...first, after: draft?.after ?? '', ...lab.typed<Partial<typeof first> & { after?: string }>(place) }));
 	let name = $state(was.name);
 	let note = $state(was.note);
+	let ref = $state(was.ref);
 	let text = $state(was.text);
 	let failKind = $state(was.kind);
 	let failNote = $state(was.why);
 	let after = $state(was.after);
-	let words = $state(false); // name and note are being edited
+	let words = $state(false); // name, note and reference are being edited
 	let help = $state(false);
 	let result = $state.raw<Effect | null>(null);
 	let places = $state.raw<Place[]>([]);
@@ -39,10 +41,10 @@
 	let all = $state({ gained: false, lost: false });
 	let wait: ReturnType<typeof setTimeout> | undefined;
 
-	const parsed = $derived(lab.parse(text, { ...(law ?? { id: 'new', stage: '', sel: lab.lang, date: '', ref: '' }), name, note, fails: failKind ? { kind: failKind, note: failNote } : undefined }));
-	const dirty = $derived(text.trim() !== first.text || name !== first.name || note !== first.note || failKind !== first.kind || failNote !== first.why);
+	const parsed = $derived(lab.parse(text, { ...(law ?? { id: 'new', stage: '', sel: lab.lang, date: '' }), name, note, ref, fails: failKind ? { kind: failKind, note: failNote } : undefined }));
+	const dirty = $derived(text.trim() !== first.text || name !== first.name || note !== first.note || ref !== first.ref || failKind !== first.kind || failNote !== first.why);
 	$effect(() => {
-		if (dirty) lab.typing[place] = { name, note, text, kind: failKind, why: failNote, after };
+		if (dirty) lab.typing[place] = { name, note, ref, text, kind: failKind, why: failNote, after };
 		else delete lab.typing[place];
 	});
 	onDestroy(() => { delete lab.typing[place]; });
@@ -81,7 +83,7 @@
 		reveal(id);
 	}
 	function undo() {
-		text = first.text; name = first.name; note = first.note; failKind = first.kind; failNote = first.why; words = false;
+		text = first.text; name = first.name; note = first.note; ref = first.ref; failKind = first.kind; failNote = first.why; words = false;
 		if (!law) lab.draft = null;
 	}
 	async function best() {
@@ -139,10 +141,13 @@
 <div class="one">
 	{#if law && !words}
 		{#if note}<p class="note">{quotes(note)}</p>{/if}
-		<p class="muted">{law.ref || 'No reference yet'}.{#if also.length}{' '}Also {odd ? 'found in' : 'a law of'} {also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also[also.length - 1] : also[0]}.{/if}</p>
+		<p class="muted">{#each pieces(law.ref, lab.file.books) as { text, title, href }}{#if href}<a {href} {title} target="_blank" rel="noopener">{text}</a>{:else if title}<span {title}>{text}</span>{:else}{text}{/if}{:else}No reference yet{/each}.{#if also.length}{' '}Also {odd ? 'found in' : 'a law of'} {also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also[also.length - 1] : also[0]}.{/if}</p>
 	{:else}
 		<label>Name <input class="search-box" bind:value={name} placeholder={law ? '' : 'What happens, in a few words'} /></label>
-		{#if law}<label>Explanation <textarea class="search-box text" rows="3" bind:value={note}></textarea></label>{/if}
+		{#if law}
+			<label>Explanation <textarea class="search-box text" rows="3" bind:value={note}></textarea></label>
+			<label>Reference <input class="search-box" bind:value={ref} placeholder="Pischel § 199; Trumpp p. 13" /></label>
+		{/if}
 	{/if}
 
 	{#if !bare}
@@ -233,7 +238,7 @@
 				{#if !dirty}<button type="button" class="plain" disabled={looking} onclick={best}>Best place</button>{/if}
 				<button type="button" class="plain" onclick={() => lab.put({ ...law, off: !law.off })}>{law.off ? 'Switch on' : 'Switch off'}</button>
 			{/if}
-			{#if !words}<button type="button" class="plain" onclick={() => (words = true)}>Name and explanation</button>{/if}
+			{#if !words}<button type="button" class="plain" onclick={() => (words = true)}>Name, explanation, reference</button>{/if}
 			<button type="button" class="plain" onclick={() => { lab.open = ''; void lab.remove(law); }}>Remove</button>
 			{#if lab.changed(law.id) === 'changed'}<button type="button" class="plain" onclick={() => lab.reset(law.id)}>Back to the first version</button>{/if}
 		</p>
@@ -281,5 +286,7 @@
 		.links { gap: 0 1.3rem; }
 		.links .plain, .help { min-height: 44px; }
 		.btn { min-height: 44px; }
+		/* room for a finger around a number, without moving the line */
+		.muted a { margin: 0 -0.2rem; padding: 0.55rem 0.2rem; }
 	}
 </style>
