@@ -506,19 +506,36 @@ def load_lemmas(
             lemma_refs.add((r["ID"], ref, locator))
         i += 1
 
-    # pass 2: attested nodes — order anchored just after their accepted parent (a variant now
-    # sorts right after the sibling/parent it varies, a borrowed form after its source).
+    # pass 2: attested nodes — order anchored just after their accepted parent (a variant sorts
+    # right after the sibling/parent it varies, a borrowed form after its source), also where the
+    # table has the parent further down.
     param_cts: dict[str, int] = defaultdict(int)
     param_clades: dict[str, set] = defaultdict(set)
+    place: dict[str, int] = {}  # which child of its parent a word is, counted from 1
+    for r in rows:
+        if r["ID"] in rank1:
+            pid = rank1[r["ID"]][0]
+            param_cts[pid] += 1
+            place[r["ID"]] = param_cts[pid]
     node_order: dict[str, int] = dict(etymon_order)
+
+    def order_of(node: str) -> int:
+        chain: list[str] = []
+        while node in place and node not in node_order and node not in chain:
+            chain.append(node)
+            node = rank1[node][0]
+        order = node_order.get(node, 0)
+        for child in reversed(chain):
+            order += place[child]
+            node_order[child] = order
+        return order
+
     for r in rows:
         e = rank1.get(r["ID"])
         if e is None:
             continue
         pid, kind = e
-        param_cts[pid] += 1
-        order = node_order.get(pid, 0) + param_cts[pid]
-        node_order[r["ID"]] = order
+        order = order_of(r["ID"])
         lemmas.append(
             (r["ID"], r["Form"], r["Gloss"], r["Native"], r["Phonemic"],
              r["Description"] or "", None, r["Cognateset"], order,

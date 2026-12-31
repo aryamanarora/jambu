@@ -333,6 +333,34 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
         ).fetchall()
         self.assertEqual(citations, [("form a-1",), ("form b-1",)])
 
+    def test_a_variant_is_listed_after_its_word_also_when_the_table_has_the_word_later(self):
+        con = sqlite3.connect(":memory:")
+        build_static_db.build_base_schema(con)
+        parents = {"variant": ("word", "variant"), "word": ("second", "borrowed"), "late": ("word", "variant")}
+        with tempfile.TemporaryDirectory() as directory:
+            forms = Path(directory) / "forms.csv"
+            with forms.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=FIELDS)
+                writer.writeheader()
+                for form_id in ("first", "variant", "second", "word", "late", "third"):
+                    writer.writerow({
+                        "ID": form_id, "Language_ID": "language", "Form": form_id, "Gloss": form_id,
+                        "Status": "" if form_id in parents else "entry",
+                    })
+            edges = [
+                {
+                    "Child_ID": child, "Parent_ID": parent, "Kind": kind, "Rank": "1",
+                    "Pos": "", "Source": "", "Note": "",
+                }
+                for child, (parent, kind) in parents.items()
+            ]
+            build_static_db.load_lemmas(con, forms, edges, {"language": "Other"})
+        self.assertEqual(
+            con.execute('SELECT id,"order" FROM lemmas ORDER BY "order"').fetchall(),
+            [("first", 0), ("second", 1000), ("word", 1001), ("variant", 1002), ("late", 1003),
+             ("third", 2000)],
+        )
+
     def test_linked_copies_merge_and_union_reference_locators(self):
         con = sqlite3.connect(":memory:")
         build_static_db.build_base_schema(con)
