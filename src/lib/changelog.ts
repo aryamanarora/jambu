@@ -57,6 +57,7 @@ export const changelog: ChangelogEntry[] = [
 			"Every meaning has a map of its own: each language has the land around it in the colour of the older word that its word for this meaning comes from, and its word stands in it. Choose an origin to see it alone, or a language to see all its words with their sources. Everything on the map is listed below it, by branch.",
 			"The languages are one map as well, from Iran to Vietnam. Families and branches beside it filter it, and it can be searched by language, by dialect or place, and by time.",
 			"The meanings and the languages have a search of their own, apart from the rest of the page, with one field for each part of an entry: the meaning, a word for it in any language, its topic. The list of all meanings now stands beside each of them.",
+			"Words that are no headwords themselves but live on in other languages, about 7,100 of them, always have a ready-made page now, such as the numbered parts of Turner’s articles. They open faster, and search engines can find them.",
 			"“Concepts” are called “Meanings” now."
 		],
 		ingested: {
