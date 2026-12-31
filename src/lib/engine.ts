@@ -114,7 +114,7 @@ const WORD_TABLES = new Map([
 	...['texts', 'edges', 'edges_down', 'comparisons', 'compared'].map((name) => [name, SLOTS] as const)
 ]);
 /** Those that only lists read. */
-const LIST_TABLES = ['heads', 'heads_more', 'attestations'];
+const LIST_TABLES = ['heads', 'heads_more'];
 
 const NONE = -1;
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;

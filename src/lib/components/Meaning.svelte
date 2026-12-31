@@ -2,7 +2,7 @@
 	// The page of a meaning: a map with the word of every language in the colour of the older word that
 	// it comes from, those older words beside it, and every language with all its words below.
 	import { base } from '$app/paths';
-	import { BRANCHES, branchOf, COLOURS, FAMILIES, familyOf, groupColours } from '$lib/branches';
+	import { BRANCHES, branchName, branchOf, COLOURS, groupColours } from '$lib/branches';
 	import { spelledLike, startsWord } from '$lib/match';
 	import { unpackMeaning, type MeaningLanguage, type MeaningWord, type Origin, type PackedMeaning } from '$lib/meaning';
 	import { meaningName } from '$lib/suggest';
@@ -32,13 +32,12 @@
 		everyOrigin = false;
 	});
 
-	const branchName = ({ clade }: MeaningLanguage) => `${BRANCHES[branchOf(clade)]?.name ?? ''} ${FAMILIES[familyOf(clade)].name}`;
 	const fits = $derived.by(() => {
 		const language = search.language.trim() && startsWord(search.language);
 		const word = search.word.trim() && spelledLike(search.word);
 		const origin = search.origin.trim() && spelledLike(search.origin);
 		return (w: MeaningWord) =>
-			(!language || language(`${w.language.name} ${branchName(w.language)}`)) &&
+			(!language || language(`${w.language.name} ${branchName(w.language.clade)}`)) &&
 			(!word || [w, ...w.others].some((one) => word(one.word))) &&
 			(!origin || (w.origin >= 0 && !!origin(origins[w.origin].word)));
 	});
@@ -58,9 +57,9 @@
 		living
 			.filter(({ language }) => language.lat !== null && language.long !== null)
 			.map((word): Mark => {
-				const { id, long, lat, words } = word.language;
+				const { id, long, lat, words, name } = word.language;
 				const size = words > 4000 ? 16 : words > 900 ? 15 : 14;
-				return { id, long: long!, lat: lat!, words, size, text: word.word, open: word.known === 'guessed', of: word, ...colours(word) };
+				return { id, long: long!, lat: lat!, words, size, text: word.word, name, open: word.known === 'guessed', of: word, ...colours(word) };
 			})
 	);
 	const unknown = $derived(living.filter((word) => word.origin < 0).length);
@@ -247,49 +246,6 @@
 	@media (hover: none) {
 		.again {
 			display: block;
-		}
-	}
-
-	.line {
-		display: grid;
-		grid-template-columns: 105px minmax(0, 1fr);
-		align-items: start;
-		gap: 14px;
-		break-inside: avoid;
-		line-height: 23px;
-	}
-	.line > a {
-		color: var(--muted);
-	}
-	.line > a:hover,
-	.line.hot > a {
-		color: var(--accent);
-	}
-	.line button {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--ink);
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-	.line button:hover > .word-text {
-		text-decoration: underline;
-		text-decoration-thickness: 1px;
-		text-underline-offset: 3px;
-	}
-	.quiet {
-		color: var(--muted);
-	}
-	.loan {
-		color: var(--muted);
-		margin-right: 0.15em;
-	}
-	@media (max-width: 760px) {
-		.line {
-			grid-template-columns: 112px minmax(0, 1fr);
-			padding: 3px 0;
 		}
 	}
 </style>

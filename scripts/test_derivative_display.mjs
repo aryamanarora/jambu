@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { byLanguage, familyFrom } from '../src/lib/family.ts';
 
 // Which words count as derivatives is tested in tests/siteDatabase.test.mjs.
-const entrySource = readFileSync(new URL('../src/routes/entries/[entry]/+page.svelte', import.meta.url), 'utf8');
-
-test('the displayed language count includes derivative-only search results', () => {
-	const expression = entrySource.match(/const langCount = \$derived\(([^\n]+)\);/);
-	assert.ok(expression, 'production language count must exist');
-	// Evaluate that exact pure reactive expression with its two input lists. This catches
-	// accidentally reverting to filteredReflexes while avoiding a synthetic Svelte harness.
-	const count = new Function('shownForms', 'filteredReflexes', `return (${expression[1]});`);
-	const form = (language_id) => ({ lemma: { language_id } });
-	assert.equal(count([form('Pothwari'), form('Pothwari')], []), 1);
-	assert.equal(count([form('Hindi'), form('Pothwari'), form('Punjabi')], [form('Hindi')]), 3);
+test('the displayed language count includes languages that only have a compound or derivative', () => {
+	const form = (id) => {
+		const language = { id, name: id, order: 1, map_marker: '' };
+		return { lemma: { id, word: 'x', gloss: '', tags: '', relation: 'reflex', language_id: id, language }, derivation: null, concepts: [], segs: [] };
+	};
+	const built = (id) => ({ ...form(id), derivation: 'component' });
+	// the number of languages in the head of a word's page, and the lists below it
+	const count = (reflexes, derivatives) => byLanguage(familyFrom('', { etymon: [], reflexes, derivatives })).length;
+	assert.equal(count([], [built('Pothwari'), built('Pothwari')]), 1);
+	assert.equal(count([form('Hindi')], [built('Hindi'), built('Pothwari'), built('Punjabi')]), 3);
 	assert.equal(count([], []), 0);
 });

@@ -222,6 +222,10 @@ export function referenceLabel(reference: {
 	const namedYears = [...source.matchAll(/\b(?:1[5-9]|20)\d{2}(?:[–—-](?:\d{2}|\d{4}))?\b/g)];
 	const year =
 		shortYear || (sourceLines.length > 1 ? printedYear : namedYears.at(-1)?.[0].slice(0, 4)) || '';
+	// Journals and letters without a year ("Acta Orientalia. Leiden.") go by the abbreviation that
+	// Turner prints; a book without one still goes by its author.
+	const person = source.includes(',') && /^(\p{Lu}[\p{L}.]* ?){2,4}$/u.test(authorLine);
+	if (!year && !person && sourceLines.length === 1 && reference.short && !reference.short.includes('?')) return reference.short;
 	return [authors, year].filter(Boolean).join(' ') || reference.short || reference.id;
 }
 

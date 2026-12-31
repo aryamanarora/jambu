@@ -73,6 +73,9 @@ export const branchOf = (clade: string): number => {
 	return found ?? (familyByClade.has(clade) ? -1 : BRANCHES.length - 1);
 };
 
+/** Branch and family in one text, to search in. */
+export const branchName = (clade: string): string => `${BRANCHES[branchOf(clade)]?.name ?? ''} ${FAMILIES[familyOf(clade)].name}`;
+
 /** Colours of the nth group on a map: a pale one for the area and a dark one for the words. Only six
  *  can be told apart, so all the others are grey with black words. */
 export const COLOURS = 6;

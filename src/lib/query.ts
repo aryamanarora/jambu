@@ -25,7 +25,7 @@ import { CLADE_ORDER } from './clades';
 import { plainText, referenceLabel } from './render';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
-import { looseSpelling } from './spelling';
+import { typedSpellings } from './spelling';
 import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
 import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
 import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
@@ -2333,14 +2333,16 @@ async function headwordsShown(rids: number[]) {
 /** Words with a known origin that are spelled like the typed text or start like it, however it
  *  was typed (see spelling.ts). */
 export async function suggestWords(typed: string, limit = 9): Promise<WordHits> {
-	const spelling = looseSpelling(typed);
+	const spellings = typedSpellings(typed);
 	const find = (key: string, longer: boolean) =>
 		// a space is the first and { the next character after those that a spelling can have
 		query<SpellingRow>(SPELLED, [key, key + (longer ? '{' : ' '), typed.trim().normalize('NFC'), limit]);
-	const [rows] = await Promise.all([spelling ? find(spelling, spelling.length > 2) : [], loadLanguages()]);
-	const answers = [rows];
+	const [answers] = await Promise.all([Promise.all(spellings.map((spelling) => find(spelling, spelling.length > 2))), loadLanguages()]);
+	const exact = (rows: SpellingRow[]) => rows.some((row) => row.exact);
+	answers.sort((a, b) => Number(exact(b)) - Number(exact(a)));
 	// gaon, too, is a way to write gā̃o
-	if (/[aeiou]n$/.test(spelling) && !rows.some((row) => row.exact)) answers.unshift(await find(spelling.slice(0, -1), false));
+	const [own = ''] = spellings;
+	if (/[aeiou]n$/.test(own) && !answers.some(exact)) answers.unshift(await find(own.slice(0, -1), false));
 	const group = (later: number) => answers.map((answer) => answer.filter((row) => row.later === later));
 	const count = (later: number) => group(later).reduce((sum, [first]) => sum + (first?.total ?? 0), 0);
 	const [heads, later] = [0, 1].map((kind) => group(kind).flat().slice(0, limit));

@@ -114,6 +114,10 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   section form, a reflex, or a borrowed form (ancestry chain + its own alignment + its children).
   `/reflexes/[id]` is a **308 redirect** to `/entries/[id]`; don't add logic to the reflex route.
 - Children of a node = `origin_lemma_id = ? AND relation IN ('reflex','borrowed')`.
+- Its page is a row of components that each show nothing if they have nothing: `WordHead`, `FamilyMap`,
+  `Timeline`, `Derivation` (by the sound laws), `FamilyMeanings`, `FamilyWords`, `BuiltWords`, `WordNotes`,
+  `WordSources`. What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
+  so that the letters of the headword, the map and the lists always agree.
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,
   variants, and loans. Rank≥2 alternate etymologies are excluded from the chain and surfaced
   as the "also proposed" line (`getAlternates`).

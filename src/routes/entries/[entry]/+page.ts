@@ -1,6 +1,7 @@
 import { base } from '$app/paths';
 import { error, redirect } from '@sveltejs/kit';
 import { getEntryGraph, getLemma } from '$lib/query';
+import type { Lemma } from '$lib/types';
 import type { PageLoad } from './$types';
 
 // Emit the enumerated canonical pages while retaining this route in the SPA for reflex IDs.
@@ -25,9 +26,10 @@ export const load: PageLoad = async ({ params }) => {
 			resolveEntryId
 		} = await import('$lib/server/db');
 		const id = resolveEntryId(params.entry);
-		const entry = getEntryMeta(id);
-		if (!entry) throw error(404, 'Entry not found');
-		if (entry.id !== params.entry) throw redirect(308, `${base}/entries/${entry.id}`);
+		const row = getEntryMeta(id);
+		if (!row) throw error(404, 'Entry not found');
+		if (row.id !== params.entry) throw redirect(308, `${base}/entries/${row.id}`);
+		const entry: Lemma = { ...row, language: row.language ?? undefined };
 		return { entry, graph: getServerEntryGraph(id) };
 	}
 
