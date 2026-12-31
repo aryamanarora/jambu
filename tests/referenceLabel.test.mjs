@@ -34,4 +34,6 @@ test('addresses in a citation show without the backslashes of LaTeX', () => {
 	const link = (text) => md(text).match(/<a href="([^"]*)">([^<]*)<\/a>/).slice(1, 3);
 	assert.deepEqual(link('URL: [https://a\\.org/x\\\\\\_1754](https://a.org/x\\_1754)\\.'), ['https://a.org/x_1754', 'https://a.org/x_1754']);
 	assert.deepEqual(link('[http://b\\.net/s?c=d\\\\&amp;i=j](http://b.net/s?c=d\\&i=j)'), ['http://b.net/s?c=d&i=j', 'http://b.net/s?c=d&amp;i=j']);
+	assert.deepEqual(link('Checked at https://c\\.org/d/259\\.html in 2026\\.'), ['https://c.org/d/259.html', 'https://c.org/d/259.html'], 'an address that is written out');
+	assert.equal(md('List \\\\\\\\&amp; Francke, Leipzig, 1886\\.').trim(), '<p>List &amp; Francke, Leipzig, 1886.</p>');
 });

@@ -27,8 +27,12 @@ export function md(text: string | null | undefined): string {
 	if (!text) return '';
 	// Pybtex's Markdown backend writes a literal LaTeX command for `~` in URLs. Normalise it
 	// before parsing so author-homepage links remain valid even in an already-built database.
-	// In the visible text of a URL it also keeps the backslash that LaTeX puts before `_`, `&`, `%`, `#`.
-	const normalized = text.replace(/\\+textasciitilde\s*/g, '~').replace(/\\\\(?=\\?[_&%#])/g, '');
+	// It also keeps the backslash that LaTeX puts before `_`, `&`, `%` and `#`, and escapes the
+	// punctuation of a URL that is written out in the text, where a browser takes it literally.
+	const normalized = text
+		.replace(/\\+textasciitilde\s*/g, '~')
+		.replace(/(?:\\\\)+(?=\\?[_&%#])/g, '')
+		.replace(/\shttps?:\/\/\S+/g, (url) => url.replace(/\\(?=[^\w\s])/g, ''));
 	return linkEntries(marked.parse(normalized.replace(/\\n/g, '\n\n'), { async: false }) as string);
 }
 
