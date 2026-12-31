@@ -166,11 +166,11 @@
 		max-width: 26rem;
 		padding-left: var(--side);
 	}
-	.row {
+	section .row {
 		grid-template-columns: minmax(0, 1fr) auto;
 		text-decoration: none;
 	}
-	.row.near {
+	section .row.near {
 		grid-template-columns: 13px minmax(0, 1fr) auto;
 	}
 	a.row:hover .text,

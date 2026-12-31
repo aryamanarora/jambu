@@ -495,3 +495,26 @@ export function shadesOf(values: number[]): number[] {
 	const cuts = [1, 2, 3].map((quarter) => Math.round((low + ((high - low) * quarter) / 4) / step) * step);
 	return [...new Set(cuts)].filter((cut) => cut > 0);
 }
+
+/** The same for numbers of words or sources, of which a few languages have far more than all others:
+ *  round numbers that a half, a quarter and a twelfth of the languages reach. */
+export function roundSteps(values: number[]): number[] {
+	const inOrder = [...values].sort((a, b) => a - b);
+	const cuts = [0.5, 0.75, 0.92].map((part) => {
+		const value = inOrder[Math.floor(part * inOrder.length)] || 1;
+		const power = 10 ** Math.floor(Math.log10(value));
+		return power * [5, 2, 1].find((digit) => value >= digit * power)!;
+	});
+	return [...new Set(cuts)].filter((cut) => cut > inOrder[0]);
+}
+
+/** What the steps are called: ‘under 500’, ‘500–1,999’, ‘2,000 and more’. */
+export function stepNames(cuts: number[], unit = ''): string[] {
+	const number = (n: number) => n.toLocaleString('en');
+	if (!cuts.length) return [];
+	const later = cuts.map((from, i) => {
+		const last = cuts[i + 1] - 1; // of the highest step there is none
+		return Number.isNaN(last) ? `${number(from)}${unit} and more` : last === from ? `${number(from)}${unit}` : `${number(from)}–${number(last)}${unit}`;
+	});
+	return [cuts[0] === 2 ? `1${unit}` : `under ${number(cuts[0])}${unit}`, ...later];
+}

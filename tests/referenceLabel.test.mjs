@@ -9,7 +9,7 @@ const server = await createServer({
 	plugins: [{ name: 'paths', resolveId: (id) => (id === '$app/paths' ? '\0paths' : null), load: (id) => (id === '\0paths' ? "export const base = '';" : null) }]
 });
 after(() => server.close());
-const { md, referenceLabel } = await server.ssrLoadModule('/src/lib/render.ts');
+const { md, openingMeaning, referenceLabel } = await server.ssrLoadModule('/src/lib/render.ts');
 const label = (short, source) => referenceLabel({ id: 'id', short, source });
 
 test('a source is named after its authors and year', () => {
@@ -43,4 +43,14 @@ test('addresses in a citation show without the backslashes of LaTeX', () => {
 	assert.deepEqual(link('[http://b\\.net/s?c=d\\\\&amp;i=j](http://b.net/s?c=d\\&i=j)'), ['http://b.net/s?c=d&i=j', 'http://b.net/s?c=d&amp;i=j']);
 	assert.deepEqual(link('Checked at https://c\\.org/d/259\\.html in 2026\\.'), ['https://c.org/d/259.html', 'https://c.org/d/259.html'], 'an address that is written out');
 	assert.equal(md('List \\\\\\\\&amp; Francke, Leipzig, 1886\\.').trim(), '<p>List &amp; Francke, Leipzig, 1886.</p>');
+});
+
+test('a gloss that is a whole article is cut to its first meaning, and never at an apostrophe', () => {
+	assert.equal(openingMeaning("m. 'horse' RV., 'stallion' ŚBr."), 'horse');
+	assert.equal(openingMeaning('adj./n. ‘sweet’ PSD'), 'sweet');
+	for (const whole of [
+		"washing out one's own intestines; washing and purifying one's self generally",
+		"'mother's house'",
+		'yesterday (but cf. H. ‘tomorrow’)'
+	]) assert.equal(openingMeaning(whole), whole);
 });

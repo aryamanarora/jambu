@@ -34,8 +34,13 @@
 	let menu: HTMLDetailsElement;
 	let open = $state(false);
 	let dark = $state(false);
+	/** The page's scripts run: before that the settings in the menu do nothing, so they are not written into all 60,000 pages. */
+	let running = $state(false);
 
-	onMount(() => (dark = document.documentElement.dataset.theme === 'dark'));
+	onMount(() => {
+		dark = document.documentElement.dataset.theme === 'dark';
+		running = true;
+	});
 	afterNavigate(() => (open = false));
 
 	const isCurrent = (href: string) => {
@@ -81,15 +86,17 @@
 			{#each more as item (item.href)}
 				<a class="menu-row" href="{base}{item.href}" aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a>
 			{/each}
-			<hr />
-			<Favorites />
-			<DbStatusMenu />
-			<button class="menu-row" onclick={switchTheme}>Appearance <small>{dark ? 'Dark' : 'White'}</small></button>
-			{#if dev}
+			{#if running}
 				<hr />
-				{#each workshop as item (item.href)}
-					<a class="menu-row" href="{base}{item.href}">{item.label}</a>
-				{/each}
+				<Favorites />
+				<DbStatusMenu />
+				<button class="menu-row" onclick={switchTheme}>Appearance <small>{dark ? 'Dark' : 'White'}</small></button>
+				{#if dev}
+					<hr />
+					{#each workshop as item (item.href)}
+						<a class="menu-row" href="{base}{item.href}">{item.label}</a>
+					{/each}
+				{/if}
 			{/if}
 		</div>
 	</details>

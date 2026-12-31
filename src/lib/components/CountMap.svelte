@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A map with a number for each language: the higher it is, the darker the land around the language.
 	import { BRANCHES, branchOf } from '$lib/branches';
-	import { shadesOf } from '$lib/language';
+	import { roundSteps, stepNames } from '$lib/language';
 	import type { LanguageListRow } from '$lib/types';
 	import AreaMap, { type Bounds, type MapMark } from './AreaMap.svelte';
 
@@ -60,7 +60,7 @@
 	);
 	const [west, east, south, north] = REGION;
 	const inSight = $derived(places.filter(({ id, long, lat }) => counts.has(id) && long > west && long < east && lat > south && lat < north));
-	const cuts = $derived(plain ? [] : shadesOf(inSight.map(({ id }) => counts.get(id)!)));
+	const cuts = $derived(plain ? [] : roundSteps(inSight.map(({ id }) => counts.get(id)!)));
 	const shade = (i: number) => `--s${4 - cuts.length + i}`;
 	const marks = $derived(
 		places.map((place): Mark => {
@@ -82,11 +82,7 @@
 			};
 		})
 	);
-	const legend = $derived(
-		cuts.length && !old
-			? [`under ${number(cuts[0])}`, ...cuts.map((from, i) => (cuts[i + 1] ? `${number(from)}–${number(cuts[i + 1] - 1)}` : `${number(from)} and more`))]
-			: []
-	);
+	const legend = $derived(old ? [] : stepNames(cuts));
 </script>
 
 <div class="plate">
