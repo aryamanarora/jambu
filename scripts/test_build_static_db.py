@@ -110,6 +110,33 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
             1,
         )
 
+    def test_an_etymology_is_credited_to_the_book_that_its_row_cites_first(self):
+        con = sqlite3.connect(":memory:")
+        build_static_db.build_base_schema(con)
+        con.executemany(
+            'INSERT INTO "references" (id,short,source,progress,provenance,editor,ocr) '
+            "VALUES (?,?,?,'Full','','',0)",
+            [("dedr", "DEDR", "DEDR"), ("lexicon", "Lexicon", "Lexicon")],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            forms = Path(directory) / "forms.csv"
+            with forms.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=FIELDS)
+                writer.writeheader()
+                writer.writerow({
+                    "ID": "word", "Language_ID": "language", "Form": "maram", "Gloss": "tree",
+                    "Source": "lexicon[p. 3086];dedr[4711]", "Etymology": "Cognates: Tulu mara.",
+                    "Status": "unlinked",
+                })
+            build_static_db.load_lemmas(con, forms, [], {"language": "Other"})
+        self.assertEqual(
+            con.execute(
+                'SELECT r.id,t.locator FROM lemma_text t JOIN "references" r '
+                "ON r.rowid=t.reference_rid"
+            ).fetchall(),
+            [("lexicon", "p. 3086")],
+        )
+
     def test_identical_text_blocks_coalesce_when_linked_forms_are_aliased(self):
         con = sqlite3.connect(":memory:")
         build_static_db.build_base_schema(con)
