@@ -174,9 +174,16 @@ export function limit<T>(rows: T[]): T[] {
 
 // ---- id enumerations for prerender `entries()` ---------------------------
 
+/** The words whose pages are finished in advance: every headword, and every other word that another
+ *  language has a word from. The pages of the rest are drawn in the browser. */
 export function allEntryIds(): { entry: string }[] {
 	const parts = all<{ data: Buffer }>('SELECT data FROM entry_lex ORDER BY part');
-	return limit(parts.flatMap((part) => readDeltas(part.data))).map((rid) => ({ entry: idOf(rid) }));
+	const found = new Set(parts.flatMap((part) => readDeltas(part.data)));
+	const { language, origin } = words();
+	origin.forEach((older, rid) => {
+		if (older && language[older] && language[rid] && language[older] !== language[rid]) found.add(older);
+	});
+	return limit([...found]).map((rid) => ({ entry: idOf(rid) }));
 }
 
 export function allLanguageIds(): { lang1: string }[] {
