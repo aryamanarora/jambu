@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import test, { after } from 'node:test';
+import { createServer } from 'vite';
+
+// render.ts imports $app/paths and others without an extension, so load it the way the site does.
+const server = await createServer({
+	configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false },
+	optimizeDeps: { noDiscovery: true },
+	plugins: [{ name: 'paths', resolveId: (id) => (id === '$app/paths' ? '\0paths' : null), load: (id) => (id === '\0paths' ? "export const base = '';" : null) }]
+});
+after(() => server.close());
+const { referenceLabel } = await server.ssrLoadModule('/src/lib/render.ts');
+const label = (short, source) => referenceLabel({ id: 'id', short, source });
+
+test('a source is named after its authors and year', () => {
+	assert.equal(label('T1962—1966', 'Ralph Lilley Turner\\.\n*A Comparative Dictionary*\\.\nLondon, 1962–1966\\.'), 'Turner 1962');
+	assert.equal(label('M2001', 'Makoto Minegishi and Ganesh Murmu\\.\n*Santali Basic Lexicon*\\.\nTokyo, 2001\\.'), 'Minegishi & Murmu 2001');
+	assert.equal(label('LOL', 'G. C. Praharaja, A Lexicon of the Oriya Language. Cuttack, 1931–1940.'), 'Praharaja 1931');
+});
+
+test('the year is that of the work and not one in a remark below it', () => {
+	assert.equal(label('ND', 'Ralph Lilley Turner\\.\n*Nepali Dictionary*\\.\nKegan Paul, London, 1931\\.\nRead from the reprint of 1980\\.'), 'Turner 1931');
+	assert.equal(label('?', "Khageswar Mahapatra\\.\nGta' word list\\.\nUnpublished manuscript, no date; copied 2026-12-31\\."), 'Mahapatra');
+});
+
+test('an institution is not named after the last word of its name', () => {
+	assert.equal(label('L2026', 'Living Tongues Institute for Endangered Languages\\.\nRemo living dictionary\\.\n2026\\.'), 'Living Tongues Institute 2026');
+	assert.equal(label('O2023', 'Office of the Registrar General, India, Language Division\\.\nLinguistic survey of india\\.\n2023\\.'), 'Office of the Registrar General 2023');
+	assert.equal(label('R2026', 'Rekhta Foundation\\.\nRekhta dictionary\\.\n2026\\.'), 'Rekhta Foundation 2026');
+	assert.equal(label('A1995', 'M\\. S\\. Andronov and Bible Society of India\\.\nKoya numeral list\\.\n1995\\.'), 'Andronov & India 1995');
+});
