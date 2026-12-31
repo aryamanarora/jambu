@@ -3,13 +3,14 @@
 	import { yearsText } from '$lib/texts';
 
 	let { data } = $props();
-	const { title, author, words, ...text } = $derived(data.text);
-	const from = $derived([author && ` by ${author}`, yearsText(text) && ` (${yearsText(text)})`].filter(Boolean).join(''));
+	const { title, author, ...text } = $derived(data.text);
+	const name = $derived(author && !title.includes(author) ? `${title} by ${author}` : title);
+	const years = $derived(yearsText(text));
 </script>
 
 <svelte:head>
-	<title>{title} — Jambu</title>
-	<meta name="description" content="The {words.toLocaleString('en')} words that dictionaries cite from {title}{from}, with their meanings and origins." />
+	<title>{name} — Jambu</title>
+	<meta name="description" content="The words that dictionaries cite from {name}{years && ` (${years})`}, with their meanings and origins." />
 </svelte:head>
 
 {#key data.text.id}<TextView text={data.text} />{/key}

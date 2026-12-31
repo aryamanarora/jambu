@@ -349,7 +349,7 @@
 	@media (max-width: 700px) {
 		.chart,
 		.ruler {
-			--inset: 1.7rem; /* half a year on the axis */
+			--inset: 1.7rem; /* half of a year’s name */
 		}
 		.chart {
 			overflow-x: auto;

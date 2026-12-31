@@ -171,7 +171,11 @@
 			{#if list.result && list.result.count < text.words}{list.result.count.toLocaleString('en')} of {count(text.words, 'word')}{:else}{count(
 					text.words,
 					'word'
-				)}{#if dated && earlier}, {text.firsts.toLocaleString('en')} of them in no earlier text{/if}{/if}
+				)}{#if dated && earlier}, {text.firsts
+						? `${text.firsts.toLocaleString('en')} of them in no earlier text`
+						: text.words > 1
+							? 'all of them also in earlier texts'
+							: 'also in an earlier text'}{/if}{/if}
 		</p>
 		{#if list.error}<QueryError error={list.error} />{/if}
 		<table>
@@ -442,7 +446,7 @@
 		}
 		.marks > div,
 		.track {
-			margin-inline: 1.7rem 1.2rem; /* room for half a year at either end */
+			margin-inline: 1.7rem 1.2rem; /* room for half of a year’s name at either end */
 		}
 		.name,
 		.track {
