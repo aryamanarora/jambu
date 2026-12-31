@@ -2,7 +2,7 @@
 	// The words of the language with what the laws give for them. A search with single fields stands
 	// apart above the list; a row unfolds into its derivation, step by step.
 	import { NOFILTER, type Field, type LabState, type Status } from '$lib/laws/labState.svelte';
-	import { oldWord } from '$lib/laws/language';
+	import { afterRoot, oldWord } from '$lib/laws/language';
 	import { KINDS, brief, kindNames, reasons } from '$lib/laws/verdict';
 	import WordDetail from './WordDetail.svelte';
 
@@ -49,13 +49,14 @@
 			{@const v = (void lab.tick, lab.look(row))}
 			{@const note = lab.noteOf(row)}
 			{@const status = lab.status(row)}
+			{@const end = afterRoot(w)}
 			<div class="item" class:open={lab.word === w.id}>
 				<button type="button" class="row" aria-expanded={lab.word === w.id} onclick={() => (lab.word = lab.word === w.id ? '' : w.id)}>
 					<span class="old"><span class="word-text">{oldWord(w.head)}</span>{#if row.r.reading.basis.label}<span class="suffix">{' '}{suffix(row.r.reading.basis.label)}</span>{/if}
-						{#if w.head.proposed}<span class="suffix">{w.head.fresh ? 'new set' : 'proposed'}</span>{/if}
+						{#if w.head.fresh || w.head.proposed}<span class="suffix">{w.head.fresh ? 'new set' : 'proposed'}</span>{/if}
 						{#if w.head.gloss}<span class="muted">‘{brief(w.head.gloss)}’</span>{/if}</span>
-					<span class="out word-text" class:same={row.r.ok}>{lab.inv.spell(row.r.out)}</span>
-					<span class="new"><span class="word-text">{#if row.r.ok || row.r.reading.verb}{w.form}{:else}{#each lab.marked(row.r.out, row.r.reading.target) as bit}{#if bit.odd}<u>{bit.text}</u>{:else}{bit.text}{/if}{/each}{/if}</span>
+					<span class="out word-text" class:same={row.r.ok}>{lab.inv.spell(row.r.out)}{lab.source.roots ? '-' : ''}</span>
+					<span class="new"><span class="word-text">{#if row.r.ok || row.r.reading.verb}{w.form}{:else}{#each lab.marked(row.r.out, row.r.reading.target) as bit}{#if bit.odd}<u>{bit.text}</u>{:else}{bit.text}{/if}{/each}{/if}{#if end}<span class="end">{end}</span>{/if}</span>{#if end === null}<span class="suffix">{' '}in <span class="word-text">{w.whole}</span></span>{/if}
 						{#if w.gloss && w.gloss !== w.head.gloss}<span class="muted">‘{brief(w.gloss)}’</span>{/if}</span>
 					<span class="why {status}">
 						{#if row.r.ok}{row.r.open ? 'fits, one vowel is open' : 'regular'}
@@ -95,7 +96,7 @@
 	.item:hover .old .word-text, .open .old .word-text { color: var(--accent); }
 	.row span { overflow-wrap: anywhere; }
 	.suffix { color: var(--faint); font-size: 0.92rem; }
-	.same { color: var(--faint); }
+	.same, .end { color: var(--faint); }
 	u { color: var(--accent); text-decoration: none; }
 	.why.regular { color: var(--faint); }
 	.why.open { color: var(--accent); }

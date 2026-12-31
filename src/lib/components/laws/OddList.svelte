@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Exceptions that keep coming back: each one a change that some words show and others do not. They
 	// never apply by themselves. Where two outcomes compete, the numbers show how close it is.
+	import { placeOf } from '$lib/laws/explain';
 	import type { LabState } from '$lib/laws/labState.svelte';
 	import type { Law } from '$lib/laws/laws';
 	import { kindName } from '$lib/laws/verdict';
@@ -16,9 +17,8 @@
 
 	/** Opens it as a law: the wording is tried on all words, and only kept if somebody says so. */
 	function asLaw(law: Law) {
-		const m = (law.place ?? '').match(/^(before|after|instead of)\s+(\S+)/);
-		const k = m ? lab.laws.findIndex((l) => l.id === m[2]) : lab.laws.length - 1;
-		const after = m?.[1] === 'after' || !m ? k : k - 1;
+		const { how, at } = placeOf(law, lab.laws, lab.file.laws);
+		const after = how === 'after' ? at : at - 1;
 		lab.draft = { id: '', after: after >= 0 ? lab.laws[after].id : '', odd: false, name: law.name, note: law.note, text: law.text.trim() };
 		toList('laws');
 		window.scrollTo({ top: 0 });
@@ -37,12 +37,12 @@
 			<button type="button" class="row" aria-expanded={lab.open === law.id} onclick={() => (lab.open = lab.open === law.id ? '' : law.id)}>
 				<span class="name">{law.name} <span class="kind">{kindName(law.kind ?? '').toLowerCase()}</span>{#if is}<em>{is}</em>{/if}</span>
 				<span class="r">{num(n)}</span><span class="r muted">{not === undefined ? '' : num(not)}</span>
-				<span class="f word-text">{lines(law).join('  ·  ')}</span>
+				<span class="f word-text">{#if law.text.trim()}{lines(law).join('  ·  ')}{:else}<span class="not">does not follow “{lab.laws[placeOf(law, lab.laws).at]?.name ?? ''}”</span>{/if}</span>
 			</button>
 			{#if lab.open === law.id}
 				<div class="one">
 					{#key law}<LawEditor {lab} {law} draft={null} {toList} breaks={n} />{/key}
-					<p><button type="button" class="plain" onclick={() => asLaw(law)}>Try it as a law</button></p>
+					{#if law.text.trim()}<p><button type="button" class="plain" onclick={() => asLaw(law)}>Try it as a law</button></p>{/if}
 				</div>
 			{/if}
 		</li>
@@ -60,6 +60,7 @@
 	.kind { margin-left: 0.4em; color: var(--muted); font-size: 0.92rem; }
 	em { margin-left: 0.4em; color: var(--accent); font-size: 0.92rem; }
 	.r { text-align: right; }
+	.not { font-family: var(--font-text); }
 	.f { grid-column: 1 / -1; overflow: hidden; color: var(--muted); font-size: 0.95rem; text-overflow: ellipsis; white-space: nowrap; }
 	.one { max-width: 34rem; margin-bottom: 0.8rem; padding-left: 1rem; border-left: 1.5px solid var(--accent); }
 	.one p { margin: 0; }

@@ -9,7 +9,13 @@ import { applyAt, applyLaw, sites } from './laws.ts';
 import type { Family, Law } from './laws.ts';
 import { ID } from './segments.ts';
 
-export type Dev = { law: Law; how: 'skip' | 'odd'; at: number; site?: number }; // site: at this place of the word only
+export type Dev = {
+	law: Law;
+	how: 'skip' | 'odd';
+	at: number;
+	site?: number; // at this place of the word only
+	named?: Law; // the recurring exception that stands for not following the law
+};
 /** One place where two words differ, with the sounds on either side (0 at the edge of the word). */
 export type Diff = { from: number[]; to: number[]; l: number; r: number };
 export type Why = {
@@ -18,18 +24,41 @@ export type Why = {
 	out: number[]; // the form that these deviations give
 };
 
-export type Slots = { laws: Law[]; before: Law[][]; after: Law[][]; instead: Law[][] };
+/** The laws of a language, and at each of them the recurring exceptions that come in there. `kept`: the one that is nothing but not following the law. */
+export type Slots = { laws: Law[]; before: Law[][]; after: Law[][]; instead: Law[][]; kept: (Law | undefined)[] };
+
+/**
+ * Where a recurring exception comes in among the laws of a language: "after x", or "after x, y" where some
+ * languages have the law y instead of x. If the language has neither, its place in `all`, the laws of all
+ * languages in their order, says where that is. at: -1 if there is no such place.
+ */
+export function placeOf(odd: Law, laws: Law[], all: Law[] = laws): { how: 'before' | 'after' | 'instead'; at: number } {
+	const last = laws.length - 1;
+	const m = (odd.place ?? '').match(/^(before|after|instead of)\s+(.+)$/);
+	if (!m) return { how: 'after', at: last };
+	const how = m[1] === 'instead of' ? 'instead' : (m[1] as 'before' | 'after');
+	const ids = m[2].split(/[\s,]+/);
+	for (const id of ids) {
+		const at = laws.findIndex((l) => l.id === id);
+		if (at >= 0) return { how, at };
+	}
+	const k = all.findIndex((l) => l.id === ids[0]);
+	if (how === 'instead' || k < 0 || last < 0) return { how, at: -1 };
+	const mine = new Set(laws.map((l) => l.id));
+	const earlier = all.slice(0, k).filter((l) => mine.has(l.id)).length; // so many of its laws come before that place
+	return how === 'before' ? (earlier <= last ? { how, at: earlier } : { how: 'after', at: last }) : earlier ? { how, at: earlier - 1 } : { how: 'before', at: 0 };
+}
 
 /** Puts every recurring exception at its place among the laws. */
-export function slots(laws: Law[], odd: Law[]): Slots {
+export function slots(laws: Law[], odd: Law[], all: Law[] = laws): Slots {
 	const list = () => laws.map((): Law[] => []);
-	const s: Slots = { laws, before: list(), after: list(), instead: list() };
+	const s: Slots = { laws, before: list(), after: list(), instead: list(), kept: [] };
 	for (const o of odd) {
-		if (o.off || !o.lines.length) continue;
-		const m = (o.place ?? '').match(/^(before|after|instead of)\s+(\S+)/);
-		const k = m ? laws.findIndex((l) => l.id === m[2]) : laws.length - 1;
-		if (k < 0) continue;
-		(m?.[1] === 'before' ? s.before : m?.[1] === 'instead of' ? s.instead : s.after)[k].push(o);
+		if (o.off) continue;
+		const { how, at } = placeOf(o, laws, all);
+		if (at < 0) continue;
+		if (o.lines.length) s[how][at].push(o);
+		else if (how === 'instead' && !o.errors.length) s.kept[at] ??= o; // "instead of x" without a change of its own
 	}
 	return s;
 }
@@ -90,10 +119,11 @@ const skipped = (dev: Dev, cur: number[], fam: Family) => (dev.site === undefine
 function choices(s: Slots, k: number, cur: number[], next: number[], fam: Family): Dev[] {
 	const out: Dev[] = [];
 	const add = (law: Law, how: Dev['how'], w: number[]) => {
-		out.push({ law, how, at: k });
+		const named = how === 'skip' && s.kept[k] ? { named: s.kept[k] } : {};
+		out.push({ law, how, at: k, ...named });
 		if (law.lines.some((l) => l.repeat)) return;
 		const n = sites(law, w, fam);
-		if (n > 1 && n < 6) for (let site = 0; site < n; site++) out.push({ law, how, at: k, site });
+		if (n > 1 && n < 6) for (let site = 0; site < n; site++) out.push({ law, how, at: k, site, ...named });
 	};
 	for (const law of s.before[k]) if (applyLaw(law, cur, fam) !== cur) add(law, 'odd', cur);
 	if (next !== cur) add(s.laws[k], 'skip', cur);
@@ -209,7 +239,7 @@ export function unpack(text: string, s: Slots, form: number[], target: number[],
 		const all = (k: number) => [...s.before[k], ...s.after[k], ...s.instead[k]];
 		const at = s.laws.findIndex((l, k) => (m[2] === '-' ? l.id === m[1] : all(k).some((x) => x.id === m[1])));
 		if (at < 0) return null;
-		devs.push({ law: m[2] === '-' ? s.laws[at] : all(at).find((l) => l.id === m[1])!, how: m[2] === '-' ? 'skip' : 'odd', at, ...(m[3] ? { site: +m[3] } : {}) });
+		devs.push({ law: m[2] === '-' ? s.laws[at] : all(at).find((l) => l.id === m[1])!, how: m[2] === '-' ? 'skip' : 'odd', at, ...(m[3] ? { site: +m[3] } : {}), ...(m[2] === '-' && s.kept[at] ? { named: s.kept[at] } : {}) });
 	}
 	const steps = path(s, form, devs, fam);
 	const out = fold(steps[steps.length - 1].form);

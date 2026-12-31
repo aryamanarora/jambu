@@ -45,7 +45,7 @@ function test(info, text, id, words) {
 	const { fam, file } = readLaws(info, text);
 	const language = info.languages.find((l) => l.id === id);
 	const lab = new Lab(language.make(id, language.name, fam), lawsOf(file, id));
-	const at = slots(lab.laws, oddOf(file, id));
+	const at = slots(lab.laws, oddOf(file, id), file.laws);
 	let regular = 0;
 	const why = words.map((word) => {
 		const r = lab.test(word);

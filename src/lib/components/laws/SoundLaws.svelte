@@ -113,6 +113,14 @@
 			</div>
 		{/each}
 	</div>
+	<label class="one-lang">
+		<span>{source.from} to</span>
+		<select class="search-box" value={lab.lang} onchange={(e) => pick(e.currentTarget.value)}>
+			{#each sources as s (s.id)}
+				<optgroup label={s.from}>{#each s.languages as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup>
+			{/each}
+		</select>
+	</label>
 	{#if source.remark}
 		<p class="remark">{source.remark.text} {#if source.remark.href}<a href={source.remark.href} target="_blank" rel="noopener">{source.remark.link}</a>{/if}</p>
 	{/if}
@@ -181,7 +189,8 @@
 	.lead { max-width: 62rem; margin: 0.2rem 0 0.9rem; font-size: 1.05rem; }
 	.families { display: grid; gap: 0.15rem; margin-bottom: 0.8rem; }
 	.langs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1.1rem; font-size: 1.15rem; }
-	.langs span { color: var(--muted); }
+	.langs span, .one-lang span { color: var(--muted); }
+	.one-lang { display: none; }
 	.remark { max-width: 62rem; margin: 0 0 0.8rem; }
 	.langs button, .tally button, .tabs button, .plain {
 		padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer;
@@ -232,7 +241,10 @@
 	@media (max-width: 420px) { .tabs { gap: 0.55rem; font-size: 1rem; } }
 	@media (max-width: 560px) { .rest { display: none; } }
 	@media (max-width: 640px) {
-		.langs button { min-height: 40px; }
+		/* the names of all languages would fill the screen of a phone */
+		.families { display: none; }
+		.one-lang { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; font-size: 1.1rem; }
+		.one-lang select { flex: 1; min-width: 0; }
 		.tally { display: grid; gap: 0; }
 		.tally > button { min-height: 40px; justify-self: start; }
 	}

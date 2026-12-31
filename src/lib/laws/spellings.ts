@@ -52,12 +52,14 @@ export function middleIndoAryan(word: string, pali = false): string | null {
 }
 
 /** A word of a modern Indo-Aryan language; null for a part of a word and for several words. */
-export function newIndoAryan(word: string): string | null {
+export function newIndoAryan(word: string, quantity = true): string | null {
 	if (/[° ]/.test(word)) return null;
 	let f = nfc(word).replace(/'/g, '').replace(/\([^)]*\)/g, '');
 	f = nfc(nfd(f).replace(/([aeiouəɔɛæʌɨ][\u0303\u0304]*)[\u0301\u0300]/gu, '$1'));
 	f = f.replace(/ü/g, 'u').replace(/ï/g, 'i').replace(/ē/g, 'e').replace(/ō/g, 'o').replace(/ṝ/g, 'r̩');
 	f = nasals(f, /ṁ(?=([kgcjṭḍtdpb]))/gu);
-	// siyār, siār
-	return nfc(nfd(f).replace(/(?<=[ie])([\u0303\u0304]*)y(?=[aeiou])/gu, '$1').replace(/(?<=[uo])([\u0303\u0304]*)v(?=[aeiou])/gu, '$1'));
+	// one i and one u, written long or short by habit; a final ⁱ that is no longer spoken
+	if (!quantity) f = nfc(nfd(f).replace(/([iu]\u0303?)\u0304/g, '$1').replace(/ⁱ$/, ''));
+	// siyār, siār; kʰāruyā, kʰāruā
+	return nfc(nfd(f).replace(/(?<=[ieuo])([\u0303\u0304]*)y(?=[aeiouəɔɛæʌɨ])/gu, '$1').replace(/(?<=[uo])([\u0303\u0304]*)v(?=[aeiouəɔɛæʌɨ])/gu, '$1'));
 }
