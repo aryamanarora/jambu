@@ -8,5 +8,5 @@ export const DB_VERSION = '40';
 export const OPFS_DB_PATH = `/jambu-v${DB_VERSION}.db`;
 
 /** Exact sizes for the downloadable Zstandard artifact and its local SQLite image. */
-export const DB_DOWNLOAD_BYTES = 66_597_101; // static/db/jambu.db.zst, db-v40
+export const DB_DOWNLOAD_BYTES = 66_597_093; // static/db/jambu.db.zst, db-v40
 export const DB_LOCAL_BYTES = 180_748_288; // expanded SQLite image

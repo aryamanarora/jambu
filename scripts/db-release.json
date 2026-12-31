@@ -3,14 +3,14 @@
   "assets": {
     ".dbwork/jambu.db": {
       "bytes": 180748288,
-      "sha256": "e47b696bc96143ea4ed6abc232367f3059c78a6e7ccebafa4b0c2947b7e0039a"
+      "sha256": "98647bec813c2fa0244a82516ad7c7c77bfebf6172e8dc47940d0b30374df19c"
     },
     "static/db/jambu.db.zst": {
-      "bytes": 66597101,
-      "sha256": "7e002d5de229d06d8fe224f1964185555ee1daae9d7bd58aa477f76b646fc693"
+      "bytes": 66597093,
+      "sha256": "9fee09d753592dc101f0253784f50223cc5e7a9627b21753c6bd8035f7429cf0"
     }
   },
-  "cldfSnapshotCommit": "4e9cc2fec595946387a6e6e56691ba05ff15e159",
+  "cldfSnapshotCommit": "6a03edadd6d7cf46e773ef0a3a33a48bfda087ca",
   "cldfSnapshotStatus": "Published to data main. See release-audits/db-v40.json.",
   "downloadBudgetBytes": 70000000
 }

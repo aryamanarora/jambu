@@ -6,9 +6,9 @@
     "data_commit": "665850cdd1451391dc939063b5ccc972e646f6f6",
     "frontend_commit": "bcd48fa8b56f491af29c519be45aac5aabc0710a"
   },
-  "data_commit": "4e9cc2fec595946387a6e6e56691ba05ff15e159",
+  "data_commit": "6a03edadd6d7cf46e773ef0a3a33a48bfda087ca",
   "gates": {
-    "inputs": "Passed: cldf/forms.csv and cldf/alignments.csv match the Git LFS SHA-256 values in the data commit. The committed CLDF was used as is; the data pipeline and the data test suite were not rerun.",
+    "inputs": "Passed: cldf/forms.csv and cldf/alignments.csv match the Git LFS SHA-256 values in the data commit. It equals 4e9cc2fe, the commit named in the draft release, plus one corrected citation (Jouanne 2014). The committed CLDF was used as is; the data pipeline and the data test suite were not rerun.",
     "database": "Passed: SQLite integrity ok; no dangling edges or origins; no language or reference ID lost since db-v39; no language with more than 20 forms lost over 3% of them.",
     "counts": { "lemmas": 898743, "lemmas_db_v39": 852121, "languages": 617, "references": 797, "iranian_languages": 61, "iranian_languages_new": 31 },
     "clades": "Passed: all 61 Iranian languages have coordinates, a colour and an order; checked in a local browser on the language atlas, a Larestani lexicon, a Proto-Iranian entry and the Cheung source page.",
