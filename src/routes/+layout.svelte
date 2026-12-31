@@ -37,7 +37,7 @@
 	onMount(() => {
 		theme = (localStorage.getItem('jambu-theme') as Theme) || '';
 		loadFavorites();
-		preloadDb(); // init worker + check OPFS cache (auto-ready if already downloaded)
+		preloadDb(); // start the database thread before the first question
 
 		if (!hasGoogleAnalytics) return;
 
