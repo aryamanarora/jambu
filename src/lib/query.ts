@@ -649,6 +649,10 @@ async function soundAncestors(proto: string, params: ListParams): Promise<number
 	});
 	return [...rids];
 }
+export async function getSoundAncestorIds(proto: string, params: ListParams): Promise<string[]> {
+	await loadLanguages();
+	return publicIds(await soundAncestors(proto, params));
+}
 
 // ---- list views (reflexes / entries / language lexicon) ------------------
 
@@ -736,7 +740,7 @@ async function storedList(opts: ListOpts): Promise<[table: string, owner: number
 	return ['entry_lex', 0, (await metadata()).total_entries];
 }
 
-/** One page of a stored list. Its parts hold LIST_PART rids each, which PAGE_SIZE divides unevenly. */
+/** One page of a stored list, which may begin in one part and end in the next. */
 async function listPage(table: string, owner: number, offset: number): Promise<number[]> {
 	const first = Math.floor(offset / LIST_PART);
 	const last = Math.floor((offset + PAGE_SIZE - 1) / LIST_PART);
@@ -953,8 +957,7 @@ async function childEdges(parents: number[]): Promise<Edge[]> {
 const isFormation = (e: Edge): boolean => (e.kind === KIND_COMPONENT || e.kind === KIND_DERIVED) && e.rank === 1;
 const byPosition = (a: { pos: number | null }, b: { pos: number | null }): number => (a.pos ?? 0) - (b.pos ?? 0);
 
-/** The same for words that are not at the end of a link. */
-/** The origins of those of these words that are stored far away from it, by the word's rid. */
+/** The origins of those of these words that are stored far away from them, by the word's rid. */
 async function farOrigins(rids: number[]): Promise<Map<number, LinkedWord>> {
 	const rows = await query<LinkedWord & { rid: number }>(
 		`SELECT rid, id, word, gloss, lang_rid, origin_rid, counts, flags
@@ -978,6 +981,7 @@ function linkedLemma(word: LinkedWord): LinkedLemma {
 		ocr: word.flags & FLAG_OCR ? 1 : 0
 	};
 }
+/** What links show, for words that are not at the end of one. */
 async function linkedWords(rids: Iterable<number | null>): Promise<Map<number, LinkedWord>> {
 	const [words] = await Promise.all([
 		columnsOf(rids, ['word', 'gloss', 'lang_rid', 'origin_rid', 'counts', 'flags']),
