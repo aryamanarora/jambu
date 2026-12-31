@@ -53,7 +53,8 @@ export const changelog: ChangelogEntry[] = [
 			"A new look: white pages with purple as the only accent, words set in Charis and all other text in Gentium, and plain grey maps. The page is white whatever the device is set to; there is a dark one under “Appearance” in the “More” menu.",
 			"One search on every page finds old words, their descendants in any language, meanings, languages and sources while you type, and it forgives the spelling: gaanv finds gā̃v, shakkar finds śakkar. The key / leads to it.",
 			"A new front page: the search in the middle, and below it a map with a dot for every language and dialect that has a place. This list of news and how to cite Jambu are now on a page of their own.",
-			"“Concepts” are called “Meanings” now."
+			"“Concepts” are called “Meanings” now.",
+			"The names of labels, such as “past participle” or “Pashto noun class 3”, are now part of the published data, so that a new dictionary brings its own."
 		],
 		ingested: {
 			languages: [

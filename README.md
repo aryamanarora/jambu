@@ -131,7 +131,8 @@ Merging it deploys the site with the new data.
 
 **To go back to an earlier version**, revert that pull request (the *Revert* button on its page) and
 merge the revert, or write an earlier commit and number into the file. The database is built again
-from that commit, so nothing has to be kept or uploaded.
+from that commit, so nothing has to be kept or uploaded. The earliest that still works is version 42,
+with the words of version 41: commits from before it lack `cldf/tags.csv`, the names of the tags.
 
 Two of the tables, 310 MB, are in Git LFS. GitHub's free plan includes 10 GB of LFS downloads a
 month for the whole data repository. Each new version uses 620 MB of it, half for the pull request
