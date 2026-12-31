@@ -70,6 +70,11 @@ link('h_lord', '1', 'component', 1);
 word('p_doubtful', 'P', 'garāṁ', 'village'); // only an alternative says it is formed from 1
 link('p_doubtful', '1', 'derived', '', 2);
 word('h_building', 'H', 'makān', 'house (building)', { Status: 'unlinked' });
+word('ii_run', 'Indo-ir', '*dram-', 'to run', entry); // both dictionaries below keep their headword
+word('s_run', 'Indo-Aryan', '√dram', 'run', { ...entry, Etymology: '<b>√dram</b> ‘run’' });
+link('s_run', 'ii_run', 'reflex');
+word('i_run', 'PIr', '*dram', 'to run', { Status: 'entry', Source: 'survey' });
+link('i_run', 'ii_run', 'reflex');
 
 // Generated families, seeded so that every run is the same.
 let state = 7;
@@ -116,6 +121,8 @@ table('edges', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'
 table('entry-texts', ['Form_ID', 'Position', 'Kind', 'Format', 'Content', 'Source'], texts);
 table('languages', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
 	{ ID: 'Indo-Aryan', Name: 'Indo-Aryan', Latitude: 34, Longitude: 72, Clade: 'OIA' },
+	{ ID: 'Indo-ir', Name: 'Proto-Indo-Iranian', Latitude: 46, Longitude: 57, Clade: 'OIA' },
+	{ ID: 'PIr', Name: 'Proto-Iranian', Latitude: 39, Longitude: 60, Clade: 'Old Iranian' },
 	{ ID: 'PDr', Name: 'Proto-Dravidian', Latitude: 14, Longitude: 76, Clade: 'Old Dravidian' },
 	{ ID: 'H', Name: 'Hindi', Latitude: 28.7, Longitude: 77.1, Clade: 'W. Hindi' },
 	{ ID: 'P', Name: 'Punjabi', Latitude: 30, Longitude: 75.7, Clade: 'Punjabic' },
@@ -314,7 +321,8 @@ const cites = (f, source) => (f.Source ?? '').split(';').some((s) => s.split('['
 
 test('lists', async () => {
 	assert.deepEqual((await wholeList('reflexes', {})).sort(), idsWhere(() => true));
-	assert.deepEqual((await wholeList('entries', {})).sort(), idsWhere((f) => !parent.has(f.ID) && f.Status !== 'unlinked'));
+	const headword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
+	assert.deepEqual((await wholeList('entries', {})).sort(), idsWhere(headword));
 	assert.deepEqual((await wholeList('lexicon', {}, { languageId: 'P' })).sort(), idsWhere((f) => f.Language_ID === 'P'));
 	assert.deepEqual((await wholeList('reflexes', {}, { referenceId: 'survey' })).sort(), idsWhere((f) => cites(f, 'survey')));
 	assert.deepEqual((await wholeList('reflexes', { origin_lang: 'Pk' })).sort(), idsWhere((f) => f.Language_ID === 'Pk'));

@@ -27,7 +27,12 @@ export function md(text: string | null | undefined): string {
 	if (!text) return '';
 	// Pybtex's Markdown backend writes a literal LaTeX command for `~` in URLs. Normalise it
 	// before parsing so author-homepage links remain valid even in an already-built database.
-	const normalized = text.replace(/\\+textasciitilde\s*/g, '~');
+	// It also keeps the backslash that LaTeX puts before `_`, `&`, `%` and `#`, and escapes the
+	// punctuation of a URL that is written out in the text, where a browser takes it literally.
+	const normalized = text
+		.replace(/\\+textasciitilde\s*/g, '~')
+		.replace(/(?:\\\\)+(?=\\?[_&%#])/g, '')
+		.replace(/\shttps?:\/\/\S+/g, (url) => url.replace(/\\(?=[^\w\s])/g, ''));
 	return linkEntries(marked.parse(normalized.replace(/\\n/g, '\n\n'), { async: false }) as string);
 }
 
@@ -197,15 +202,26 @@ export function referenceLabel(reference: {
 		while (parts.length > 1 && /^[A-Z]$/.test(parts.at(-1)!)) parts.pop();
 		return parts.at(-1) ?? '';
 	};
+	// An institution goes by its name and not by the last word of it, but without what it is for:
+	// "Living Tongues Institute for Endangered Languages" is "Living Tongues Institute".
+	const name = sourceLines.length > 1 ? authorLine.split(',')[0] : '';
+	const head = name.match(/^(.+?) (?:for|of) /)?.[1];
 	let authors = '';
-	if (people.length === 1) authors = surname(people[0]);
+	if (head && !head.includes(' and ')) authors = head.includes(' ') ? head : name;
+	else if (/ (?:Foundation|Project)$/.test(name)) authors = name;
+	else if (people.length === 1) authors = surname(people[0]);
 	else if (people.length === 2) authors = `${surname(people[0])} & ${surname(people[1])}`;
 	else if (people.length > 2) authors = `${surname(people[0])} et al.`;
 
 	const shortYear = reference.short?.match(/(?:^|\D)((?:1[5-9]|20)\d{2})/)?.[1];
-	const citationLead = source.split(/\n(?:URL|ISBN|DOI):?/i)[0] ?? source;
-	const sourceYears = [...citationLead.matchAll(/\b(?:1[5-9]|20)\d{2}(?:[–—-](?:\d{2}|\d{4}))?\b/g)];
-	const year = shortYear || sourceYears.at(-1)?.[0]?.slice(0, 4) || '';
+	// In a citation of several lines, the year of the work ends a line, and remarks below that line
+	// can name other years, such as that of a reprint.
+	const printedYear = sourceLines
+		.map((line) => line.match(/\b((?:1[5-9]|20)\d{2})(?:[–—-]\d{2,4})?\.?\s*$/)?.[1])
+		.find(Boolean);
+	const namedYears = [...source.matchAll(/\b(?:1[5-9]|20)\d{2}(?:[–—-](?:\d{2}|\d{4}))?\b/g)];
+	const year =
+		shortYear || (sourceLines.length > 1 ? printedYear : namedYears.at(-1)?.[0].slice(0, 4)) || '';
 	return [authors, year].filter(Boolean).join(' ') || reference.short || reference.id;
 }
 

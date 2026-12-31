@@ -48,6 +48,7 @@
 		return grouped.map((s) => {
 			const pct = total ? (s.count / total) * 100 : 0;
 			const a = {
+				key: s.lang, // two sources can have the same name
 				name: s.name,
 				count: s.count,
 				pct,
@@ -89,16 +90,16 @@
 	let hoverArc = $state<string | null>(null);
 	let hoverEl = $state<HTMLElement | null>(null);
 	let hideTimer: ReturnType<typeof setTimeout>;
-	function showArc(name: string, event: MouseEvent | FocusEvent) {
+	function showArc(key: string, event: MouseEvent | FocusEvent) {
 		clearTimeout(hideTimer);
-		hoverArc = name;
+		hoverArc = key;
 		hoverEl = event.currentTarget as HTMLElement;
 	}
 	function hideArc() {
 		clearTimeout(hideTimer);
 		hideTimer = setTimeout(() => (hoverArc = null), 80);
 	}
-	const hovered = $derived(arcs.find((a) => a.name === hoverArc) ?? null);
+	const hovered = $derived(arcs.find((a) => a.key === hoverArc) ?? null);
 
 	function onArcKeydown(event: KeyboardEvent, a: (typeof arcs)[number]) {
 		if (event.key === 'Enter' || event.key === ' ') {
@@ -119,7 +120,7 @@
 			aria-label={label}
 		>
 			<circle cx="18" cy="18" r={R} fill="none" stroke="var(--border)" stroke-width="4" />
-			{#each arcs as a (a.name)}
+			{#each arcs as a (a.key)}
 				<!-- SVG circles can act as buttons here; the adjacent legend exposes native buttons too. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<circle
@@ -138,9 +139,9 @@
 					tabindex={onselect ? 0 : undefined}
 					aria-pressed={onselect ? a.selected : undefined}
 					aria-label={onselect ? `Filter by ${displayName(a)}` : undefined}
-					onmouseenter={(event) => showArc(a.name, event)}
+					onmouseenter={(event) => showArc(a.key, event)}
 					onmouseleave={hideArc}
-					onfocus={(event) => showArc(a.name, event)}
+					onfocus={(event) => showArc(a.key, event)}
 					onblur={hideArc}
 					onclick={() => activate(a)}
 					onkeydown={(event) => onArcKeydown(event, a)}
@@ -162,7 +163,7 @@
 			</Tooltip>
 		{/if}
 		<ul class="legend">
-			{#each arcs as a (a.name)}
+			{#each arcs as a (a.key)}
 				<li class:selected={a.selected}>
 					<button
 						type="button"
@@ -226,6 +227,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr); /* a long name must not push the numbers out */
 		gap: 0.28rem;
 		font-size: 0.96rem;
 		min-width: 12rem;

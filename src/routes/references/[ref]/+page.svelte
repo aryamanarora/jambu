@@ -126,7 +126,7 @@
 </svelte:head>
 
 <RecordHeader title={referenceLabel(ref)} id={ref.id} backHref={`${base}/references`} backLabel="All sources">
-	<div><dt>Digitisation</dt><dd><span class="badge {referenceProgress(ref.progress)}">{ref.progress || 'No'}</span></dd></div>
+	<div><dt>Digitisation</dt><dd><span class="badge {referenceProgress(ref.progress)}">{(ref.progress || 'No').replaceAll('--', '–')}</span></dd></div>
 	<div><dt>Forms</dt><dd>{(ref.lemma_count ?? 0).toLocaleString()}</dd></div>
 	{#if languages.length}<div><dt>Languages</dt><dd>{languages.length.toLocaleString()}</dd></div>{/if}
 	<div><dt>Unetymologised</dt><dd>{unetymologisedPercent(ref.lemma_count ?? 0, ref.unetymologised_count ?? 0)}</dd></div>

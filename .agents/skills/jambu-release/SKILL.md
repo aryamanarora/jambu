@@ -110,18 +110,18 @@ a successful push is not a successful deployment.
 ## Browser database
 
 - [ ] Name the final data commit in `data-version.json`, with the next number that has never
-  been live as its `version`; that is what the “DB” menu shows. The site is built from the
-  `cldf/` tables of that commit as they are, so they must come from a complete `make all`.
-  Data saved in browsers needs no version: it belongs to one set of packed files, whose folder
-  is named after their contents.
+  been live as its `version`; that is what “Dictionary data” in the “More” menu shows. The site
+  is built from the `cldf/` tables of that commit as they are, so they must come from a
+  complete `make all`. Data saved in browsers needs no version: it belongs to one set of packed
+  files, whose folder is named after their contents.
 - [ ] Build the browser DB with `npm run db:build`, as CI will.
 - [ ] Verify SQLite integrity, expected source/language counts, representative IDs,
   aliases, citations and graph relations. Run codec/parity tests if schema semantics
   changed. Separate advisory raw-size warnings from hard deployment limits.
 - [ ] Run `npm run db:stage`, as CI will. It lays the database out for the site, must report
   `0 wrong` when it compares that with `jambu.db`, and cuts it into the files browsers read.
-  Note the size of the finished site too. It was 1.27 GB with db-v40, more than the 1 GB that
-  GitHub officially supports for Pages; over 10 GB, or 10 minutes of deploying, it is refused.
+  Note the size of the finished site too. It is 1.04 GB with db-v41. GitHub officially supports
+  1 GB for Pages and published 1.27 GB; over 10 GB, or 10 minutes of deploying, it is refused.
 - [ ] Run `python3 scripts/cut_fonts.py` and commit `src/fonts/` if it changed, so that letters which
   are new in this version of the data are in the small font files too.
 - [ ] Run `npm run check` with zero errors and `npm test`. The

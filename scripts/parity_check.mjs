@@ -382,7 +382,8 @@ const ctx = {
 			`SELECT id FROM lemmas INDEXED BY idx_entries_order
 			 WHERE redirect_to IS NULL AND (
 			   (origin_lemma_id IS NULL AND relation IS NOT 'unlinked') OR
-			   (language_id = 'Indo-Aryan' AND etymology IS NOT NULL)
+			   (language_id = 'Indo-Aryan' AND etymology IS NOT NULL) OR
+			   (language_id = 'PIr' AND relation = 'reflex')
 			 )
 			 ORDER BY "order" LIMIT 50 OFFSET 100`
 		)

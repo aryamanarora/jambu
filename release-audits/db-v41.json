@@ -1,0 +1,21 @@
+{
+  "release": "db-v41",
+  "status": "goes live when the pull request with this file is merged",
+  "baseline": {
+    "release": "db-v40",
+    "data_commit": "6a03edadd6d7cf46e773ef0a3a33a48bfda087ca",
+    "frontend_commit": "517b576b"
+  },
+  "data_commit": "1921d2b41821939578ce3e2af1305343228977bd",
+  "gates": {
+    "inputs": "Passed: the workflow 'Rebuild the tables' of moli-mandala/data (run 52982253571) compiled the sources of its main at f053e321, and a rebuild of the same commit on another computer gave the same files.",
+    "data_tests": "4 of 3,963 tests of moli-mandala/data fail on these tables, none because of a wrong word: two outdated counts, 40 incomplete bibliography records, and a check that splits meanings differently from the build. Pull request 47 of that repository repairs them.",
+    "database": "Passed: SQLite integrity ok; no language or source ID lost since db-v40. Fewer words than before by over 3%: Gadaba (222 words of the Linguistic Survey of India moved to Gutob and Gorum) and Gurani (41 words of Kandia moved back to Indus Kohistani).",
+    "word_ids": "62 of the 1,041,285 word IDs of db-v40 are gone: the 41 of the Kandia words, which have their IDs from before db-v40 again, and 21 of misread words that were removed or corrected.",
+    "counts": { "lemmas": 1090736, "lemmas_db_v40": 898743, "reflexes": 370095, "entries": 34473, "languages": 617, "references": 831 },
+    "changelog": "Every linked language and source ID resolves in the tables; every count comes from the two databases or was counted in the tables.",
+    "site_database": "Passed: site.db holds everything that jambu.db holds (scripts/verify_site_db.mjs, 0 wrong). Packed: 70.60 MB.",
+    "site": "Passed: the complete build (1.04 GB) opened 1,448 language and source pages, word pages, meanings and searches in Chrome without an error.",
+    "live_verification": "pending"
+  }
+}

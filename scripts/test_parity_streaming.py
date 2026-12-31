@@ -56,7 +56,8 @@ def make_fixture(directory):
         INSERT INTO meta VALUES('total_entries',1);
         CREATE INDEX idx_entries_order ON lemmas("order") WHERE redirect_to IS NULL AND (
             (origin_lemma_id IS NULL AND relation IS NOT 'unlinked') OR
-            (language_id='Indo-Aryan' AND etymology IS NOT NULL));
+            (language_id='Indo-Aryan' AND etymology IS NOT NULL) OR
+            (language_id='PIr' AND relation='reflex'));
         CREATE INDEX idx_origin ON lemmas(origin_lemma_id);
         CREATE INDEX idx_lang_order ON lemmas(language_id,"order");
     ''')

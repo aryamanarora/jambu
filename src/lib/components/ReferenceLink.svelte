@@ -41,6 +41,8 @@
 				})
 			: (reference.short ?? reference.id)
 	);
+	// The name of an institution can take several lines. Authors and year stay on one.
+	const long = $derived(label.length > 32);
 	// with nothing but an id and a label there is no card worth showing
 	const hasCard = $derived(
 		Boolean(reference.source || reference.editor || reference.lemma_count != null)
@@ -64,7 +66,7 @@
 	<span class="short">{@html highlightText(label, highlight, relaxed)}</span>
 {/snippet}
 
-<span class="reference">
+<span class="reference" class:long>
 	{#if as === 'link'}
 		<a
 			bind:this={anchor}
@@ -119,6 +121,8 @@
 		text-decoration: none;
 		white-space: nowrap;
 	}
+	.long .reference-link { white-space: normal; }
+	:global(td) .long { min-width: 11rem; }
 	.reference-link:hover, .reference-link:focus-visible { color: var(--accent); }
 	/* the text variant sits inside someone else's control, so it must not eat the pointer */
 	span.reference-link { cursor: inherit; }

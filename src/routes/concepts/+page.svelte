@@ -1,9 +1,9 @@
 <script lang="ts">
 	import ConceptAtlas from '$lib/components/ConceptAtlas.svelte';
-	import type { ConceptDetail } from '$lib/types';
+	import { unpackConcept } from '$lib/conceptPack';
 
 	let { data } = $props();
-	const detail = $derived(data as ConceptDetail);
+	const detail = $derived(unpackConcept(data));
 	const concept = $derived(detail.concept);
 </script>
 

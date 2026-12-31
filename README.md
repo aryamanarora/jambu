@@ -1,9 +1,9 @@
 # Jambu (static)
 
 A static, **GitHub Pages–hostable** rebuild of the [Jambu](https://arxiv.org/abs/2306.02514)
-etymological dictionary of South Asian languages (31,037 entries / 294,100 reflexes / 409 base
-languages / 531 references in the 2026-09-10 build). No server, no Heroku — the browser runs SQLite
-itself and fetches only the parts of the database that a page needs.
+etymological dictionary of South Asian languages (34,473 entries / 370,095 reflexes / 1,090,736
+words / 607 languages / 831 references in version 41). No server, no Heroku — the browser runs
+SQLite itself and fetches only the parts of the database that a page needs.
 
 ## How it works
 
@@ -13,18 +13,20 @@ itself and fetches only the parts of the database that a page needs.
   (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a page would
   otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
-  cuts them into about 8,000 compressed blocks (53 MB in all for db-v40), served as a few static
-  files that the browser reads in small ranges. 117 KB of it come with every visit; a word page
+  cuts them into about 11,000 compressed blocks (71 MB in all for version 41), served as a few static
+  files that the browser reads in small ranges. 128 KB of it come with every visit; a word page
   usually needs 150 to 250 KB more.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
   from those blocks. When a query touches one that is missing, it is fetched and the query runs
   again. Lists and searches work on the columns inside the blocks directly. Blocks stay in
-  IndexedDB, so nothing is fetched twice, and the “DB” menu can save all of them at once.
+  IndexedDB, so nothing is fetched twice, and “Dictionary data” in the “More” menu can save all of
+  them at once.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
-    `/entries/[id]` (26k), `/languages/[id]` (344), `/references/[id]` (392) — each carries its
-    headword, gloss, `<title>`, and meta so crawlers see content without JS.
-  - **Client-rendered** from SQLite: the 275k `/reflexes/[id]`, language comparisons, and all
+    `/entries/[id]` (42k), `/languages/[id]` (2,930 with dialects), `/references/[id]` (831) and
+    `/concepts/[id]` (3,373) — each carries its headword, gloss, `<title>`, and meta so crawlers
+    see content without JS.
+  - **Client-rendered** from SQLite: the million `/reflexes/[id]`, language comparisons, and all
     filtered/sorted list views (served the `404.html` SPA fallback).
 
 ## Develop
@@ -171,8 +173,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
   words of db-v40, pages opened just as fast. The first search of all forms from the home page
   reads the text of every form, so it does grow with the corpus.
-- The finished site is 1.27 GB with db-v40, and the pages of the meanings are almost half of that.
-  GitHub officially supports 1 GB for a Pages site. It has published ours all the same, but it
+- The finished site is 1.04 GB with db-v41. The word pages are half of that and the pages of the
+  meanings a third, although `src/lib/conceptPack.ts` packs the words that they carry. GitHub
+  officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
   refuses sites over 10 GB and deployments that take longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).
