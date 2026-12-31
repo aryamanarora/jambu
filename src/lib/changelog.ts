@@ -51,6 +51,7 @@ export const changelog: ChangelogEntry[] = [
 			"The “Sound correspondences” page is ready after about 8 seconds instead of 12, and after 6 on a return visit. Its examples now follow the order of the dictionary.",
 			"The whole dictionary can still be saved in the browser, from “Dictionary data” in the “More” menu. It now takes 71 MB of space instead of 181 MB, although it holds more words.",
 			"The site is now built directly from the published data tables. Corrections and new dictionaries no longer have to wait for a database file that is made and uploaded by hand.",
+			"The names of labels, such as “past participle” or “Pashto noun class 3”, are now part of the published data, so that a new dictionary brings its own.",
 			"A new look: white pages with purple as the only accent, words set in Charis and all other text in Gentium, and plain grey maps. The page is white whatever the device is set to; there is a dark one under “Appearance” in the “More” menu.",
 			"One search on every page finds old words, their descendants in any language, meanings, languages and sources while you type, and it forgives the spelling: gaanv finds gā̃v, shakkar finds śakkar. The key / leads to it.",
 			"A new front page: the search in the middle, and below it a map with a dot for every language and dialect that has a place. This list of news and how to cite Jambu are now on a page of their own.",

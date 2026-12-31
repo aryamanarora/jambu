@@ -122,7 +122,9 @@ These mirror data-side categories; if the pipeline adds/renames one, update here
   hierarchy) + `src/lib/branches.ts` (families and branches on the maps and in lists)
   ↔ `../data/cldf/languages.csv` Clade column.
 - `src/lib/texts.ts` (`KINDS`) ↔ the kinds of texts in `../data/cldf/texts.csv`.
-- `src/lib/tags.ts` (`ERA_TAGS`, tag categories/names) ↔ `../data/tags.py` + `sanskrit_works.tsv`.
+
+Tags have no copy here: `vite.config.ts` builds their names and groups into the site from the table
+`tag_names` of `.dbwork/jambu.db`, which holds `../data/cldf/tags.csv`. A new tag is a new row there.
 
 ## Conventions
 

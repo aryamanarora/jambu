@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { sveltekit } from '@sveltejs/kit/vite';
+import Database from 'better-sqlite3';
 import { defineConfig } from 'vite';
 
 export default defineConfig(({ command }) => {
@@ -9,7 +11,7 @@ export default defineConfig(({ command }) => {
 	const pack = command === 'build' && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 	return {
 		plugins: [sveltekit()],
-		define: { __JAMBU_PACK__: JSON.stringify(pack) },
+		define: { __JAMBU_PACK__: JSON.stringify(pack), __JAMBU_TAGS__: JSON.stringify(tagNames()) },
 		// @sqlite.org/sqlite-wasm ships its own wasm (loaded via import.meta.url); don't pre-bundle it,
 		// so Vite emits the wasm asset correctly for the worker.
 		optimizeDeps: {
@@ -23,3 +25,18 @@ export default defineConfig(({ command }) => {
 		}
 	};
 });
+
+/**
+ * Tag → [group, name] for src/lib/tags.ts, as the data lists them (cldf/tags.csv there). Pages show
+ * tags before they have asked the database anything, so the ones in use are built into the site.
+ */
+function tagNames(): Record<string, [string, string]> {
+	const file = fileURLToPath(new URL('./.dbwork/jambu.db', import.meta.url));
+	if (!existsSync(file)) return {};
+	const rows = new Database(file, { readonly: true })
+		.prepare<[], { tag: string; category: string; name: string }>(
+			'SELECT tag, category, name FROM tag_names WHERE tag IN (SELECT txt FROM tags) ORDER BY category, tag'
+		)
+		.all();
+	return Object.fromEntries(rows.map(({ tag, category, name }) => [tag, [category, name]]));
+}

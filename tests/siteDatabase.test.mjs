@@ -132,6 +132,10 @@ table('languages', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade'
 table('dialects', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
 	{ ID: 'ludh', Tag: 'dialect:P:ludh:Ludhiana', Language_ID: 'P', Source_Language_ID: 'ludh', Name: 'Ludhiana', Latitude: 30.9, Longitude: 75.9, Clade: 'Punjabic' }
 ]);
+table('tags', ['Tag', 'Name', 'Category', 'Note'], [
+	{ Tag: 'm', Name: 'masculine', Category: 'gender' },
+	{ Tag: 'RV', Name: 'Ṛgveda', Category: 'source' }
+]);
 table('references', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor', 'OCR', 'Etymology_Provenance'], [
 	{ ID: 'CDIAL', Short: 'T1966', Source: 'Turner. *A comparative dictionary*.', OCR: 'No' },
 	{ ID: 'survey', Short: 'S1990', Source: 'A survey.', OCR: 'No' },
