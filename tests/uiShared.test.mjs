@@ -38,6 +38,13 @@ test('result labels handle empty results and partial final pages', () => {
 
 test('source progress and percentages share unknown and empty states', () => {
 	assert.deepEqual(['Yes', 'Partial', 'No', null].map(referenceProgress), ['ok', 'warn', 'bad', 'bad']);
+	const notes = {
+		ok: ['Yes; complete printed dictionary', 'Whole dictionary, PDF pp. 17--2205', 'The whole file: 7,955 records', 'All 2,768 indexed records', 'Complete glossary', 'Full'],
+		warn: ['Partial: the cited Gutob reflexes', 'Word list only, pp. 267--269', 'Appendix C, pp. 101--120', '1,512 articles'],
+		bad: ['No; cited indirectly', 'Not ingested. Cited by others', 'Auxiliary bibliography only', 'Reported authority only', ' ']
+	};
+	for (const [colour, texts] of Object.entries(notes))
+		for (const text of texts) assert.equal(referenceProgress(text), colour, text);
 	assert.equal(unetymologisedPercent(0, 0), '—');
 	assert.equal(unetymologisedPercent(3, 1), '33.3%');
 });

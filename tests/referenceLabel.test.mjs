@@ -9,7 +9,7 @@ const server = await createServer({
 	plugins: [{ name: 'paths', resolveId: (id) => (id === '$app/paths' ? '\0paths' : null), load: (id) => (id === '\0paths' ? "export const base = '';" : null) }]
 });
 after(() => server.close());
-const { referenceLabel } = await server.ssrLoadModule('/src/lib/render.ts');
+const { md, referenceLabel } = await server.ssrLoadModule('/src/lib/render.ts');
 const label = (short, source) => referenceLabel({ id: 'id', short, source });
 
 test('a source is named after its authors and year', () => {
@@ -28,4 +28,10 @@ test('an institution is not named after the last word of its name', () => {
 	assert.equal(label('O2023', 'Office of the Registrar General, India, Language Division\\.\nLinguistic survey of india\\.\n2023\\.'), 'Office of the Registrar General 2023');
 	assert.equal(label('R2026', 'Rekhta Foundation\\.\nRekhta dictionary\\.\n2026\\.'), 'Rekhta Foundation 2026');
 	assert.equal(label('A1995', 'M\\. S\\. Andronov and Bible Society of India\\.\nKoya numeral list\\.\n1995\\.'), 'Andronov & India 1995');
+});
+
+test('addresses in a citation show without the backslashes of LaTeX', () => {
+	const link = (text) => md(text).match(/<a href="([^"]*)">([^<]*)<\/a>/).slice(1, 3);
+	assert.deepEqual(link('URL: [https://a\\.org/x\\\\\\_1754](https://a.org/x\\_1754)\\.'), ['https://a.org/x_1754', 'https://a.org/x_1754']);
+	assert.deepEqual(link('[http://b\\.net/s?c=d\\\\&amp;i=j](http://b.net/s?c=d\\&i=j)'), ['http://b.net/s?c=d&i=j', 'http://b.net/s?c=d&amp;i=j']);
 });
