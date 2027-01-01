@@ -7,9 +7,15 @@ import type { Law } from './laws.ts';
 import { ID, type Inventory } from './segments.ts';
 import { rank } from './verdict.ts';
 
-export type Found = { word: Word; r: Result };
-/** One form of the old word (with or without a suffix) in one language, and the words that go back to it. Where only roots are compared, one outcome of the root. */
-export type Column = { lang: string; name: string; form: string; label: string; words: Found[]; out: number[]; steps: Map<Law, number[]>; lab: Lab };
+/** A word and what came of it; `forms`: for a verb the 3rd person and the infinitive beside it, otherwise the same again. */
+export type Found = { word: Word; r: Result; forms: Result[] };
+/** An old form and what the laws make of it. */
+export type Way = { form: string; label: string; out: number[]; steps: Map<Law, number[]> };
+/**
+ * One form of the old word (with or without a suffix) in one language, and the words that go back to it; for
+ * verbs also the old noun that their infinitives go back to. Where only roots are compared, one outcome of the root.
+ */
+export type Column = Way & { lang: string; name: string; words: Found[]; beside?: Way; lab: Lab };
 export type Cell = { from: number; span: number; form: number[]; changed: boolean };
 export type Line = { law: Law | null; cells: Cell[] };
 
@@ -20,17 +26,19 @@ export const inLines = (head: Head, langs: number, most = 12) => head.root !== u
 /** The columns of one language, the one with the most regular words first. */
 export function columnsOf(lab: Lab, words: Word[]): Column[] {
 	const by = new Map<string, Column>();
+	const way = ({ reading: { basis }, out }: Result): Way => {
+		const steps = new Map<Law, number[]>();
+		for (const s of lab.steps(basis.form)) if (s.law) steps.set(s.law, s.form);
+		return { ...basis, out, steps };
+	};
 	for (const word of words) {
-		const r = lab.test(word);
-		const { basis } = r.reading;
-		const same = lab.lang.roots ? key(r.out) : basis.form;
+		const r = lab.test(word), forms = lab.forms(word, r);
+		const [first, beside] = forms;
+		const same = lab.lang.roots ? key(first.out) : first.reading.basis.form;
 		let c = by.get(same);
-		if (!c) {
-			const steps = new Map<Law, number[]>();
-			for (const s of lab.steps(basis.form)) if (s.law) steps.set(s.law, s.form);
-			by.set(same, (c = { lang: lab.lang.id, name: lab.lang.name, form: basis.form, label: basis.label, words: [], out: r.out, steps, lab }));
-		}
-		c.words.push({ word, r });
+		if (!c) by.set(same, (c = { lang: lab.lang.id, name: lab.lang.name, ...way(first), words: [], lab }));
+		if (beside) c.beside ??= way(beside);
+		c.words.push({ word, r, forms });
 	}
 	const good = (c: Column) => c.words.filter((x) => x.r.ok).length;
 	const at = (x: Found) => rank(x.r, x.word.given?.kind ?? '');

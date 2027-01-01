@@ -45,7 +45,7 @@ export function dravidianRoot(word: string, lang: string): Root | null {
 	// a nasal vowel loses its mark, ñ keeps it; the accent is length in Malto and says nothing elsewhere
 	let f = nfd(stem(word, lang)).replace(/([aeiouɨəɛɔøʉʌEAOIU\u0304\u0301\u0300\u0323\u0308\u0306]+)\u0303/gu, '$1');
 	f = lang === 'Malto' ? f.replace(/\u0301/g, '\u0304').replace(/tʰ/g, 'd') : f.replace(/[\u0301\u0300]/g, '');
-	f = nfc(f).replace(/ń/g, 'ñ').replace(/ζ/g, 'z');
+	f = nfc(f).replace(/ń/g, 'ñ').replace(/ζ|z\u0321/gu, 'z');
 	if (lang === 'Konda') f = f.replace(/R/g, 'ṟʱ');
 	let s = sounds(f.replace(/ʰ/g, '').replace(/ʱ/g, 'ʰ')).map((x) => (x === 'ṉ' ? 'n' : x));
 	if (lang === 'Naikri' || lang === 'Tulu' || lang === 'Malayalam') s = s.map((x) => (x === 'ś' ? 's' : x));

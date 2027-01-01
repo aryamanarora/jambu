@@ -66,12 +66,16 @@ export class Lab {
 	private guess(form: string) {
 		return form.includes('V');
 	}
-	/** The outcome that fits, or else the nearest one. */
+	private result(reading: Reading): Result {
+		const r = this.outcome(reading.basis.form);
+		return { reading, ...r, ok: equal(r.out, reading.target), open: false };
+	}
+	/** The outcome that fits, or else the nearest one: for a verb that of the 3rd person. */
 	test(w: Word): Result {
 		const readings = this.readings(w);
 		for (const reading of readings) {
-			const r = this.outcome(reading.basis.form);
-			if (equal(r.out, reading.target)) return { reading, ...r, ok: true, open: false };
+			const r = this.result(reading);
+			if (r.ok) return r;
 		}
 		if (this.guess(readings[0].basis.form)) for (const reading of readings) {
 			const r = this.outcome(reading.basis.form);
@@ -80,11 +84,17 @@ export class Lab {
 		let best: Result | null = null;
 		let least = Infinity;
 		for (const reading of readings) {
-			const r = this.outcome(reading.basis.form);
+			if (reading.beside) continue;
+			const r = this.result(reading);
 			const d = distance(r.out, reading.target) + (reading.basis.label ? this.lang.apart : 0) + (reading.verb && !reading.sure ? 0.3 : 0);
-			if (d < least) { least = d; best = { reading, ...r, ok: false, open: false }; }
+			if (d < least) { least = d; best = r; }
 		}
 		return best!;
+	}
+	/** A verb in the 3rd person and beside it in the infinitive, where it has been tested in both; any other word as it came out. */
+	forms(w: Word, r: Result): Result[] {
+		const both = r.reading.verb ? this.readings(w).filter((x) => x.verb) : [];
+		return both.length < 2 ? [r] : both.map((x) => (x === r.reading ? r : this.result(x)));
 	}
 	/** The suffix with which the word would be regular, if there is one. */
 	suffixed(w: Word): Reading | null {
