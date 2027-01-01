@@ -81,7 +81,7 @@ export class Lab {
 		let least = Infinity;
 		for (const reading of readings) {
 			const r = this.outcome(reading.basis.form);
-			const d = distance(r.out, reading.target) + (reading.basis.label ? 0.4 : 0) + (reading.verb && !reading.sure ? 0.3 : 0);
+			const d = distance(r.out, reading.target) + (reading.basis.label ? this.lang.apart : 0) + (reading.verb && !reading.sure ? 0.3 : 0);
 			if (d < least) { least = d; best = { reading, ...r, ok: false, open: false }; }
 		}
 		return best!;

@@ -214,8 +214,8 @@ async function openDictionary(path) {
 			const found = new Map(info.languages.map((l) => [l.id, []]));
 			const noted = []; // the words that the data give a reason for
 			for (const tested of info.languages) {
-				const { id, name } = tested, here = languages.get(languageOf(tested));
-				if (!here || (!tested.dialect && here.name !== name)) throw new Error(`src/lib/laws/source.ts calls ${languageOf(tested)} ${name}, the data ${here?.name}`);
+				const { id, name, called = name } = tested, here = languages.get(languageOf(tested));
+				if (!here || (!tested.dialect && here.name !== called)) throw new Error(`src/lib/laws/source.ts calls ${languageOf(tested)} ${called}, the data ${here?.name}`);
 				const language = tested.make(id, name, fam);
 				const rows = inherited.all(here.rowid);
 				if (info.variants) {

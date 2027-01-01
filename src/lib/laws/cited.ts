@@ -13,8 +13,10 @@ export function pieces(ref: string, books: Record<string, Book>): Piece[] {
 		return [
 			{ text: `${name} ${sign}\u00a0`, title: book.title },
 			...numbers.split(/(,\s*)/).map((n) => {
+				if (!/\d/.test(n)) return { text: n, title: book.title };
 				const page = book.pages[(sign === '§' ? '' : 'p') + n.split('–')[0]];
-				return { text: n, title: book.title, href: page && book.scan.replace('{}', page) };
+				// an address without a place for the page, such as a DOI, leads to the whole work
+				return { text: n, title: book.title, href: (page || !book.scan.includes('{}')) && book.scan.replace('{}', page) || undefined };
 			})
 		];
 	}).filter((p) => p.text);

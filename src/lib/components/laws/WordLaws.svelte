@@ -9,9 +9,9 @@
 </script>
 
 {#await derivationsOf(word) then found}
-	{#each found as { cols, head, fam, file, from, begin, form, langs, changed, once } (from)}
+	{#each found as { cols, head, fam, file, from, begin, form, langs, changed, once }, i (from)}
 		<section>
-			<h2>By the sound laws</h2>
+			{#if !i}<h2>By the sound laws</h2>{/if}
 			<DerivationTable {cols} {head} {fam} {file} {from} {begin} {form} few={once && !inLines(head, langs.length) ? 1 : 3} {lawHref} />
 			<p>
 				{#if head.root !== undefined}Only the root is compared, {#if head.from}read as {begin}{/if} <span class="word-text">{oldWord(head, head.root)}-</span>, because endings differ from word to word.{/if}

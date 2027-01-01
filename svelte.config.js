@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { relative } from 'node:path';
 import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
@@ -5,9 +7,18 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 // For a custom domain or a user/org page (root), leave it empty.
 const base = process.env.BASE_PATH ?? '';
 
+// Svelte puts a name for its component beside every class that the component's own styles use. Its names are
+// 14 letters long, which came to a fifteenth of every finished page; here it is the component's number.
+const components = readdirSync('src', { recursive: true }).filter((file) => file.endsWith('.svelte')).sort();
+const cssHash = ({ filename, css, hash }) => {
+	const number = components.indexOf(relative('src', filename));
+	return number < 0 ? `svelte-${hash(css)}` : `s${number}`;
+};
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	preprocess: vitePreprocess(),
+	compilerOptions: { cssHash },
 	kit: {
 		adapter: adapter({
 			// SPA fallback for routes we don't prerender (reflex details, language-vs-language

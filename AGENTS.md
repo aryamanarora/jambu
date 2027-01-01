@@ -117,6 +117,10 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 Until the scripts and the words are there, it shows the head of the site, copied from a finished word page
 (`meanwhile` in `src/hooks.server.ts`).
 
+Every one of the 60,000 finished pages repeats `src/app.html`, where a line of 100 letters is 6 MB of the
+site. So it holds no remarks. Its script only sets the dark version before the first paint, for readers
+who chose it. A class such as `s31` in a finished page is the number of a component (`svelte.config.js`).
+
 ## Sound laws
 
 - `/laws` and the derivation on a word page (`Derivation.svelte`) run the same laws on the same words:
@@ -137,6 +141,10 @@ Until the scripts and the words are there, it shows the head of the site, copied
 - `burushaski.ts` tests three dialects like languages: `dialect` names the language that their words stand under and the
   tags that count. A word that only hangs on another dialect's as a variant is tested as well (`variants`), a long vowel
   counts as two, because the accent can stand on either half (`halves`), and "-" is a sign that is not compared (`signs`).
+- `indoIranian.ts` bridges the ways in which the books cite a word. A noun of a branch is put into the nominative, in which
+  the old words stand; `as` in its `Reading` says so, and the pages show the dictionary's word beside it in brackets. A
+  root is tried in each grade that a book may have chosen (`grades`). Proto-Iranian words are reconstructions themselves,
+  so they keep their star (`starred` in `language.ts`).
 - The old word of a Dravidian entry can be the reconstruction of a branch (`branches` in `dravidian.ts`). All laws
   run on it too, so the build reads it as the Proto-Dravidian root that it would come from: `oldDravidian.ts` lists
   the ways to read its letters, and `build_laws.mjs` keeps the one with which the laws give a word of the most

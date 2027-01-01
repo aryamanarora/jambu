@@ -3,7 +3,7 @@
 	import { base } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
-	import { env } from '$env/dynamic/public';
+	import * as env from '$env/static/public';
 	import { onMount } from 'svelte';
 	import DbBanner from '$lib/components/DbBanner.svelte';
 	import EntryPeek from '$lib/components/EntryPeek.svelte';
@@ -14,7 +14,7 @@
 
 	let { children } = $props();
 
-	const gaMeasurementId = (env.PUBLIC_GA_MEASUREMENT_ID ?? '').trim();
+	const gaMeasurementId = ((env as Record<string, string>).PUBLIC_GA_MEASUREMENT_ID ?? '').trim();
 	const hasGoogleAnalytics = /^G-[A-Z0-9]+$/i.test(gaMeasurementId);
 	let trackPageView: (() => void) | undefined;
 
