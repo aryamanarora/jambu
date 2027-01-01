@@ -27,8 +27,8 @@
 	const display = (n: number) => Number(n.toFixed(2)).toLocaleString('en', { maximumFractionDigits: 2 });
 </script>
 
-<figure class="evidence-chart" aria-labelledby={`chart-${chart.id}`}>
-	<figcaption id={`chart-${chart.id}`}><span class="eyebrow">The evidence</span><strong>{chart.title}</strong></figcaption>
+<figure aria-labelledby={`chart-${chart.id}`}>
+	<figcaption id={`chart-${chart.id}`}>{chart.title}</figcaption>
 	{#if interactive}
 		<div class="controls">
 			{#if hasModes}<label>Counting <select aria-label="Counting" bind:value={familyMode}><option value="entry">Entry families (collapse subheads)</option><option value="head">Separate headwords</option></select></label>{/if}
@@ -86,48 +86,184 @@
 			<p class="note">{tableView.note}</p>
 		{/each}
 	</details>
-	<p class="downloads">Audited data: {#each chart.sources as source, i}{#if i > 0} · {/if}<a href={`${base}${chart.sourceBase ?? '/research/shinaic-accent/tables'}/${source}`} download>{source}</a>{/each}</p>
+	<p class="downloads">Audited data: {#each chart.sources as source, i}{#if i > 0}{', '}{/if}<a href={`${base}${chart.sourceBase ?? '/research/shinaic-accent/tables'}/${source}`} download>{source}</a>{/each}</p>
 </figure>
 
 <style>
-	.evidence-chart { font-family: var(--font-text); font-size: 0.98rem; line-height: 1.5; margin: 1.75rem 0 2rem; padding: 1.25rem; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); overflow: hidden; }
-	figcaption { display: grid; gap: .35rem; margin-bottom: 1rem; }
-	.eyebrow {font-size: 0.85rem; color: var(--muted); }
-	figcaption strong { font-size: 1rem; font-weight: 600; }
-	.controls { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
-	label { display: grid; gap: .3rem; font-size: 0.9rem; min-width: 0; max-width: 100%; }
-	select, button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 5px; padding: .45rem .65rem; }
-	select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
-	.switch { display: flex; gap: .25rem; }
-	button { cursor: pointer; }
-	button[aria-pressed='true'] { background: var(--surface-2); font-weight: 600; box-shadow: inset 0 -2px #346e69; }
-	button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #8070a8; outline-offset: 3px; }
-	.unit { color: var(--muted); font-size: 0.9rem; margin: 0 0 .65rem !important; }
-	.legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0; margin: 0 0 1.2rem; list-style: none; font-size: 0.9rem; }
-	.legend li { display: flex; align-items: center; gap: .35rem; }
-	.legend li span { width: .65rem; height: .65rem; border-radius: 2px; }
-	.legend-detail { border: 0; background: none; padding: 0; text-decoration: underline; text-underline-offset: .2em; font-size: inherit; }
-	.segment-detail { border: 0; border-radius: 0; background: none; color: inherit; width: 100%; height: 100%; padding: 0; font: inherit; }
-	.segment-detail:hover { background: #ffffff22; }
-	.other-families { margin-top: 1rem; }
-	.other-families table { display: table; min-width: 540px; width: 100%; overflow-wrap: normal; }
-	.other-families th:first-child { min-width: 110px; }
-	.other-families td { min-width: 160px; }
-	.other-families small { display: block; margin-top: .3rem; color: var(--muted); font-size: 0.87rem; min-width: 8rem; }
-	.plot { display: grid; gap: .9rem; }
-	.row-label { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; font-size: 0.92rem; margin-bottom: .3rem; }
-	.n { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
-	.track { display: flex; height: 1.65rem; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
-	.segment { display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 0.87rem; min-width: 1px; }
-	.no-data { color: var(--muted); font-size: 0.9rem; padding: .2rem .5rem; }
-	.note { font-size: 0.92rem; color: var(--muted); margin: 1rem 0 !important; }
-	details { border-top: 1px solid var(--border); padding-top: .8rem; }
-	summary { cursor: pointer; font-size: 0.92rem; }
-	.counts-scroll { overflow-x: auto; margin: 1rem 0; }
-	table { font-size: 0.9rem !important; font-variant-numeric: tabular-nums; }
-	caption { text-align: left; font-weight: 600; margin-bottom: .5rem; }
-	th, td { padding: .4rem .5rem !important; }
-	.downloads { font-size: 0.87rem; color: var(--muted); margin: .8rem 0 0 !important; overflow-wrap: anywhere; }
-	@media (max-width: 500px) { .evidence-chart { padding: .85rem; } .controls { align-items: start; flex-direction: column; } }
-	@media print { .controls { display: none; } .evidence-chart { break-inside: avoid; } }
+	figure {
+		margin: 1.6rem 0;
+		padding: 0.9rem 0 1rem;
+		border-block: 1px solid var(--coast);
+		font-size: 1rem;
+		line-height: 1.5;
+	}
+	figcaption {
+		margin-bottom: 0.6rem;
+		font-size: 1.15rem;
+		font-weight: 600;
+	}
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		justify-content: space-between;
+		gap: 0.6rem 1.5rem;
+		margin-bottom: 0.7rem;
+	}
+	label {
+		display: grid;
+		min-width: 0;
+		max-width: 100%;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	select {
+		max-width: 100%;
+		padding: 0.1rem 0;
+		border: 0;
+		border-bottom: 1px solid var(--coast);
+		background: var(--paper);
+		color: var(--ink);
+		font: inherit;
+		font-size: 1rem;
+	}
+	button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		cursor: pointer;
+	}
+	.switch {
+		display: flex;
+		gap: 0.9rem;
+	}
+	button:hover,
+	button[aria-pressed='true'],
+	.legend-detail {
+		color: var(--accent);
+	}
+	.unit,
+	.note {
+		color: var(--muted);
+	}
+	.unit {
+		margin: 0 0 0.3rem !important;
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.1rem;
+		margin: 0 0 0.8rem;
+		padding: 0;
+		list-style: none;
+	}
+	.legend li span {
+		display: inline-block;
+		width: 13px;
+		height: 13px;
+		margin-right: 5px;
+		border-radius: 2px;
+		transform: translateY(1.5px);
+	}
+	.plot {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.row-label {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.n {
+		color: var(--muted);
+		font-variant-numeric: lining-nums tabular-nums;
+		white-space: nowrap;
+	}
+	.track {
+		display: flex;
+		gap: 2px;
+		height: 1.5rem;
+	}
+	.segment {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1px;
+		color: white;
+		font-size: 0.9rem;
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+	.segment-detail,
+	.segment-detail:hover {
+		width: 100%;
+		height: 100%;
+		color: inherit;
+	}
+	.no-data {
+		color: var(--muted);
+	}
+	.note {
+		margin: 0.7rem 0 !important;
+	}
+	details {
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+	.other-families {
+		margin-top: 0.8rem;
+	}
+	.other-families table {
+		display: table;
+		width: 100%;
+		min-width: 540px;
+		overflow-wrap: normal;
+	}
+	.other-families th:first-child {
+		min-width: 110px;
+	}
+	.other-families td {
+		min-width: 160px;
+	}
+	.other-families small {
+		display: block;
+		min-width: 8rem;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	summary {
+		cursor: pointer;
+	}
+	.counts-scroll {
+		margin: 0.6rem 0;
+		overflow-x: auto;
+	}
+	table {
+		font-size: 0.95rem !important;
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+	caption {
+		margin-bottom: 0.3rem;
+		font-weight: 600;
+		text-align: left;
+	}
+	th,
+	td {
+		padding: 0.25rem 1rem 0.25rem 0 !important;
+	}
+	.downloads {
+		margin: 0.5rem 0 0 !important;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	@media print {
+		.controls {
+			display: none;
+		}
+		figure {
+			break-inside: avoid;
+		}
+	}
 </style>

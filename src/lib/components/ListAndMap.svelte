@@ -8,7 +8,9 @@
 		head,
 		about,
 		children,
-		map
+		map,
+		listed = 'List',
+		shows = $bindable('list')
 	}: {
 		/** the frame with the fields of the search */
 		search: Snippet;
@@ -19,8 +21,11 @@
 		children: Snippet;
 		/** without it the list has all the room */
 		map?: Snippet;
+		/** what the choice between the two calls the list */
+		listed?: string;
+		/** which of them a phone shows */
+		shows?: 'list' | 'map';
 	} = $props();
-	let shows = $state<'list' | 'map'>('list');
 </script>
 
 <div class="page-strip">{@render search()}</div>
@@ -30,7 +35,7 @@
 			{@render head()}
 			{#if map}
 				<p class="choice" role="group" aria-label="What is shown">
-					<button aria-pressed={shows === 'list'} onclick={() => (shows = 'list')}>List</button>
+					<button aria-pressed={shows === 'list'} onclick={() => (shows = 'list')}>{listed}</button>
 					<button aria-pressed={shows === 'map'} onclick={() => (shows = 'map')}>Map</button>
 				</p>
 			{/if}
@@ -44,7 +49,7 @@
 <style>
 	article {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) clamp(380px, 40vw, 760px);
+		grid-template-columns: minmax(0, 1fr) clamp(380px, var(--map-width, 40vw), 760px);
 		align-items: start;
 		gap: 0 2.25rem;
 		padding: 0 var(--side);

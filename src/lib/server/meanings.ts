@@ -190,6 +190,15 @@ export function languageMeanings(language: string): Buffer | null {
 	return packed(meanings);
 }
 
+/** The word of each language for its meanings, those that the most languages have a word for first. */
+export const usualWords = () =>
+	once('usual words', () => {
+		const found = new Map<string, { word: string; meaning: string }[]>();
+		for (const [id, { words }] of [...chosen()].sort((a, b) => b[1].words.length - a[1].words.length))
+			for (const [language, word] of words) (found.get(language) ?? found.set(language, []).get(language)!).push({ word, meaning: names().get(id)! });
+		return found;
+	});
+
 /** The meanings of every word on their pages, by its loose spelling, in one part for each beginning. */
 const spelled = () =>
 	once('meanings by spelling', () => {

@@ -1,18 +1,20 @@
 <script lang="ts">
+	// When a post was written and by whom, a human or an AI.
 	import { postDate, type BlogPost } from '$lib/blog';
-	let { authors, date, dateFirst = false }: { authors: BlogPost['authors']; date: string; dateFirst?: boolean } = $props();
+
+	let { authors, date }: { authors: BlogPost['authors']; date: string } = $props();
+	const KIND = { agent: 'AI-written', human: 'Human-written' };
 </script>
 
-{#snippet published()}<time datetime={date}>{postDate(date)}</time>{/snippet}
-<div class="byline">
-	{#if dateFirst}{@render published()}<span aria-hidden="true">·</span>{/if}
-	{#each authors as author}
-		<span>{author.name} <span class="author-kind">{author.kind === 'agent' ? 'AI-written' : 'Human-written'}</span></span>
-	{/each}
-	{#if !dateFirst}{@render published()}{/if}
-</div>
+<p class="muted">
+	<time datetime={date}>{postDate(date)}</time>{#each authors as { name, kind } (name)}<span class="author">{name}, {KIND[kind]}</span>{/each}
+</p>
 
 <style>
-	.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-size: 0.98rem; color: var(--muted); }
-	.author-kind { border: 1px solid var(--border-strong); border-radius: 4px; padding: 0.1rem 0.35rem; font-size: 0.9rem; margin-left: 0.25rem; }
+	p {
+		margin: 0;
+	}
+	.author {
+		margin-left: 1.1rem;
+	}
 </style>

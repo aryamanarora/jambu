@@ -57,7 +57,7 @@
 	});
 
 	// Pages with a large map or a timeline use the whole width of the window.
-	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/changes', '/languages', '/languages/[lang1]', '/languages/[lang1]/[lang2]', '/texts', '/texts/[text]', '/entries', '/entries/[entry]', '/reflexes', '/references', '/references/[ref]', '/isoglosses'];
+	const WIDE_ROUTES = ['/concepts', '/concepts/[id]', '/changes', '/languages', '/languages/[lang1]', '/languages/[lang1]/[lang2]', '/texts', '/texts/[text]', '/entries', '/entries/[entry]', '/reflexes', '/references', '/references/[ref]', '/isoglosses', '/transcription'];
 	const wide = $derived(WIDE_ROUTES.includes(page.route.id ?? ''));
 </script>
 

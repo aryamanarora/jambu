@@ -108,6 +108,7 @@
 	}
 	ul {
 		display: flex;
+		flex: none;
 		gap: 0 1.2rem;
 		height: 26px;
 		margin: 0;
