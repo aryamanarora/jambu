@@ -45,6 +45,7 @@ export class LettersView implements Searched<LetterSearch, Place> {
 		}
 	}
 
+	waiting = $derived(!this.#counts && !this.failure);
 	searching = $derived(Object.values(this.search).some((typed) => typed.trim()));
 	/** what the looked-up spelling stands for */
 	meant = $derived.by((): Meant[] => meantBy(this.search.written, this.spellings));

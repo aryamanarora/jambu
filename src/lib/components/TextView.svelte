@@ -227,6 +227,7 @@
 				{/each}
 			</tbody>
 		</table>
+		{#if !list.result && !list.error}<p class="muted" aria-busy="true">Fetching the words…</p>{/if}
 		{#if list.result}
 			{#if !list.result.count}<p class="muted">No such word in this text.</p>{/if}
 			<Pager

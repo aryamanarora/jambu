@@ -3,7 +3,8 @@
 	import { base } from '$app/paths';
 	import type { FamilyWord } from '$lib/family';
 	import { cognatesetParts, md, safe } from '$lib/render';
-	import type { Language, TextDates } from '$lib/types';
+	import type { TextDates } from '$lib/types';
+	import type { PageLanguage } from '$lib/wordPage';
 	import Alignment from './Alignment.svelte';
 	import Card from './Card.svelte';
 	import EarliestText from './EarliestText.svelte';
@@ -20,7 +21,7 @@
 		onclose
 	}: {
 		words: FamilyWord[];
-		language: Language;
+		language: PageLanguage;
 		/** the name of a dialect, if they are the words of one */
 		place?: string;
 		/** the texts that old words are cited from, by the ids of the words */

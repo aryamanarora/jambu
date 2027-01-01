@@ -5,7 +5,7 @@
 	import type { FamilyWord, LanguageWords } from '$lib/family';
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import { changeLabel } from '$lib/soundChange';
-	import type { Language } from '$lib/types';
+	import type { PageLanguage } from '$lib/wordPage';
 
 	let {
 		view,
@@ -14,7 +14,7 @@
 	}: {
 		view: FamilyView;
 		groups: { title: string; items: LanguageWords[] }[];
-		onopen: (words: FamilyWord[], language: Language, anchor: HTMLElement) => void;
+		onopen: (words: FamilyWord[], language: PageLanguage, anchor: HTMLElement) => void;
 	} = $props();
 
 	const sounds = $derived(view.family.sounds);

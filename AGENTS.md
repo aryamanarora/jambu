@@ -13,6 +13,19 @@ SvelteKit 2 + **Svelte 5 runes** (`$state`/`$derived`/`$effect`/`$props`, `{#sni
 - **Client (browser)**: `src/lib/sqlite.worker.ts` runs sqlite-wasm in a Worker on the packed
   database (`static/db/`), of which it only fetches the blocks a page needs (`engine.ts`, `pack.ts`).
 
+A finished page does without the browser's database wherever it can, because on a slow line its engine
+alone takes five seconds. What a page shows at once belongs into the page or into a small file beside it
+(`packedFile` and `pageFile` in `src/lib/pageFiles.ts`). The database starts with the first question: for
+the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`; a new
+page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
+finished page, and on a fast line a second after the page is done (`preloadDb`).
+
+The words of each finished word page stand in one of 2,048 files, `/entries/words/<n>.bin`.
+`src/lib/wordPage.ts` says what is in them, asks the same of the database where there is no file, and is
+what everything on that page reads. To show something new there, add the field to its lists. The files are
+made while the site is built by the questions of `query.ts` themselves, which `src/lib/server/answers.ts`
+then answers from `.dbwork/site.db`.
+
 `src/lib/query.ts` is the **single source of query truth** for the client — a port of the old
 Flask `search.py` plus the entry/cognate grouping. Change query semantics there, once. Its header
 says how to write queries for a database that is mostly not on the device yet: find rids first and
@@ -91,8 +104,9 @@ restart `npm run dev`. The browser reads the current `static/db/pack.json` on ev
 
 ## Prerender
 
-Canonical pages are prerendered (`prerender = true` in the route). This is the slow part of a full
-build (23k entry pages). While iterating:
+Canonical pages are prerendered (`prerender = true` in the route), and each route lists its own pages
+(`entries`): the build does not follow links, so a page that no list names is not made. This is the slow
+part of a full build (48k word pages). While iterating:
 
 ```bash
 PRERENDER_LIMIT=50 npm run build && npm run preview
@@ -100,6 +114,8 @@ PRERENDER_LIMIT=50 npm run build && npm run preview
 
 `fallback` is **`404.html`**, not `200.html` — GitHub Pages ignores a 200 fallback and serves its
 own 404 for unknown paths, so 404.html is the only shell it returns for client-rendered deep links.
+Until the scripts and the words are there, it shows the head of the site, copied from a finished word page
+(`meanwhile` in `src/hooks.server.ts`).
 
 ## Sound laws
 
@@ -199,9 +215,8 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   and the dictionaries did not read everything. A text's years are the range in which it was written,
   so the text that dates a word is the one with the earliest *last* year. Texts without words are
   left out everywhere, and undated ones come last.
-- **Known prod caveat**: the unified entry page relies on dev/build SSR for arbitrary reflex IDs.
-  Non-prerendered reflex IDs need a **client-fetch fallback** wired up before deploy — verify this
-  is in place if you touch that route or ship.
+- **Words without a finished page** (1.4 million) open from `404.html`, and their page then asks the
+  browser's database. Check one of them too when you touch that route.
 
 ## Files that MUST stay in sync with `../data`
 

@@ -1,9 +1,8 @@
 // The sound laws on the site: where the files of each family are, and what the page of a word needs.
 
 import { base } from '$app/paths';
-import { getEntryReflexes, getLemma } from '../query';
-import { plainText, referenceLabel } from '../render';
-import type { Lemma } from '../types';
+import { plainText } from '../render';
+import { wordEntry, wordFamily, type PageEntry, type PageWord } from '../wordPage';
 import { inBrowser, patch } from './changes';
 import { family } from './classes';
 import { columnsOf, type Column } from './derive';
@@ -31,9 +30,9 @@ export const sources = FAMILIES.filter((f) => !__JAMBU_LAWS__ || __JAMBU_LAWS__[
 /** The address of the page of sound laws, at a language or at one of its laws. */
 export const lawHref = (lang: string, law = '') => `${base}/laws?lang=${lang}${law ? '&law=' + law : ''}`;
 
-const entryOf = (l: Lemma): Entry => ({
+const entryOf = (l: PageEntry | PageWord): Entry => ({
 	id: l.id, word: l.word ?? '', gloss: plainText(l.gloss ?? ''), notes: plainText(l.notes ?? ''), tags: l.tags ?? '',
-	sources: (l.references ?? []).filter((r) => r.id !== 'CDIAL').map((r) => ({ id: r.id, name: referenceLabel(r) }))
+	sources: l.references.filter((r) => r.id !== 'CDIAL').map((r) => ({ id: r.id, name: r.short }))
 });
 
 export type Derivation = {
@@ -56,15 +55,15 @@ export type Derivation = {
 
 /** What the laws make of a word in the dictionary: as an old word, and as a descendant of one. */
 export async function derivationsOf(id: string): Promise<Derivation[]> {
-	const lemma = await getLemma(id);
+	const lemma = await wordEntry(id);
 	if (!lemma) return [];
 	const found = await Promise.all(sources.map(async (source) => {
 		const old = [source.old, ...(source.branches ?? [])];
 		if (old.includes(lemma.language_id)) return derivation(source, lemma);
 		if (!source.languages.some((l) => languageOf(l) === lemma.language_id)) return null;
-		const main = source.variants && lemma.relation === 'variant' ? lemma.origin_lemma : null;
-		let from = main ? await getLemma(main.id) : lemma;
-		do from = from?.relation === 'reflex' && from.origin_lemma ? await getLemma(from.origin_lemma.id) : null;
+		const main = source.variants && lemma.relation === 'variant' ? lemma.origin_lemma_id : null;
+		let from = main ? await wordEntry(main) : lemma;
+		do from = from?.relation === 'reflex' && from.origin_lemma_id ? await wordEntry(from.origin_lemma_id) : null;
 		while (from && source.through?.includes(from.language_id));
 		return from && old.includes(from.language_id) ? derivation(source, from, lemma.id) : null;
 	}));
@@ -72,15 +71,15 @@ export async function derivationsOf(id: string): Promise<Derivation[]> {
 }
 
 /** The words that an old word is inherited in, also by way of a language in between. */
-async function descendants(id: string, { through = [], variants }: Pick<FileSource, 'through' | 'variants'>): Promise<Lemma[]> {
-	const { langGroups } = await getEntryReflexes(id, variants);
-	const words = langGroups.flatMap(([, lemmas]) => lemmas).filter((l) => l.relation === 'reflex' && !l.secondary);
-	const more = await Promise.all(words.filter((l) => through.includes(l.language_id)).map((l) => descendants(l.id, { through, variants })));
-	return [words, ...(variants ? words.map((l) => l.variants ?? []) : []), ...more].flat();
+async function descendants(id: string, { through = [], variants }: Pick<FileSource, 'through' | 'variants'>): Promise<PageWord[]> {
+	const { reflexes } = await wordFamily(id);
+	const words = reflexes.map(({ lemma }) => lemma).filter((l) => l.relation === 'reflex' && !l.secondary);
+	const more = await Promise.all(words.filter((l) => through.includes(l.language!.id)).map((l) => descendants(l.id, { through, variants })));
+	return [words, ...(variants ? words.map((l) => l.variants) : []), ...more].flat();
 }
 
 /** One old word in every language of its family; null if it has no test words, or if the one asked for is none. */
-async function derivation(source: FileSource, old: Lemma, form = ''): Promise<Derivation | null> {
+async function derivation(source: FileSource, old: PageEntry, form = ''): Promise<Derivation | null> {
 	const head = source.read ? (await source.heads()).find((h) => h.id === old.id) : headOf(entryOf(old), source.spell);
 	if (!head) return null;
 	const [lemmas, text, given, saved] = await Promise.all([descendants(old.id, source), source.laws(), source.given(), source.saved()]);
@@ -91,7 +90,7 @@ async function derivation(source: FileSource, old: Lemma, form = ''): Promise<De
 	let asked = '';
 	for (const info of source.languages) {
 		const { id, name } = info, language = info.make(id, name, fam);
-		const all = lemmas.filter((l) => l.language_id === languageOf(info)).map((l) => wordOf(entryOf(l), head, language, info)).filter((w): w is Word => !!w);
+		const all = lemmas.filter((l) => l.language?.id === languageOf(info)).map((l) => wordOf(entryOf(l), head, language, info)).filter((w): w is Word => !!w);
 		for (const w of all) w.given = saved.notes[w.id] ?? given.get(w.id);
 		const mine = all.find((w) => w.id === form);
 		const words = merge(all);

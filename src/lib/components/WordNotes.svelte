@@ -3,54 +3,41 @@
 	import { base } from '$app/paths';
 	import { comparisonLabel } from '$lib/comparisons';
 	import { entryNumber, md, safe, striptags } from '$lib/render';
-	import type { CrossFamilyComparison, EntryTextBlock, Lemma, Reference } from '$lib/types';
+	import type { PageComparison, PageEntry, PageSource } from '$lib/wordPage';
 	import CollapsibleSourceScan from './CollapsibleSourceScan.svelte';
 	import FormWord from './FormWord.svelte';
 	import ReferenceLink from './ReferenceLink.svelte';
 
-	let { entry, comparisons }: { entry: Lemma; comparisons: CrossFamilyComparison[] } = $props();
+	let { entry, comparisons }: { entry: PageEntry; comparisons: PageComparison[] } = $props();
 
-	const sourceOf = (block: EntryTextBlock): (Partial<Reference> & { id: string }) | null =>
-		block.source_id
-			? {
-					id: block.source_id,
-					short: block.source_label,
-					source: block.source_citation,
-					editor: block.source_editor,
-					ocr: block.source_ocr ?? false,
-					lemma_count: block.source_lemma_count ?? 0,
-					locator: block.locator ?? undefined
-				}
-			: null;
 	/** some articles say no more than the headword itself */
 	const bare = (text: string) => striptags(text).replace(/[-\s.]+$/, '');
-	const blocks = $derived((entry.text_blocks ?? []).filter((block) => bare(block.content) !== bare(entry.word)));
+	const texts = $derived(entry.texts.filter((text) => bare(text.content) !== bare(entry.word)));
 	// databases that were built before articles were kept apart have them in one text
-	const joined = $derived(entry.text_blocks?.length ? [] : (entry.etymology ?? '').split('<!--addendum-->').filter((text) => text.trim()));
+	const joined = $derived(entry.texts.length ? [] : (entry.etymology ?? '').split('<!--addendum-->').filter((text) => text.trim()));
 	const grouped = $derived(entry.tags?.split(/\s+/).includes('etymology-group'));
 </script>
 
-{#snippet source(reference: Partial<Reference> & { id: string })}
+{#snippet source(reference: PageSource)}
 	<ReferenceLink {reference} />{#if reference.locator}{' '}<span class="where">{reference.locator}</span>{/if}
 {/snippet}
 
-{#if blocks.length || joined.length || entry.notes || comparisons.length || grouped}
+{#if texts.length || joined.length || entry.notes || comparisons.length || grouped}
 	<section class="map-below">
 		<header><h2>What scholars say</h2></header>
 		<div class="notes">
-			{#each blocks as block (block.position)}
-				{@const reference = sourceOf(block)}
+			{#each texts as { position, format, content, source: from } (position)}
 				<div>
-					<div class="from">{#if reference}{@render source(reference)}{:else}Etymology{/if}</div>
+					<div class="from">{#if from}{@render source(from)}{:else}Etymology{/if}</div>
 					<div class="text">
-						{#if block.source_id === 'mayrhofer-kewa' && block.format === 'html'}
-							<CollapsibleSourceScan content={block.content} scanId={`kewa-scan-${entry.id}-${block.position}`} />
-						{:else if block.format === 'markdown'}
-							<div class="markdown">{@html md(block.content)}</div>
-						{:else if block.format === 'text'}
-							{block.content}
+						{#if from?.id === 'mayrhofer-kewa' && format === 'html'}
+							<CollapsibleSourceScan {content} scanId={`kewa-scan-${entry.id}-${position}`} />
+						{:else if format === 'markdown'}
+							<div class="markdown">{@html md(content)}</div>
+						{:else if format === 'text'}
+							{content}
 						{:else}
-							{@html safe(block.content)}
+							{@html safe(content)}
 						{/if}
 					</div>
 				</div>

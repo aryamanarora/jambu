@@ -20,11 +20,12 @@ const config = {
 		}),
 		paths: { base },
 		// Prerendering is opted into per-route (see canonical routes' `prerender = true`).
-		// Errors during prerender crawl of dynamic links shouldn't fail the whole build.
 		prerender: {
-			// A bounded local smoke build must not crawl from sampled entries into the corpus.
+			// The routes list their pages themselves (`entries`). Following links would finish a page for
+			// every word that another page mentions, without its words in a file (src/lib/wordPage.ts).
+			crawl: false,
 			...(process.env.PRERENDER_SMOKE === '1'
-				? { entries: (process.env.PRERENDER_PATHS ?? '/,/correspondences').split(','), crawl: false, concurrency: 1, handleUnseenRoutes: 'ignore' }
+				? { entries: (process.env.PRERENDER_PATHS ?? '/,/correspondences').split(','), concurrency: 1, handleUnseenRoutes: 'ignore' }
 				: {}),
 			handleHttpError: 'warn',
 			handleInvalidUrl: 'warn',

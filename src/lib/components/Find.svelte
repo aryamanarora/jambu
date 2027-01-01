@@ -213,6 +213,9 @@
 			{/if}
 			<a class="all" href={all(typed.trim())}>Search all forms and their meanings for “{typed.trim()}”</a>
 		</div>
+	{:else if open && typed.trim()}
+		<!-- the first search on a slow line, which has to fetch the start of the database -->
+		<div class="hits first-time" id="find-hits" aria-busy="true"><p class="soft">Searching…</p></div>
 	{/if}
 </form>
 
@@ -255,6 +258,15 @@
 		border-top: 0;
 		background: var(--paper);
 		text-align: left;
+	}
+	.first-time {
+		animation: first-time 0.2s 0.5s both;
+	}
+	@keyframes first-time {
+		from {
+			visibility: hidden;
+			opacity: 0;
+		}
 	}
 	.two {
 		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);

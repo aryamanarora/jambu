@@ -222,7 +222,7 @@ changes.prepare('INSERT INTO changes VALUES (?, ?)').run(
 );
 changes.close();
 
-const { queries } = await openSite(join(folder, 'pack'));
+const { queries } = await openSite(join(folder, 'pack'), { also: ['./wordPage'] });
 const list = (mode, params = {}, more = {}) => queries.fetchLemmaList({ mode, params, ...more });
 /** Every row of a list, page by page. */
 async function wholeList(mode, params, more) {
@@ -244,7 +244,7 @@ const server = await (async () => {
 	const { outputFiles } = await build({
 		stdin: {
 			contents:
-				['db', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'words'].map((name) => `export * from './${name}'; `).join('') +
+				['db', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
 				"export { unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
@@ -254,19 +254,28 @@ const server = await (async () => {
 		platform: 'node',
 		logLevel: 'error',
 		alias: { $lib: fileURLToPath(new URL('../src/lib', import.meta.url)) },
+		banner: { js: 'const $state = (value) => value;' }, // as Svelte has it while the site is built
 		plugins: [
 			{
 				name: 'without SvelteKit',
 				setup({ onResolve, onLoad }) {
 					onResolve({ filter: /^better-sqlite3$/ }, ({ path }) => ({ path: import.meta.resolve(path), external: true }));
 					onResolve({ filter: /^\$app\// }, ({ path }) => ({ path, namespace: 'here' }));
-					onLoad({ filter: /.*/, namespace: 'here' }, () => ({ contents: "export const dev = false, base = '';" }));
+					onLoad({ filter: /.*/, namespace: 'here' }, () => ({ contents: "export const browser = false, dev = false, base = '';" }));
 				}
 			}
 		]
 	});
 	return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 })();
+
+/** Without the fields that have no value. */
+const plain = (value) => {
+	if (value instanceof Map) return new Map([...value].map(([key, one]) => [key, plain(one)]));
+	if (Array.isArray(value)) return value.map(plain);
+	if (typeof value !== 'object' || value === null) return value;
+	return Object.fromEntries(Object.entries(value).flatMap(([key, one]) => (one === undefined ? [] : [[key, plain(one)]])));
+};
 
 // ── the tests ───────────────────────────────────────────────────────────────
 
@@ -484,6 +493,28 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.deepEqual(server.getText('songs').near, []);
 	assert.equal(server.getText('no such text'), null);
 	assert.deepEqual(['dedr', 'survey'].map((source) => server.textsDatedBy(source).map((text) => text.id)), [['veda', 'poem'], []]);
+});
+
+test('the file with the words of a page says the same as the database', async () => {
+	const ids = server.allEntryIds().map(({ entry }) => entry);
+	const filed = new Map();
+	for (const n of server.wordFiles()) for (const page of queries.fromFile(JSON.parse(inflateRawSync(await server.wordFile(n))))) filed.set(page.entry.id, page);
+	assert.deepEqual([...filed.keys()].sort(), [...ids].sort());
+	for (const id of ids.filter((id) => !/^g\d/.test(id) || id.endsWith('5'))) {
+		const family = await queries.askFamily(id);
+		const answers = { entry: await queries.askEntry(id), about: await queries.askAbout(id), family, dates: await queries.askDates(family) };
+		assert.deepEqual(filed.get(id), plain(answers), id);
+		const { entry, about } = await server.wordPageHead(id);
+		assert.deepEqual(plain({ entry, about }), { entry: filed.get(id).entry, about: filed.get(id).about }, `the finished page of ${id}`);
+	}
+	const { entry, family } = filed.get('1');
+	assert.deepEqual([entry.word, entry.references.map(({ short }) => short)], ['gr̥há', ['T1966']]);
+	assert.deepEqual(family.reflexes.map(({ lemma }) => [lemma.language.name, lemma.word]).slice(0, 2), [['Hindi', 'ghar'], ['Punjabi', 'gharu']]);
+	// any other word, one that has a new id, one that another replaced, and one that is gone
+	assert.equal((await queries.wordPage('p_house')).entry.word, 'gharu');
+	assert.equal((await queries.wordEntry('old house')).id, 'h_house');
+	assert.equal((await queries.wordEntry('5')).redirect_to, '1');
+	assert.equal(await queries.wordPage('no such word'), null);
 });
 
 test('the finished lists of headwords, words and sources have what the tables have', () => {

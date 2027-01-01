@@ -1,24 +1,23 @@
 <script lang="ts">
 	// Who recorded the word itself, and who the words that come from it.
 	import type { FamilyWord } from '$lib/family';
-	import type { Lemma, Reference } from '$lib/types';
+	import type { PageEntry, PageSource, PageWord } from '$lib/wordPage';
 	import ReferenceLink from './ReferenceLink.svelte';
 
-	let { entry, variants, words }: { entry: Lemma; variants: Lemma[]; words: FamilyWord[] } = $props();
+	let { entry, variants, words }: { entry: PageEntry; variants: PageWord[]; words: FamilyWord[] } = $props();
 
 	/** each source once, with the number of words that it gives, the largest first */
-	function counted(lists: (Reference[] | undefined)[]): { reference: Reference; n: number }[] {
-		const by = new Map<string, { reference: Reference; n: number }>();
-		for (const list of lists)
-			for (const reference of list ?? []) {
-				const known = by.get(reference.id);
-				if (known) known.n++;
-				else by.set(reference.id, { reference, n: 1 });
-			}
-		return [...by.values()].sort((a, b) => b.n - a.n || (a.reference.short ?? a.reference.id).localeCompare(b.reference.short ?? b.reference.id));
+	function counted(list: PageSource[]): { reference: PageSource; n: number }[] {
+		const by = new Map<string, { reference: PageSource; n: number }>();
+		for (const reference of list) {
+			const known = by.get(reference.id);
+			if (known) known.n++;
+			else by.set(reference.id, { reference, n: 1 });
+		}
+		return [...by.values()].sort((a, b) => b.n - a.n || a.reference.short.localeCompare(b.reference.short));
 	}
-	const own = $derived(counted([entry.references, ...variants.map((variant) => variant.references)]));
-	const theirs = $derived(counted(words.flatMap(({ lemma }) => [lemma.references, ...(lemma.variants ?? []).map((variant) => variant.references)])));
+	const own = $derived(counted([entry, ...variants].flatMap(({ references }) => references)));
+	const theirs = $derived(counted(words.flatMap(({ lemma }) => [lemma, ...lemma.variants].flatMap(({ references }) => references))));
 </script>
 
 {#if own.length || theirs.length}

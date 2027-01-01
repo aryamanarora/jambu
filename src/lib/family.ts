@@ -2,8 +2,9 @@
  * family.ts — what the page of a word asks about the words that come from it: what each of them
  * means, which one stands for its language on the map, and what became of a sound.
  */
-import type { AlignedReflex, AlignSeg, EntryAlignment, ReflexConcept } from './query';
-import type { Language, Lemma } from './types';
+import type { AlignSeg } from './query';
+import type { Language } from './types';
+import type { AlignedWord, PageFamily, PageLanguage, PageWord } from './wordPage';
 
 /** How a word goes with the headword: inherited, borrowed, listed here by another opinion than the
  *  accepted one, a compound with it, or built on it. */
@@ -11,8 +12,8 @@ export type Kind = 'inherited' | 'loan' | 'alternate' | 'compound' | 'derivative
 const KINDS: Kind[] = ['inherited', 'loan', 'alternate', 'compound', 'derivative'];
 
 export interface FamilyWord {
-	lemma: Lemma;
-	language: Language;
+	lemma: PageWord;
+	language: PageLanguage;
 	kind: Kind;
 	/** word and gloss without markup */
 	word: string;
@@ -49,13 +50,13 @@ const printed = (gloss: string) =>
 
 const LOAN_TAG = /(^|\s)(loanword|borrowing|loan:|borrowed:)/;
 
-export function familyFrom(gloss: string, alignment: EntryAlignment): Family {
-	const kindOf = ({ lemma, derivation }: AlignedReflex): Kind => {
+export function familyFrom(gloss: string, { etymon, reflexes, derivatives }: Omit<PageFamily, 'dialects'>): Family {
+	const kindOf = ({ lemma, derivation }: AlignedWord): Kind => {
 		if (derivation) return derivation === 'component' ? 'compound' : 'derivative';
 		if (lemma.secondary) return 'alternate';
 		return lemma.relation === 'borrowed' || LOAN_TAG.test(lemma.tags ?? '') ? 'loan' : 'inherited';
 	};
-	const words = [...alignment.reflexes, ...alignment.derivatives]
+	const words = [...reflexes, ...derivatives]
 		.filter(({ lemma }) => lemma.language)
 		.map((reflex) => ({
 			lemma: reflex.lemma,
@@ -69,7 +70,7 @@ export function familyFrom(gloss: string, alignment: EntryAlignment): Family {
 	const { of, old } = senses(plain(gloss), words);
 	return {
 		// brackets and single marks are no sounds
-		sounds: alignment.etymon.filter(({ seg }) => /\p{L}/u.test(seg)),
+		sounds: etymon.filter(({ seg }) => /\p{L}/u.test(seg)),
 		words: words.map(({ concepts: _, ...word }, i) => ({ ...word, sense: of[i] })),
 		oldSense: old
 	};
@@ -116,7 +117,7 @@ const names = (sense: string, name: string) =>
  */
 function senses(
 	head: string,
-	words: { gloss: string; language: Language; concepts: ReflexConcept[] }[]
+	words: { gloss: string; language: PageLanguage; concepts: AlignedWord['concepts'] }[]
 ): { of: (Sense | null)[]; old: Sense | null } {
 	const lists = words.map((word) => sensesOf(word.gloss));
 	const concepts = new Map(words.flatMap((word) => word.concepts.map((concept) => [concept.id, conceptName(concept.name)])));
@@ -202,7 +203,7 @@ export function bestFirst(words: FamilyWord[], oldSense: Sense | null): FamilyWo
 
 /** A language with its words, the one that stands for it first. */
 export interface LanguageWords {
-	language: Language;
+	language: PageLanguage;
 	old: boolean;
 	words: FamilyWord[];
 }

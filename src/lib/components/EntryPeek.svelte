@@ -1,19 +1,18 @@
 <script lang="ts">
 	// Hover popover for cross-reference links (`.eref`, carrying data-eref="<entry id>"). The target
 	// entry is fetched lazily on first hover and cached, so nothing loads until the user hovers.
-	import { getLemma } from '$lib/query';
 	import { safe } from '$lib/render';
 	import { base } from '$app/paths';
-	import type { Lemma } from '$lib/types';
+	import { wordEntry, type PageEntry } from '$lib/wordPage';
 	import FormWord from './FormWord.svelte';
 	import Tooltip from './Tooltip.svelte';
 
 	let visible = $state(false);
 	let anchor = $state<HTMLElement | null>(null);
 	let loading = $state(false);
-	let current = $state<Lemma | null>(null);
+	let current = $state.raw<PageEntry | null>(null);
 	let activeId = '';
-	const cache = new Map<string, Lemma | null>();
+	const cache = new Map<string, PageEntry | null>();
 	let hideTimer: ReturnType<typeof setTimeout>;
 
 	async function show(el: HTMLElement) {
@@ -30,7 +29,7 @@
 		}
 		loading = true;
 		current = null;
-		const l = await getLemma(id).catch(() => null);
+		const l = await wordEntry(id).catch(() => null);
 		cache.set(id, l);
 		if (activeId === id) {
 			current = l;

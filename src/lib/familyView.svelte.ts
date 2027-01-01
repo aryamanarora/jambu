@@ -5,14 +5,13 @@
 import { branchName, COLOURS, groupColours } from './branches';
 import { byLanguage, isOld, liveliest, outcome, variantsOf, type Family, type FamilyWord, type LanguageWords, type Sense } from './family';
 import { spelledLike, startsWord } from './match';
-import { referenceLabel } from './render';
-import type { Dialect, Language } from './types';
+import type { PageDialect, PageLanguage } from './wordPage';
 
 /** A language, or a dialect of one, at its place on the map. */
 export interface Spot {
 	id: string;
 	name: string;
-	language: Language;
+	language: PageLanguage;
 	long: number;
 	lat: number;
 	words: FamilyWord[];
@@ -39,9 +38,9 @@ export class FamilyView {
 	/** a language of today has a word from the headword */
 	readonly living: boolean;
 	readonly aligned: boolean;
-	readonly #places: Map<string, Dialect>;
+	readonly #places: Map<string, PageDialect>;
 
-	constructor(family: Family, dialects: Dialect[]) {
+	constructor(family: Family, dialects: PageDialect[]) {
 		this.family = family;
 		this.#places = new Map(dialects.filter((d) => d.lat !== null && d.long !== null).map((d) => [d.token, d]));
 		this.languages = byLanguage(family);
@@ -93,7 +92,7 @@ export class FamilyView {
 			(!inLanguage || inLanguage(`${w.language.name} ${branchName(w.language.clade)}`)) &&
 			(!inWord || inWord(w.word) > 0 || (w.lemma.variants ?? []).some((variant) => inWord(variant.word))) &&
 			(!inGloss || inGloss(w.gloss)) &&
-			(!inSource || (w.lemma.references ?? []).some((r) => inSource(`${referenceLabel(r)} ${r.short ?? ''} ${r.source ?? ''}`)));
+			(!inSource || w.lemma.references.some(({ short, id }) => inSource(`${short} ${id}`)));
 	});
 	matches = (word: FamilyWord): boolean => this.#matches(word);
 	/** whether a word is one of those that are searched and chosen */
@@ -131,7 +130,7 @@ export class FamilyView {
 
 	// ---- places --------------------------------------------------------------------
 
-	#dialectsOf = (word: FamilyWord): Dialect[] =>
+	#dialectsOf = (word: FamilyWord): PageDialect[] =>
 		(word.lemma.tags ?? '').split(/\s+/).flatMap((tag) => (tag.startsWith('dialect:') && this.#places.get(tag)) || []);
 	/** the dialects that have a word, each with its own form, which can be a variant of the word */
 	#inDialects = (word: FamilyWord) => [word, ...variantsOf(word)].flatMap((form) => this.#dialectsOf(form).map((dialect) => ({ dialect, form })));
@@ -141,7 +140,7 @@ export class FamilyView {
 	}
 	spots = $derived.by((): Spot[] => {
 		const spots = new Map<string, Spot>();
-		const add = (id: string, name: string, language: Language, long: number | null, lat: number | null, word: FamilyWord) => {
+		const add = (id: string, name: string, language: PageLanguage, long: number | null, lat: number | null, word: FamilyWord) => {
 			if (long === null || lat === null) return;
 			if (!spots.has(id)) spots.set(id, { id, name, language, long, lat, words: [] });
 			spots.get(id)!.words.push(word);

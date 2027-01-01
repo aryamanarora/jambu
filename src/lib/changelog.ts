@@ -87,6 +87,8 @@ export const changelog: ChangelogEntry[] = [
 			"A word that nothing comes from shows its relatives instead: the words that other languages have from the same origin, with its own language marked on the map.",
 			"The maps show the great rivers, and the names of the languages where there is room for them.",
 			"Pages with a map load 300 KB less. That was a font which hardly any page needs, and on a slow connection it took more than two seconds.",
+			"On a slow connection, words show much sooner. At 1 Mbit/s the page of a word has them after 5 seconds instead of 21, the page of Hindi after 6 instead of 15, and that of two languages side by side after 11 instead of 18. These pages no longer wait for the database, because a small file beside each of them holds its words, and the typefaces come in smaller files as well.",
+			"Every page says when something is still on its way. The page of a rarer word, or of two languages, used to stay white until everything was there; now the head of the site is there at once. A thin line along the top shows that the next page is coming.",
 			"The search finds words with ʦ and ʣ, as in Pashto, Marathi and Burushaski, when they are typed with ts and dz: tsovrang finds ʦovṛang.",
 			"The page of a meaning shows how it changed: on the left what its words used to mean, on the right what its old words mean now, each as a band that is as wide as its number of languages. ‘Girl’ was ‘boy’ in 57 languages. Choose a change to read its words and to see it alone on the map.",
 			"“Changes”, a new page in the menu, lists about 4,800 such changes by topic and can be searched by the old and the new meaning. Rain became the year in 86 languages, and the hand became the arm in 68.",

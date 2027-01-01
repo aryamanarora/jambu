@@ -195,7 +195,7 @@
 			<div>
 				<h2>{mark?.name ?? soundName(view.letter)}</h2>
 				<p class="muted" aria-live="polite">
-					{#if view.total.words}
+					{#if view.waiting}Fetching its words…{:else if view.total.words}
 						{number(view.total.words)} words in {number(view.total.languages)} languages. The map says how many of 1,000 words have it.
 					{/if}
 					{NOTES[view.letter] ?? ''}

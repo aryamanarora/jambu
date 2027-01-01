@@ -43,10 +43,8 @@
 	});
 	afterNavigate(() => (open = false));
 
-	const isCurrent = (href: string) => {
-		const path = page.url.pathname.slice(base.length);
-		return path === href || path.startsWith(href + '/');
-	};
+	// by the route, because `base` is another path while the finished pages are written
+	const isCurrent = (href: string) => page.route.id === href || !!page.route.id?.startsWith(href + '/');
 
 	function switchTheme() {
 		dark = !dark;

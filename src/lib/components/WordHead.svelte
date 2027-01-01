@@ -6,7 +6,8 @@
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import type { AlignSeg, AlternateEtymon, AncestorRef } from '$lib/query';
 	import { entryNumber, relationLabel, safe, striptags } from '$lib/render';
-	import type { Lemma, TextDates } from '$lib/types';
+	import type { TextDates } from '$lib/types';
+	import type { PageEntry, PageWord } from '$lib/wordPage';
 	import Alignment from './Alignment.svelte';
 	import EarliestText from './EarliestText.svelte';
 	import FormWord from './FormWord.svelte';
@@ -21,13 +22,13 @@
 		changes,
 		cited
 	}: {
-		entry: Lemma;
+		entry: PageEntry;
 		view: FamilyView | null;
 		/** what it comes from, the nearest first */
 		ancestry: AncestorRef[][];
 		/** other origins that somebody has proposed */
 		alternates: AlternateEtymon[];
-		variants: Lemma[];
+		variants: PageWord[];
 		/** its own sounds beside those of the word that it comes from */
 		changes: AlignSeg[];
 		/** the texts that dictionaries cite it from, the earliest first */
@@ -60,7 +61,7 @@
 	const bare = (gloss: string | null | undefined) => striptags(gloss ?? '').replace(/^[\s'"‘“]+|[\s'"’”]+$/g, '');
 	/** each other form once, with what it means if that is something else */
 	const others = $derived.by(() => {
-		const forms = new Map<string, { variant: Lemma; gloss: string }>();
+		const forms = new Map<string, { variant: PageWord; gloss: string }>();
 		for (const variant of variants) {
 			const gloss = bare(variant.gloss);
 			if (!forms.has(variant.word)) forms.set(variant.word, { variant, gloss: gloss === bare(entry.gloss) ? '' : gloss });

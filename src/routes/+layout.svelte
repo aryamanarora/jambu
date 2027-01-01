@@ -2,7 +2,7 @@
 	import '../app.css';
 	import { base } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { env } from '$env/dynamic/public';
 	import { onMount } from 'svelte';
 	import DbBanner from '$lib/components/DbBanner.svelte';
@@ -21,8 +21,9 @@
 	afterNavigate(() => trackPageView?.());
 
 	onMount(() => {
+		document.getElementById('meanwhile')?.remove(); // see hooks.server.ts
 		loadFavorites();
-		preloadDb(); // start the database thread before the first question
+		preloadDb();
 
 		if (!hasGoogleAnalytics) return;
 
@@ -73,6 +74,7 @@
 
 <DbBanner />
 
+{#if navigating.to}<div class="under-way" role="progressbar" aria-label="Loading the next page"></div>{/if}
 <main class="content" class:wide id="main-content">
 	{@render children()}
 </main>
@@ -94,6 +96,33 @@
 	}
 	header :global(.find) {
 		margin-left: auto;
+	}
+	/* a line along the top while the next page is on its way, unless that takes no time */
+	.under-way {
+		position: fixed;
+		z-index: 1001;
+		inset: 0 0 auto;
+		height: 2px;
+		background: var(--accent);
+		transform-origin: left;
+		animation: under-way 12s 0.25s cubic-bezier(0.1, 0.6, 0.2, 1) both;
+	}
+	@keyframes under-way {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(0.96);
+		}
+	}
+	:global(#meanwhile p) {
+		padding: 1rem var(--side);
+		animation: meanwhile 0.2s 0.5s both;
+	}
+	@keyframes meanwhile {
+		from {
+			opacity: 0;
+		}
 	}
 	.brand {
 		color: var(--ink);
