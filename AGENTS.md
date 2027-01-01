@@ -20,6 +20,11 @@ the pages that cannot do without it already in their head (`NEED_DATABASE` in `s
 page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
 finished page, and on a fast line a second after the page is done (`preloadDb`).
 
+Svelte takes a finished page over by the nodes that it finds there. If something is missing, it says “Failed
+to hydrate” in the console, throws the page away and draws it again, and nobody sees more than a flicker. So
+open a few finished pages of a build and read the console after a change to them. Two texts side by side that
+are both empty do this (`tests/finishedPages.test.mjs`).
+
 The words of each finished word page stand in one of 2,048 files, `/entries/words/<n>.bin`.
 `src/lib/wordPage.ts` says what is in them, asks the same of the database where there is no file, and is
 what everything on that page reads. To show something new there, add the field to its lists. The files are

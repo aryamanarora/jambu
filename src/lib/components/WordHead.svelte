@@ -51,10 +51,10 @@
 	const origins = $derived.by(() => {
 		let last = entry.language?.name;
 		return ancestry.map((level) =>
-			level.map((from) => {
-				const named = from.lang && from.lang !== last ? from.lang : '';
+			level.map((from, j) => {
+				const named = from.lang && from.lang !== last ? `${from.lang} ` : '';
 				last = from.lang ?? last;
-				return { ...from, named };
+				return { ...from, before: (j ? ' and ' : '') + named };
 			})
 		);
 	});
@@ -104,9 +104,10 @@
 		</p>
 		{#if origins.length || alternates.length}
 			<p>
-				{#each origins as level, i (i)}{i ? ', from ' : `${label} `}{#each level as from, j (from.id)}{j ? ' and ' : ''}{from.named
-							? `${from.named} `
-							: ''}<a class="eref" data-eref={from.id} href="{base}/entries/{from.id}"><FormWord word={from.word || from.id} ocr={from.ocr} /></a
+				{#each origins as level, i (i)}{i ? ', from ' : `${label} `}{#each level as from (from.id)}{from.before}<a
+							class="eref"
+							data-eref={from.id}
+							href="{base}/entries/{from.id}"><FormWord word={from.word || from.id} ocr={from.ocr} /></a
 						>{/each}{/each}{#if alternates.length}{origins.length ? '. ' : ''}Also proposed:
 					{#each alternates as other, i (other.id + i)}{i ? ', ' : ''}from {other.lang ?? ''}
 						<a class="eref" data-eref={other.id} href="{base}/entries/{other.id}"><FormWord word={other.word || other.id} /></a
