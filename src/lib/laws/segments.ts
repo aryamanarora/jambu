@@ -61,15 +61,23 @@ const POST = /[ʰʱʷʲʳˠˤᵘⁱː̯₀-₉]/; // … and after it: k₂ is o
 const MARK = /\p{M}/u;
 const VBASE = new Set(Object.keys(VOWELS));
 
+export type SoundOptions = {
+	diphthongs?: string[];
+	/** A long vowel is two vowels, because the accent can stand on either: ā̂ is á a, ā̌ is a á. */
+	halves?: boolean;
+};
+
 export class Inventory {
 	names: string[] = [''];
 	feats: Feat[] = [{ v: false, kind: 'other', place: '', voiced: false, asp: false, long: false, nas: false, height: '', back: '', syl: false }];
 	ids = new Map<string, number>();
 	plain: number[] = [0]; // the same sound without aspiration
 	diph: Set<string>;
+	halves: boolean;
 	over: Record<string, Partial<Feat>>;
-	constructor(opts: { diphthongs?: string[]; over?: Record<string, Partial<Feat>> } = {}) {
+	constructor(opts: SoundOptions & { over?: Record<string, Partial<Feat>> } = {}) {
 		this.diph = new Set(opts.diphthongs ?? []);
+		this.halves = !!opts.halves;
 		this.over = opts.over ?? {};
 	}
 	id(name: string): number {
@@ -121,7 +129,8 @@ export class Inventory {
 	}
 	/** Cut a word into segments. Accent marks on vowels become a flag. */
 	cut(word: string, diphthongs = true): number[] {
-		const s = word.normalize('NFD');
+		let s = word.normalize('NFD');
+		if (this.halves) s = s.replace(/([aeiou]\u0323?)\u0304([\u0301\u0302\u030c]?)/g, (_, v, tone) => (tone === '\u030c' ? `${v}${v}\u0301` : tone ? `${v}\u0301${v}` : v + v));
 		const out: number[] = [];
 		let i = 0;
 		while (i < s.length) {
@@ -164,7 +173,8 @@ export class Inventory {
 			if (w[i] & ACC) n = accent(n);
 			s += n;
 		}
-		return s;
+		if (!this.halves) return s;
+		return s.normalize('NFD').replace(/([aeiou]\u0323?)(\u0301?)\1(?!\u0323)(\u0301?)/g, (_, v, first, second) => v + '\u0304' + (first ? '\u0302' : second ? '\u030c' : '')).normalize('NFC');
 	}
 	/** Change one property of a sound: V[long], T[voiced], C[asp] … */
 	change(id: number, mod: string): number {

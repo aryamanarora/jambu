@@ -117,6 +117,9 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - Where a family needs more than that, it has a file of its own: `dravidian.ts` cuts words to their roots, the
   only part that is compared there, and `munda.ts` brings the spellings of its sources into one. Both also say
   which suffix or spelling keeps a word from coming out right (`because`).
+- `burushaski.ts` tests three dialects like languages: `dialect` names the language that their words stand under and the
+  tags that count. A word that only hangs on another dialect's as a variant is tested as well (`variants`), a long vowel
+  counts as two, because the accent can stand on either half (`halves`), and "-" is a sign that is not compared (`signs`).
 - The old word of a Dravidian entry can be the reconstruction of a branch (`branches` in `dravidian.ts`). All laws
   run on it too, so the build reads it as the Proto-Dravidian root that it would come from: `oldDravidian.ts` lists
   the ways to read its letters, and `build_laws.mjs` keeps the one with which the laws give a word of the most

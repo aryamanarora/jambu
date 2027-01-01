@@ -45,6 +45,7 @@
 	const spell = (f: number[]) => lab.inv.spell(f);
 	const dash = $derived(lab.source.roots ? '-' : '');
 	let family = $state(false);
+	const kinds = $derived(lab.info?.dialect ? 'dialects' : 'languages');
 	function openLaw(law: Law) {
 		const odd = law.kind !== undefined;
 		lab.open = law.id;
@@ -52,7 +53,7 @@
 		reveal(law.id);
 	}
 	const plain = (s: string) => s.replace(/^\*|-$/g, '');
-	const standard = $derived(!w.head.about && !lab.source.roots && w.head.source && plain(w.head.source) !== w.head.form ? w.head.source : '');
+	const standard = $derived(!w.head.about && !lab.source.roots && w.head.source && plain(w.head.source) !== plain(w.head.form) ? w.head.source : '');
 </script>
 
 <div class="detail">
@@ -85,7 +86,7 @@
 		{#if w.source}<span>{w.ref.includes(', ') ? 'Its sources write' : 'The source writes'} the word <span class="word-text">{w.source}</span>.</span>{/if}
 		{#if w.ref}<span>{w.ref.includes(', ') ? 'Sources' : 'Source'}: {w.ref}</span>{/if}
 		<span class="acts">
-			<button type="button" class="plain" aria-expanded={family} onclick={() => (family = !family)}>{family ? 'Hide the other languages' : 'In all languages'}</button>
+			<button type="button" class="plain" aria-expanded={family} onclick={() => (family = !family)}>{family ? `Hide the other ${kinds}` : `In all ${kinds}`}</button>
 			{#if lab.source.href && !w.head.fresh}<a href={lab.source.href(setOf(w.head))}>Page of <span class="word-text">{headword(w.head)}</span></a>{/if}
 		</span>
 	</p>

@@ -49,7 +49,7 @@
 			{@const v = (void lab.tick, lab.look(row))}
 			{@const note = lab.noteOf(row)}
 			{@const status = lab.status(row)}
-			{@const end = w.whole ? afterRoot(w.whole, w.form) : ''}
+			{@const end = lab.source.roots && w.whole ? afterRoot(w.whole, w.form) : ''}
 			{@const old = headword(w.head)}
 			{@const rest = w.head.root === undefined ? '' : afterRoot(old, w.head.root)}
 			<div class="item" class:open={lab.word === w.id}>

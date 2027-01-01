@@ -75,6 +75,10 @@ export function familyFrom(gloss: string, alignment: EntryAlignment): Family {
 	};
 }
 
+/** The variants of a word as words of their own, such as its form in another dialect. Their sounds were not compared with the old ones. */
+export const variantsOf = (word: FamilyWord): FamilyWord[] =>
+	(word.lemma.variants ?? []).map((lemma) => ({ ...word, lemma, word: plain(lemma.word), gloss: printed(plain(lemma.gloss)) || word.gloss, segs: [] }));
+
 // ---- meanings ---------------------------------------------------------------
 
 /** "in Konḍa, etc." is a remark on the word, and "pl. of gannā" says what a form is */

@@ -5,7 +5,7 @@
 	import { inLines, linesOf, sideBySide, type Column } from '$lib/laws/derive';
 	import { headword, newWord, type Head } from '$lib/laws/language';
 	import { slots } from '$lib/laws/explain';
-	import { lawsOf, oddOf, type Family, type LawFile } from '$lib/laws/laws';
+	import { lawsOf, oddOf, type Family, type Law, type LawFile } from '$lib/laws/laws';
 	import { account, kindNames, reasons } from '$lib/laws/verdict';
 
 	let { cols, head, fam, file, from, begin = from, form = '', few = Infinity, lawHref }: {
@@ -27,9 +27,9 @@
 	})));
 	const oneByOne = $derived(inLines(head, langs.length) ? langs.flatMap((l) => cols.filter((c) => c.lang === l)) : []);
 	const others = $derived(oneByOne.length ? [] : cols.filter((c) => !shown.includes(c)));
-	/** The laws that changed the word, without those that only end the comparison after the root. */
-	const told = (c: Column) => [...c.steps.keys()].filter((law) => law.stage !== 'cut');
-	const lines = $derived(linesOf(shown, file.laws, fam.inv));
+	/** Not those that only cut a word down to what is compared. */
+	const real = (law: Law) => law.stage !== 'cut';
+	const lines = $derived(linesOf(shown, file.laws.filter(real), fam.inv));
 	const why = (c: Column, i: number) => {
 		const { word, r } = c.words[i];
 		if (word.given?.kind) return kindNames(word.given.kind) + (word.given.note ? ': ' + word.given.note : '');
@@ -50,10 +50,10 @@
 		<thead><tr><th scope="col">{from} <span class="word-text">{headword(head)}</span></th><th scope="col">by the laws</th><th scope="col">attested</th><th scope="col">laws that changed it</th></tr></thead>
 		<tbody>
 			{#each oneByOne as c, i (c)}
-				{@const laws = told(c)}
+				{@const laws = [...c.steps.keys()].filter(real)}
 				<tr>
 					<th scope="row">{c.lang === oneByOne[i - 1]?.lang ? '' : c.name}</th>
-					<td class="word-text">{spell(c.out)}{c.words[0].word.whole ? '-' : ''}</td>
+					<td class="word-text">{spell(c.out)}{head.root !== undefined ? '-' : ''}</td>
 					<td>{@render attested(c)}</td>
 					<td class="muted" class:none={!laws.length}>{#each laws as law, i (law.id)}{i ? '; ' : ''}{#if lawHref}<a href={lawHref(c.lang, law.id)}>{law.name}</a>{:else}{law.name}{/if}{:else}none{/each}</td>
 				</tr>

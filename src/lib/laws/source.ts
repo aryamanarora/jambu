@@ -1,4 +1,5 @@
 // The languages the lab can test, by family, and what a reader has to know about each family.
+import { BURUSHASKI } from './burushaski.ts';
 import { DRAVIDIAN } from './dravidian.ts';
 import { MiddleIndoAryan, NewIndoAryan } from './language.ts';
 import type { LabSource } from './labState.svelte.ts';
@@ -6,7 +7,7 @@ import { MUNDA } from './munda.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
-export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
+export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
@@ -16,6 +17,8 @@ export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'keys' |
 	read?: string;
 	/** languages between the old one and the tested ones: what descends from their words descends from the old word above them */
 	through?: string[];
+	/** what the dictionary has as a variant of an inherited word is tested too, because the word of another dialect stands there */
+	variants?: boolean;
 };
 
 export const INDO_ARYAN: FamilyInfo = {
@@ -46,4 +49,4 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, quantity: false, letters: [[/[śṣ]/g, 's']] }) }
 	]
 };
-export const FAMILIES = [INDO_ARYAN, DRAVIDIAN, MUNDA];
+export const FAMILIES = [INDO_ARYAN, DRAVIDIAN, MUNDA, BURUSHASKI];

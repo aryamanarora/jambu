@@ -24,15 +24,16 @@ export const packWord = (w: Word, at: Map<Head, number>) =>
 export const packGiven = (id: string, n: Note) => row(id, n.kind, n.note, n.by, n.date);
 
 const text = (x: string | number | undefined) => String(x ?? '');
-/** Where only roots are compared, the vowels that may follow the root stand with an old word, and the whole word in place of its spelling. */
+/** Where only roots are compared, the vowels that may follow the root stand with an old word. */
 function readHead([id, form, source, gloss, stem, star, after, from]: Row, roots?: boolean): Head {
 	const head: Head = { id: text(id), form: text(form), source: text(source), gloss: text(gloss), stem: !!stem, star: !!star, ...(from ? { from: text(from) } : {}) };
 	if (!roots) return head;
 	const next = text(after).split(' ').filter(Boolean).map((v) => (v === '0' ? '' : v));
 	return { ...head, next, root: next[0] ? head.form.slice(0, -next[0].length) : head.form };
 }
-const readWord = ([id, head, form, source, gloss, note, ref, crossed, kind, why, by, date]: Row, old: Head[], roots?: boolean): Word => ({
-	id: text(id), head: old[head as number], form: text(form), ...(roots ? { whole: text(source), source: '' } : { source: text(source) }), gloss: text(gloss), note: text(note), ref: text(ref), crossed: !!crossed,
+/** Where only a part of the word is compared, the word itself stands in place of its spelling in the source. */
+const readWord = ([id, head, form, source, gloss, note, ref, crossed, kind, why, by, date]: Row, old: Head[], part?: boolean): Word => ({
+	id: text(id), head: old[head as number], form: text(form), ...(part && source ? { whole: text(source), source: '' } : { source: text(source) }), gloss: text(gloss), note: text(note), ref: text(ref), crossed: !!crossed,
 	...(kind || why ? { given: { kind: text(kind), note: text(why), by: text(by), date: text(date) } } : {})
 });
 
@@ -60,7 +61,7 @@ export function fromFiles(info: FamilyInfo, get: (file: string) => Promise<Respo
 		given: () => once('given', async () => new Map((await rows('given.json')).map(([id, kind, note, by, date]) => [text(id), { kind: text(kind), note: text(note), by: text(by), date: text(date) }]))),
 		words: (lang) => once(lang, async () => {
 			const [old, words] = await Promise.all([heads(), rows(lang + '.json')]);
-			return words.map((r) => readWord(r, old, info.roots));
+			return words.map((r) => readWord(r, old, info.roots || info.signs));
 		}),
 		reasons: (lang) => once(lang + '-why', async () => (await get(lang + '-why.json')).json())
 	};
