@@ -8,6 +8,8 @@
 		choices?: { value: string; text: string }[];
 		/** on a phone it waits behind a button */
 		more?: boolean;
+		/** something is always chosen in it, and stays when the search is cleared */
+		always?: boolean;
 	}
 </script>
 
@@ -30,9 +32,9 @@
 
 	const id = $props.id();
 	let all = $state(false);
-	const used = $derived(fields.some(({ key }) => values[key]));
+	const used = $derived(fields.some(({ key, always }) => values[key] && !always));
 	const set = (key: string, value: string) => (values = { ...values, [key]: value });
-	const clear = () => (values = Object.fromEntries(fields.map(({ key }) => [key, ''])) as Values);
+	const clear = () => (values = Object.fromEntries(fields.map(({ key, always }) => [key, always ? values[key] : ''])) as Values);
 </script>
 
 <form
@@ -46,8 +48,8 @@
 	}}
 >
 	<div class="parts">
-		{#each fields as { key, label, hint, choices, more } (key)}
-			<div class="part" class:more class:used={values[key]}>
+		{#each fields as { key, label, hint, choices, more, always } (key)}
+			<div class="part" class:more class:used={values[key] && !always}>
 				<label for="{id}-{key}">{label}</label>
 				{#if choices}
 					<select id="{id}-{key}" value={values[key]} onchange={(event) => set(key, event.currentTarget.value)}>

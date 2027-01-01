@@ -26,17 +26,14 @@ import {
 	type LanguageText,
 	type PackedLexicon
 } from '$lib/language';
+import { closeness } from '$lib/pair';
 import { plainText } from '$lib/render';
 import type { Reference } from '$lib/types';
 import { getDb, getLanguageRow, idOf, languageList, once, references, words } from './db';
-import { everydayWords } from './meanings';
+import { everyday } from './meanings';
 
 /** The headwords of Turner's dictionary: Sanskrit words, and with a star those that must have existed. */
 const SANSKRIT = 'Indo-Aryan';
-/** What a word is ‘closest’ by: the meanings that most languages have a word for. */
-const MEANINGS = 150;
-/** With fewer of them in common, a percentage says little about two languages. */
-const ENOUGH = 50;
 const CLOSEST = 8;
 
 interface LanguageInfo {
@@ -178,6 +175,12 @@ export const ancestry = () =>
 		/** An entry without a headword, all of whose words are of one language, says nothing about origins. */
 		const saysNothing = (rid: number) => counts[rid] > 0 && counts[rid] % COUNT_STEP < 2 && older(rid).blank;
 		const isBorrowed = (rid: number) => (flags[rid] & RELATION) === REL_BORROWED;
+		/** The word of another language that a word comes from, by whatever steps, or 0. */
+		function olderThan(rid: number): number {
+			let word = above(rid);
+			while (word && (language[word] === language[rid] || saysNothing(word))) word = above(word);
+			return word;
+		}
 
 		/**
 		 * A word is a loan if its own language borrowed it: a link or a tag inside that language says so.
@@ -221,7 +224,7 @@ export const ancestry = () =>
 			const { text, word } = older(headword);
 			return { kind: text ?? (word.startsWith('*') ? RECONSTRUCTED : UNDATED), loan: false, from, giver: '' };
 		}
-		return { above, older, sourceOf };
+		return { above, older, olderThan, sourceOf };
 	});
 
 /** The period of a Sanskrit headword by its place in TEXTS, one more for the old lexica, and -1 if no
@@ -261,7 +264,7 @@ const collect = (id: string): Collected => once(`language ${id}`, () => collectA
 function collectAnew(id: string): Collected {
 	const lang = ridOf(id);
 	const { language, flags, etymon, main, counts } = words();
-	const { older, sourceOf } = ancestry();
+	const { older, olderThan, sourceOf } = ancestry();
 	const rows = (
 		getDb()
 			.prepare(
@@ -297,13 +300,14 @@ function collectAnew(id: string): Collected {
 	// the older words
 	const names: string[] = [];
 	const nameOf = (name: string) => (names.includes(name) ? names.indexOf(name) : names.push(name) - 1);
-	const list = { ids: [] as string[], words: [] as string[], languages: [] as number[], heirs: [] as number[] };
+	const list = { rids: [] as number[], ids: [] as string[], words: [] as string[], languages: [] as number[], heirs: [] as number[] };
 	const known = new Map<number | string, number>();
 	const place = (key: number | string): number => {
 		const before = known.get(key);
 		if (before !== undefined) return before;
 		known.set(key, list.ids.length);
 		const rid = typeof key === 'number' ? key : 0;
+		list.rids.push(rid);
 		list.ids.push(rid ? idOf(rid) : '');
 		list.words.push(rid ? older(rid).word : '');
 		list.languages.push(nameOf(rid ? oldName(languages().get(language[rid])!) : String(key)));
@@ -329,6 +333,12 @@ function collectAnew(id: string): Collected {
 		readVarints(segments.get(rid)).map((pair) => pairPlace.get(pair) ?? pairPlace.set(pair, pairPlace.size).get(pair)!)
 	);
 	const comparedWith = compared.map(({ rid }) => place(etymon[rid]));
+	// and what lies above them, by which the words of two languages find each other
+	const olderOlder: number[] = [];
+	for (let i = 0; i < list.rids.length; i++) {
+		const next = list.rids[i] ? olderThan(list.rids[i]) : 0;
+		olderOlder.push(next ? place(next) + 1 : 0);
+	}
 
 	// one that everybody knows: its own old word or itself has descendants in most languages
 	const [best = -1] = rows
@@ -346,6 +356,7 @@ function collectAnew(id: string): Collected {
 		older: from[best]?.from || widespread ? older(from[best]?.from || widespread).word : ''
 	};
 
+	const handedOn = rows.map(({ rid }) => (languagesBelow().has(rid) ? idOf(rid) : ''));
 	const natives = rows.map(({ native }) => oneLine(native));
 	const inDialects = rows.map(({ tags }) => dialectTag(tags));
 	const heirs = rows.map(({ rid }) => (flags[rid] & FLAG_ENTRY ? counts[rid] % COUNT_STEP : 0));
@@ -355,7 +366,9 @@ function collectAnew(id: string): Collected {
 		glosses: rows.map(({ gloss }) => oneLine(gloss)).join('\n'),
 		natives: natives.some(Boolean) ? natives.join('\n') : '',
 		rids: steps(rows.map(({ rid }) => rid)),
+		ids: handedOn.some(Boolean) ? handedOn.join('\n') : '',
 		kinds: from.map(({ kind }) => placeOfKind.get(kind)!),
+		loans: kinds.flatMap(({ loan }, i) => (loan ? [i] : [])),
 		older: olderPlaces,
 		heirs: heirs.some((n) => n > 1) ? heirs : [],
 		sources: rows.map(({ refs }) => oneOrMore(refs.map((ref) => placeOfSource.get(ref)!))),
@@ -364,6 +377,7 @@ function collectAnew(id: string): Collected {
 		olderWords: list.words.join('\n'),
 		olderLanguages: list.languages,
 		olderHeirs: list.heirs,
+		olderOlder,
 		languages: names,
 		old: compared.length ? { id: languages().get(old)!.id, name: oldName(languages().get(old)!) } : null,
 		pairs: [...pairPlace.keys()].flatMap((pair) => pairs().get(pair)!).join('\n'),
@@ -434,23 +448,16 @@ export const languageWords = (id: string): Buffer | null => (ridOf(id) ? collect
 
 // ---- other languages --------------------------------------------------------------
 
-/** Which old word each language uses for the everyday meanings: how close two languages are. */
-const closeness = () =>
-	once('closeness', () => {
-		const origins = everydayWords(MEANINGS);
-		const known = [...origins].filter(([, meanings]) => meanings.size >= ENOUGH);
-		return (id: string): Map<string, number> => {
-			const [own, values] = [origins.get(id), new Map<string, number>()];
-			if (!own) return values;
-			for (const [other, meanings] of known) {
-				if (other === id) continue;
-				const both = [...own.keys()].filter((meaning) => meanings.has(meaning));
-				const same = both.filter((meaning) => own.get(meaning) === meanings.get(meaning)).length;
-				if (both.length >= ENOUGH) values.set(other, Math.round((100 * same) / both.length));
-			}
-			return values;
-		};
-	});
+/** How close a language is to each other one, by the old words that its everyday words come from. */
+function closest(id: string): Map<string, number> {
+	const own = everyday()[id];
+	return new Map(
+		Object.entries(everyday()).flatMap(([other, origins]): [string, number][] => {
+			const close = other === id ? null : closeness(own, origins);
+			return close ? [[other, close.percent]] : [];
+		})
+	);
+}
 
 /** For each word that lives on in other languages, which ones have words from it. */
 export const languagesBelow = () =>
@@ -488,7 +495,7 @@ export function languagePage(id: string): LanguagePage | null {
 	if (!language) return null;
 	const { kinds, sources, dialects, texts, example, old } = collect(id);
 	const list = everyLanguage();
-	const compared = closeness()(id);
+	const compared = closest(id);
 	const handedOn = heirs().get(ridOf(id));
 	const [compares, values]: [LanguagePage['compares'], Map<string, number>] =
 		handedOn && handedOn.widespread >= 100

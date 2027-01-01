@@ -35,7 +35,9 @@ export interface SoundChange {
 
 /** The words of the last languages, so that going back finds them at once. */
 const kept = new Map<string, Lexicon>();
-async function fetchLexicon(id: string): Promise<Lexicon> {
+export async function fetchLexicon(id: string): Promise<Lexicon> {
+	const before = kept.get(id);
+	if (before) return before;
 	const lexicon = unpackLexicon(await packedFile<PackedLexicon>(`languages/${encodeURIComponent(id)}/words.bin`));
 	kept.set(id, lexicon);
 	if (kept.size > 3) kept.delete(kept.keys().next().value!);

@@ -96,6 +96,9 @@ export const changelog: ChangelogEntry[] = [
 			"“All words” lists the words of all languages in families, below the old word that they come from. It has a search field for the word, its meaning, its language, what it comes from, its label and its source, and a map of the languages that the found words are from. The name of a group, such as Dardic, stands for all its languages.",
 			"The sources can be searched by author, title, language and year, and by how much of them has been entered. A map shows which languages a source has words of, and how many sources there are for each language.",
 			"The page of a source shows its words in the same way, with a map that moves in on its languages. It says how many of its words are not linked to an older word yet, and lists them.",
+			"Any two languages can be compared on a new page, with a map of which of the two every other language is closer to. Between Hindi and Marathi, Awadhi is closer to Hindi and Konkani to Marathi, while Gujarati is as close to one as to the other. The page of each language leads to it.",
+			"Below that map stands where their sounds differ, with examples and the old sound behind each: Hindi l is ḷ in 231 Marathi words, such as pʰal and pʰaḷ ‘fruit’, most of them from a Sanskrit -l- between vowels.",
+			"It also sets side by side what the two languages call the same things, and all their words of the same origin: 2,892 in Hindi and Marathi, 887 of them with another meaning in each. Both lists can be searched by word, meaning, old word and by how the two words are related.",
 			"Sources without a named author go by their title, and an editor no longer counts as a second author: 58 of them have a better name, such as Śabdamaṇidarpaṇa 1872."
 		],
 		ingested: {

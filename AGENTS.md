@@ -139,6 +139,14 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   `?dialect=…`, `?sound=k&at=1&now=`), so a number that lists words is a link and not a button.
 - The table of old sounds counts old words, not records, and leaves out new endings: no -nā of a Hindi
   verb, no -ā or -ī after a lost -a (`outcomesOf` in `src/lib/language.ts`).
+- **Page of two languages.** `/languages/[lang1]/[lang2]` is worked out in the browser, because there are
+  180,000 pairs. It takes the `words.bin` of both, their words for each meaning (`meanings.bin`) and the
+  origins of the 150 commonest meanings in every language (`/languages/everyday.bin`, 18 KB), which say
+  which of the two each other language is closer to. `src/lib/pair.ts` compares, `PairView`
+  (`src/lib/pairView.svelte.ts`) keeps what is searched. Its sounds are aligned with each other through the
+  old word (`correspondences`), and counted once for each old word.
+- The origin of a word for a meaning is often only a guess from a similar word nearby, right in 92 of 100
+  cases. Say so where it decides something: the page of two languages marks such words with “?”.
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
   those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
   view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
@@ -199,7 +207,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
 - `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
   of every page (what it finds comes from `src/lib/suggest.ts`).
 - A search inside a page stands apart from its contents, in a strip with one field for each part of
-  an entry (`FieldSearch.svelte`).
+  an entry (`FieldSearch.svelte`). A field that says what the page is about, such as the two languages of
+  a comparison, is `always` filled in and stays when the search is cleared.
 - A page with a list has a map beside it that stays in sight, and on a phone the choice between the two
   (`ListAndMap.svelte`). Lists are either short lines in columns (`WordColumns.svelte`: headwords, the
   words of a language) or a table in which the parts of the entries stand below each other
@@ -209,7 +218,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`. `CountMap.svelte` puts
   a number for each language on it, with darker land for higher ones. The map of a source moves in on its
-  main languages (`focus`), and their neighbours are light dots with small names (`aside`).
+  main languages (`focus`), and their neighbours are light dots with small names (`aside`). The map of
+  two languages goes from purple for those closer to the first to orange (`--o2` to `--o4`) for the second.
 - Time lines (`/texts` and its pages) are thin grey lines on an axis with round years, purple only for
   the text that is chosen. On a phone they scroll sideways below names that stay in place. Words and old
   languages stand on one of their own (`Timeline.svelte`), where each keeps its name in sight along its line.

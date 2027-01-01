@@ -84,8 +84,9 @@
 		region?: Bounds;
 		/** move in on these languages */
 		focus?: string[];
-		/** the language that the page is about, with a line around its area */
-		own?: string;
+		/** the language that the page is about, with a line around its area, or both of them, each with
+		 *  a line in the colour of its text */
+		own?: string | string[];
 		/** the language that is pointed at, here or in a list beside the map */
 		hot?: string | null;
 		/** a click, or a second tap, at this point of the map */
@@ -119,6 +120,7 @@
 		return new Map(marks.map((mark, i) => [mark.id, list[i]]));
 	});
 	const hotMark = $derived(marks.find((mark) => mark.id === hot) ?? null);
+	const isOwn = ({ id }: Mark) => (typeof own === 'string' ? id === own : !!own?.includes(id));
 
 	onMount(() => {
 		const family = `${getComputedStyle(canvas).getPropertyValue(names ? '--font-text' : '--font-serif')}`;
@@ -282,11 +284,11 @@
 			pen.strokeStyle = colour('--coast');
 			pen.lineWidth = 0.9 / scale;
 			pen.stroke(ground);
-			for (const mark of [marks.find((mark) => mark.id === own), hotMark]) {
+			for (const mark of [...marks.filter(isOwn), hotMark]) {
 				if (!mark) continue;
 				pen.save();
 				pen.clip(ground);
-				pen.strokeStyle = colour(mark === hotMark ? (mark.accent ?? mark.ink) : '--accent');
+				pen.strokeStyle = colour(mark === hotMark ? (mark.accent ?? mark.ink) : typeof own === 'string' ? '--accent' : mark.ink);
 				pen.lineWidth = 2.6 / scale;
 				pen.stroke(outline(areas.get(mark.id)!));
 				pen.restore();
@@ -301,7 +303,7 @@
 		const longest = names ? 26 : 16;
 		drawn = [];
 		const texts: Text[] = [];
-		const first = (mark: Mark) => mark === hotMark || mark.id === own;
+		const first = (mark: Mark) => mark === hotMark || isOwn(mark);
 		for (const mark of [...order.filter(first), ...order.filter((mark) => !first(mark))]) {
 			const area = areas.get(mark.id)!;
 			const [x, y] = [area.x * scale + left, area.y * scale + top];
@@ -314,7 +316,7 @@
 				text: mark.text.length > longest ? `${mark.text.slice(0, longest - 1).trimEnd()}…` : mark.text,
 				size: mark.size + (near ? 1 : 0) - (small ? 0.5 : 0),
 				quiet: mark.quiet && mark !== hotMark,
-				first: mark.id === own,
+				first: isOwn(mark),
 				area: { ...area, shape: area.shape.map(screen), middle: screen(area.middle) }
 			}); // prettier-ignore
 		}

@@ -198,8 +198,9 @@
 			{/each}
 			{#if search.branch}<button class="all" onclick={() => (search.branch = '')}>Show all languages</button>{/if}
 			<p class="note">
-				Choose a language on the map to open it. Each has the land nearest to the place where it was recorded, so an area is not
-				a border.
+				Choose a language on the map to open it, or compare two, such as
+				<a href="{base}/languages/H/M">Hindi-Urdu and Marathi</a>. Each has the land nearest to the place where it was recorded, so an
+				area is not a border.
 			</p>
 		</div>
 	</div>

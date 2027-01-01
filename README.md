@@ -33,9 +33,9 @@ SQLite itself and fetches only the parts of the database that a page needs.
     and meta so crawlers see content without JS. The page of a language reads all its words from one
     packed file of its own, `/languages/[id]/words.bin`, and searches them without the database. So
     does the list of the headwords (`/entries/words.bin`, 0.9 MB).
-  - **Client-rendered** from SQLite: the 1.4 million other `/entries/[id]` and language comparisons
-    (served the `404.html` SPA fallback), and the words in the lists of all words (`/reflexes`) and of
-    a source.
+  - **Client-rendered**, served the `404.html` SPA fallback: the 1.4 million other `/entries/[id]`, from
+    SQLite, and `/languages/[one]/[other]`, which compares any two languages from the packed files of
+    both. The words in the lists of all words (`/reflexes`) and of a source come from SQLite as well.
 
 ## Develop
 

@@ -28,6 +28,7 @@ export function addressedSearch<Search, Place extends { y: number }>(view: () =>
 	let left: Place | null = null;
 	/** where it goes on when the search is over */
 	let began = 0;
+	/** the last address that a search was written to */
 	let written = '';
 	let wait: ReturnType<typeof setTimeout> | undefined;
 	const scroll = (y: number) => tick().then(() => scrollTo(0, y));
@@ -35,14 +36,16 @@ export function addressedSearch<Search, Place extends { y: number }>(view: () =>
 	/** The first step of a search is one in the history too: going back shows the whole page again. */
 	function write() {
 		const address = view().address();
-		written = new URL(address, location.href).search;
-		if (written !== page.url.search) void goto(address, { keepFocus: true, noScroll: true, replaceState: !left });
+		const { search } = new URL(address, location.href);
+		written = page.url.pathname + search;
+		if (search !== page.url.search) void goto(address, { keepFocus: true, noScroll: true, replaceState: !left });
 	}
 	afterNavigate(({ type, to }) => {
 		left = null;
 		// typing goes ahead of the address
-		if (type === 'goto' && to?.url.search === written) return;
+		if (type === 'goto' && to && to.url.pathname + to.url.search === written) return;
 		clearTimeout(wait);
+		began = 0;
 		view().read(page.url.searchParams);
 	});
 
