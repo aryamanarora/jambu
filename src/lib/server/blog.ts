@@ -3,6 +3,7 @@ import { getDb, getEntryMeta, getLanguageRow, getReferenceRow } from './db';
 import { md, referenceLabel, striptags } from '$lib/render';
 import { publishedPosts } from '$lib/blog';
 import { renderPost, type BlogRecord, type RecordKind } from '$lib/blog/render';
+import type { BlogChart } from '$lib/blog/charts';
 import shinaicCharts from '$lib/blog/data/shinaic-accent-charts.json';
 import teluguCharts from '$lib/blog/data/telugu-metathesis-charts.json';
 import dardicCharts from '$lib/blog/data/dardic-plains-charts.json';
@@ -44,11 +45,18 @@ export function resolveBlogRecord(kind: RecordKind, id: string): BlogRecord {
 	throw new Error(`Unknown blog record ${kind}:${id}`);
 }
 
+// The maps keep the words that a note was written on. Later versions of the data drop some of them, which then have no page.
+function linkLivingWords(charts: Record<string, BlogChart>) {
+	for (const chart of Object.values(charts)) for (const view of chart.views) for (const point of view.map?.points ?? [])
+		for (const example of point.examples) if (example.id && !getEntryMeta(example.id)) delete example.id;
+	return charts;
+}
+
 export function getBlogPost(slug: string) {
 	const post = publishedPosts().find((post) => post.slug === slug);
 	if (!post) return null;
 	const markdown = content[`/src/lib/blog/posts/${slug}.md`];
 	if (!markdown) throw new Error(`Missing Markdown for blog post ${slug}`);
 	const charts = slug === 'shinaic-accent' ? shinaicCharts : slug === 'telugu-metathesis' ? teluguCharts : slug === 'dardic-plains-isoglosses' ? dardicCharts : {};
-	return { post, ...renderPost(markdown, resolveBlogRecord, { basePath: base, charts }) };
+	return { post, ...renderPost(markdown, resolveBlogRecord, { basePath: base, charts: linkLivingWords(charts) }) };
 }

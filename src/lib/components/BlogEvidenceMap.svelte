@@ -61,7 +61,7 @@
 			<p>{selected.locationLabel}</p>
 			<p>Resolved families: {#each selected.families as family, i}{#if i}, {/if}<a href={`${base}/entries/${encodeURIComponent(family.id)}`}>{family.label}</a>{:else}none included{/each}.</p>
 			<p>{selected.unresolved} unresolved records · {selected.loans} excluded loan records.</p>
-			<ul>{#each selected.examples as e}<li>{e.language} <a href={`${base}/entries/${encodeURIComponent(e.id)}`}>{e.form}</a> “{e.gloss}” <span class="status">{e.status}</span></li>{/each}</ul>
+			<ul>{#each selected.examples as e}<li>{e.language} {#if e.id}<a href={`${base}/entries/${encodeURIComponent(e.id)}`}>{e.form}</a>{:else}{e.form}{/if} “{e.gloss}” <span class="status">{e.status}</span></li>{/each}</ul>
 			<p>Representative records shown; the evidence download retains all records and source locators.</p>
 		{:else}
 			<p>Click a point or choose a language to inspect its families, forms and unresolved evidence. Split markers show fractional votes across the displayed categories.</p>

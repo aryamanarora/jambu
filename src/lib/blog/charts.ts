@@ -10,7 +10,8 @@ export type BlogMapPoint = {
 	families: { id: string; label: string }[];
 	unresolved: number;
 	loans: number;
-	examples: { id: string; language: string; form: string; gloss: string; status: string }[];
+	/** Without an id, the word is no longer in Jambu and has no page. */
+	examples: { id?: string; language: string; form: string; gloss: string; status: string }[];
 };
 
 export type BlogMap = {
