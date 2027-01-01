@@ -27,8 +27,9 @@ const files = (() => {
 const NEED_DATABASE = new Set([null, '/reflexes', '/references/[ref]', '/texts/[text]', '/correspondences']);
 
 /** What the browser can fetch while it still reads the page. */
-function early(route: string | null, entry?: string): string {
-	if (entry) return `<link rel="preload" as="fetch" crossorigin href="words/${wordFileOf(entry)}.bin">`;
+function early(route: string | null, { entry, id }: Record<string, string>): string {
+	const words = entry ? `words/${wordFileOf(entry)}.bin` : route === '/concepts/[id]' && `${id}/words.bin`;
+	if (words) return `<link rel="preload" as="fetch" crossorigin href="${words}">`;
 	return files && NEED_DATABASE.has(route) ? earlyScript({ ...files, base, words: !route }) : '';
 }
 
@@ -49,7 +50,7 @@ function meanwhile(html: string): string {
 
 export const handle: Handle = ({ event, resolve }) => {
 	if (!building) return resolve(event);
-	const head = early(event.route.id, event.params.entry);
+	const head = early(event.route.id, event.params);
 	return resolve(event, {
 		transformPageChunk: ({ html }) => {
 			const page = html.replace('<head>', () => `<head>\n${head}`);

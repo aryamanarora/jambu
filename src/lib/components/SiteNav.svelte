@@ -34,7 +34,10 @@
 	let menu: HTMLDetailsElement;
 	let open = $state(false);
 	let dark = $state(false);
-	/** The page's scripts run: before that the settings in the menu do nothing, so they are not written into all 60,000 pages. */
+	/**
+	 * The page's scripts run. Before that the menu stays empty, because its rows would stand in all
+	 * 60,000 pages. Only the front page holds its links, so that search engines find them.
+	 */
 	let running = $state(false);
 
 	onMount(() => {
@@ -78,22 +81,24 @@
 			More
 		</summary>
 		<div class="more-panel">
-			{#each tabs.filter((tab) => tab.wide) as tab (tab.href)}
-				<a class="menu-row short" href="{base}{tab.href}" aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
-			{/each}
-			{#each more as item (item.href)}
-				<a class="menu-row" href="{base}{item.href}" aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a>
-			{/each}
-			{#if running}
-				<hr />
-				<Favorites />
-				<DbStatusMenu />
-				<button class="menu-row" onclick={switchTheme}>Appearance <small>{dark ? 'Dark' : 'White'}</small></button>
-				{#if dev}
+			{#if running || page.route.id === '/'}
+				{#each tabs.filter((tab) => tab.wide) as tab (tab.href)}
+					<a class="menu-row short" href="{base}{tab.href}" aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
+				{/each}
+				{#each more as item (item.href)}
+					<a class="menu-row" href="{base}{item.href}" aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label}</a>
+				{/each}
+				{#if running}
 					<hr />
-					{#each workshop as item (item.href)}
-						<a class="menu-row" href="{base}{item.href}">{item.label}</a>
-					{/each}
+					<Favorites />
+					<DbStatusMenu />
+					<button class="menu-row" onclick={switchTheme}>Appearance <small>{dark ? 'Dark' : 'White'}</small></button>
+					{#if dev}
+						<hr />
+						{#each workshop as item (item.href)}
+							<a class="menu-row" href="{base}{item.href}">{item.label}</a>
+						{/each}
+					{/if}
 				{/if}
 			{/if}
 		</div>
@@ -139,6 +144,9 @@
 		box-shadow: var(--shadow-md);
 		text-align: left;
 		white-space: normal;
+	}
+	.more-panel:empty {
+		display: none;
 	}
 	hr {
 		margin: 0.35rem 0.6rem;

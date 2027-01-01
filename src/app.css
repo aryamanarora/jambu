@@ -460,14 +460,42 @@ code {
 	text-align: left;
 	cursor: pointer;
 }
-.index-columns .line button:hover > .word-text {
+.index-columns .line button:hover > :is(.word-text, b) {
 	text-decoration: underline;
 	text-decoration-thickness: 1px;
 	text-underline-offset: 3px;
 }
 .index-columns .line .quiet,
+.index-columns .line small,
 .map-below .loan {
 	color: var(--muted);
+}
+/* The finished pages of the meanings hold 400,000 words in such lines, so these are written as briefly
+   as possible: <b class="t3"> is a word in the third colour, and <small> has the other words. */
+.index-columns .line b {
+	font-family: var(--font-serif);
+	font-weight: normal;
+}
+.index-columns .line small {
+	font-size: inherit;
+}
+.index-columns .line .t1 {
+	color: var(--t1);
+}
+.index-columns .line .t2 {
+	color: var(--t2);
+}
+.index-columns .line .t3 {
+	color: var(--t3);
+}
+.index-columns .line .t4 {
+	color: var(--t4);
+}
+.index-columns .line .t5 {
+	color: var(--t5);
+}
+.index-columns .line .t6 {
+	color: var(--t6);
 }
 .map-below .loan {
 	margin-right: 0.15em;

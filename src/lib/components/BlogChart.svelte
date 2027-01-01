@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import type { BlogChart } from '$lib/blog/charts';
+	import { researchFile } from '$lib/blog/files';
 	import BlogEvidenceMap from './BlogEvidenceMap.svelte';
 	let { chart }: { chart: BlogChart } = $props();
 	let viewIndex = $state(0);
@@ -86,7 +87,7 @@
 			<p class="note">{tableView.note}</p>
 		{/each}
 	</details>
-	<p class="downloads">Audited data: {#each chart.sources as source, i}{#if i > 0}{', '}{/if}<a href={`${base}${chart.sourceBase ?? '/research/shinaic-accent/tables'}/${source}`} download>{source}</a>{/each}</p>
+	<p class="downloads">Audited data: {#each chart.sources as source, i}{#if i > 0}{', '}{/if}<a href={researchFile(`${chart.sourceBase ?? '/research/shinaic-accent/tables'}/${source}`)}>{source}</a>{/each}</p>
 </figure>
 
 <style>

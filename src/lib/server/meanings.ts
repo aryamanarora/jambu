@@ -18,7 +18,6 @@ import {
 	type MeaningsBySpelling,
 	type OriginRow,
 	type PackedMeaning,
-	type PackedWords,
 	type TimeRow,
 	type WordRow
 } from '$lib/meaning';
@@ -112,7 +111,12 @@ export function meaning(id: number): PackedMeaning | null {
 	const others = new Set([...before, ...after].flatMap(([, , , old]) => old.flatMap(([, , , now]) => now.map(([language]) => language))));
 	for (const [, , , , dated] of times) for (const [language] of dated) others.add(language);
 	for (const [language] of words) others.delete(language);
-	const packed: PackedWords = {
+	return {
+		id,
+		name: concept.name,
+		topic,
+		definition,
+		forms: concept.forms,
 		origins,
 		words,
 		languages: words.map(([language]) => languages().get(language)!),
@@ -121,7 +125,11 @@ export function meaning(id: number): PackedMeaning | null {
 		times,
 		others: [...others].map((language) => [language, languages().get(language)![1]])
 	};
-	return { id, name: concept.name, topic, definition, forms: concept.forms, packed: JSON.stringify(packed) };
+}
+/** For /concepts/…/words.bin. */
+export function meaningFile(id: number): Buffer | null {
+	const found = meaning(id);
+	return found && packed(found);
 }
 
 /** Every change of meaning, those that the most languages went through first. */
