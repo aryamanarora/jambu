@@ -166,7 +166,8 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
 - Children of a node = `origin_lemma_id = ? AND relation IN ('reflex','borrowed')`.
 - Its page is a row of components that each show nothing if they have nothing: `WordHead`, `FamilyMap`,
   `Timeline`, `Derivation` (by the sound laws), `FamilyMeanings`, `FamilyWords`, `BuiltWords`, `WordNotes`,
-  `WordSources`. What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
+  `WordSources`. What scholars say (`WordNotes`) stands beside the map as far as there is room, and the longer
+  texts and the scans below (`besideMap` in `scholars.ts`). What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
   so that the letters of the headword, the map and the lists always agree.
 - **Page of a language.** `src/lib/server/languages.ts` collects it when the site is built. A small part is
   written into the page, and all words are one packed file (`words.bin`, 18 MB for all languages

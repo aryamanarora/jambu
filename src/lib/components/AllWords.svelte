@@ -39,6 +39,7 @@
 	const { answer, waiting } = $derived(view);
 	/** the languages of a source */
 	const spoken = $derived(view.only ? ` of ${view.only.name}` : view.page.languages ? ` in ${view.page.languages.length} languages` : '');
+	const total = $derived(`${number(view.page.total)} ${view.page.total === 1 ? 'word' : 'words'}`);
 	const left = $derived(answer ? answer.count - answer.rows.length : 0);
 </script>
 
@@ -69,7 +70,7 @@
 	{#snippet head()}
 		{@render title()}
 		<p class="muted" aria-live="polite">
-			{view.searching && answer ? `${number(answer.count)} of ${number(view.page.total)} words` : `${number(view.page.total)} words${spoken}`}
+			{view.searching && answer ? `${number(answer.count)} of ${total}` : `${total}${spoken}`}
 		</p>
 	{/snippet}
 	{#snippet about()}

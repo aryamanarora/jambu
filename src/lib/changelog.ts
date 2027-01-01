@@ -22,6 +22,7 @@ export const changelog: ChangelogEntry[] = [
 		label: '1 January 2027',
 		title: 'A shorter list of headwords, and lists that open faster on slow connections',
 		changes: [
+			"What scholars say about a word stands beside its map now, such as Turner’s remarks on the origin of gʰōṭa ‘horse’. Long texts and the scans of Mayrhofer’s dictionary stay at the end of the page, with a link to them beside the map.",
 			"The pages of the sources and texts and the list of all words show their first words after about 3 seconds on a slow connection, where they took 11 to 15.",
 			"The list of headwords is for words that others come from. 7,753 compounds and derived words that no other language has, such as Old Hindi jaga-jīvana ‘life of the world’, have left it, so that it has 32,480 words now. They are still in the list of all words, and on the pages of the words that they are built from.",
 			"A search in the list of all words loads much less. The first one for ghar took 6.5 MB and takes 0.4 MB now, and one in all fields 0.5 MB instead of 15, which on a slow connection makes a difference of a minute.",

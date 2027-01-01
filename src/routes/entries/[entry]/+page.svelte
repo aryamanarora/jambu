@@ -18,6 +18,7 @@
 	import { FamilyView, type Spot } from '$lib/familyView.svelte';
 	import { dated } from '$lib/periods';
 	import { striptags } from '$lib/render';
+	import { besideMap, remarksOn } from '$lib/scholars';
 	import { isEarlier } from '$lib/texts';
 	import type { TextDates } from '$lib/types';
 	import { wordEntry, wordFamily, type About, type PageEntry, type PageFamily, type PageLanguage } from '$lib/wordPage';
@@ -101,6 +102,10 @@
 		});
 		return own ? [{ ...own, word, own: true }, ...later] : later;
 	});
+	const mapped = $derived(!failure && (view ? view.spots.length > 0 : !!entry.lang_count));
+	const remarks = $derived(remarksOn(entry, about.comparisons));
+	const said = $derived(mapped ? besideMap(remarks) : { beside: [], below: remarks });
+	const noted = $derived(mapped && remarks.length > 0);
 	const today = $derived(view?.languages.filter(({ old }) => !old).length ?? 0);
 </script>
 
@@ -112,16 +117,19 @@
 	/>
 </svelte:head>
 
+{#snippet notes()}<WordNotes id={entry.id} remarks={said.beside} below={said.below} />{/snippet}
+
 <article>
 	<WordHead {entry} {view} {...about} />
 
 	{#if failure}
 		<div class="map-below"><QueryError error={failure} /></div>
 	{:else if view?.spots.length}
-		<FamilyMap {view} head={word} onopen={showPlace} />
+		<FamilyMap {view} head={word} notes={noted ? notes : undefined} onopen={showPlace} />
 	{:else if !view && entry.lang_count}
 		<!-- the place of the map, while its words are fetched -->
-		<div class="map-spread" aria-busy="true">
+		<div class="map-spread" class:noted aria-busy="true">
+			{#if noted}{@render notes()}{/if}
 			<div class="map-plate" class:small={entry.lang_count < 5}><p class="muted fetching">Fetching the words…</p></div>
 		</div>
 	{/if}
@@ -160,7 +168,7 @@
 	{/if}
 
 	{#if about.built.length}<BuiltWords words={about.built} />{/if}
-	<WordNotes {entry} comparisons={about.comparisons} />
+	{#if said.below.length}<WordNotes id={entry.id} remarks={said.below} beside={said.beside.length} />{/if}
 	<WordSources {entry} variants={about.variants} words={view?.family.words ?? []} />
 </article>
 
@@ -171,9 +179,6 @@
 <style>
 	article {
 		padding-bottom: 4rem;
-	}
-	.map-plate.small {
-		height: clamp(300px, 46dvh, 460px);
 	}
 	.fetching {
 		display: grid;

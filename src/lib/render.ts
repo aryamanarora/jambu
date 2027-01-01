@@ -64,6 +64,15 @@ const escapeText = (value: string) =>
 		.replaceAll('"', '&quot;')
 		.replaceAll("'", '&#39;');
 
+/** An article as HTML, in which no line ends after the hyphen of a suffix (-u) or before the number of a word (pád-²). */
+export function article(content: string, format: 'html' | 'markdown' | 'text'): string {
+	const html = format === 'markdown' ? md(content) : format === 'text' ? escapeText(content) : safe(content);
+	return html.replace(
+		/<[^>]*>|(^|[\s(])(-(?:<(\w+)>[^<\s]+<\/\3>|\p{L}[^<\s]*))|-[¹²³⁴-⁹]+/gu,
+		(all, before: string = '', whole: string = all) => (all[0] === '<' ? all : `${before}<span class="unbroken">${whole}</span>`)
+	);
+}
+
 export type HighlightQuery = string | Array<string | null | undefined> | null | undefined;
 
 function highlightValues(query: HighlightQuery): string[] {

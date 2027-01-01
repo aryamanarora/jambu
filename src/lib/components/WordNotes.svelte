@@ -1,89 +1,85 @@
 <script lang="ts">
-	// What dictionaries and articles write about a word, each with its source beside it.
+	// What dictionaries and articles say about a word, each with its source: a part of the page, or the
+	// shorter remarks in the narrow column beside the map.
 	import { base } from '$app/paths';
 	import { comparisonLabel } from '$lib/comparisons';
-	import { entryNumber, md, safe, striptags } from '$lib/render';
-	import type { PageComparison, PageEntry, PageSource } from '$lib/wordPage';
+	import { article, entryNumber, striptags } from '$lib/render';
+	import type { Remark } from '$lib/scholars';
+	import type { PageSource } from '$lib/wordPage';
 	import CollapsibleSourceScan from './CollapsibleSourceScan.svelte';
 	import FormWord from './FormWord.svelte';
 	import ReferenceLink from './ReferenceLink.svelte';
 
-	let { entry, comparisons }: { entry: PageEntry; comparisons: PageComparison[] } = $props();
+	let {
+		id,
+		remarks,
+		beside,
+		below
+	}: {
+		/** of the word */
+		id: string;
+		remarks: Remark[];
+		/** the number of remarks that stand beside the map, where these are the longer ones */
+		beside?: number;
+		/** the longer remarks, which these lead to from the column beside the map */
+		below?: Remark[];
+	} = $props();
 
-	/** some articles say no more than the headword itself */
-	const bare = (text: string) => striptags(text).replace(/[-\s.]+$/, '');
-	const texts = $derived(entry.texts.filter((text) => bare(text.content) !== bare(entry.word)));
-	// databases that were built before articles were kept apart have them in one text
-	const joined = $derived(entry.texts.length ? [] : (entry.etymology ?? '').split('<!--addendum-->').filter((text) => text.trim()));
-	const grouped = $derived(entry.tags?.split(/\s+/).includes('etymology-group'));
+	const nameOf = ({ source, comparison }: Remark) =>
+		`${typeof source === 'string' ? source : source.short}${comparison ? ` on ${striptags(comparison.other_word ?? '') || comparison.other_language}` : ''}`;
+	/** each name once */
+	const others = $derived((below ?? []).filter((remark, i, all) => all.findIndex((one) => nameOf(one) === nameOf(remark)) === i));
 </script>
 
-{#snippet source(reference: PageSource)}
+{#snippet from(reference: PageSource)}
 	<ReferenceLink {reference} />{#if reference.locator}{' '}<span class="where">{reference.locator}</span>{/if}
 {/snippet}
 
-{#if texts.length || joined.length || entry.notes || comparisons.length || grouped}
-	<section class="map-below">
-		<header><h2>What scholars say</h2></header>
-		<div class="notes">
-			{#each texts as { position, format, content, source: from } (position)}
-				<div>
-					<div class="from">{#if from}{@render source(from)}{:else}Etymology{/if}</div>
-					<div class="text">
-						{#if from?.id === 'mayrhofer-kewa' && format === 'html'}
-							<CollapsibleSourceScan {content} scanId={`kewa-scan-${entry.id}-${position}`} />
-						{:else if format === 'markdown'}
-							<div class="markdown">{@html md(content)}</div>
-						{:else if format === 'text'}
-							{content}
-						{:else}
-							{@html safe(content)}
-						{/if}
-					</div>
-				</div>
-			{/each}
-			{#each joined as text, i (i)}
-				<div>
-					<div class="from">Etymology</div>
-					<div class="text">{@html safe(text)}</div>
-				</div>
-			{/each}
-			{#if entry.notes}
-				<div>
-					<div class="from">Notes</div>
-					<div class="text markdown">{@html md(entry.notes)}</div>
-				</div>
-			{/if}
-			{#if grouped}
-				<div>
-					<div class="from">Jambu</div>
-					<div class="text">Grouped as in Turner’s dictionary, which does not say what is inherited and what is borrowed.</div>
-				</div>
-			{/if}
-			{#each comparisons as comparison (comparison.id)}
-				{@const relation = comparisonLabel(comparison, entry.id)}
-				{@const number = entryNumber(comparison.other_id)}
-				<div>
-					<div class="from">{@render source(comparison.reference)}</div>
-					<div class="text">
+<section class={below ? 'map-notes' : 'map-below'}>
+	<header>
+		<h2>What scholars say</h2>
+		{#if beside}<p class="muted">The longer texts. The shorter ones are at the top of the page.</p>{/if}
+	</header>
+	<div class="notes" class:narrow={below}>
+		{#each remarks as { key, source, format, content, comparison } (key)}
+			<div id={key}>
+				<div class="from">{#if typeof source === 'string'}{source}{:else}{@render from(source)}{/if}</div>
+				<div class="text">
+					{#if comparison}
+						{@const relation = comparisonLabel(comparison, id)}
+						{@const number = entryNumber(comparison.other_id)}
 						{relation ? `${relation[0].toUpperCase()}${relation.slice(1)}` : 'Compares'}
 						{comparison.other_language ?? ''}
 						<a class="lemma-word" href="{base}/entries/{comparison.other_id}"
 							>{#if comparison.other_word}<FormWord word={comparison.other_word} />{:else}no headword{/if}</a
 						>{#if number}{' '}<span class="id-tag">[{number}]</span>{/if}{#if comparison.other_gloss}{' '}‘{striptags(comparison.other_gloss)}’{/if}
 						<span class="muted" title="How sure the source is in print">({comparison.confidence} confidence)</span>
-						<p class="evidence">{comparison.evidence}</p>
-					</div>
+						<p class="evidence">{content}</p>
+					{:else if typeof source !== 'string' && source.id === 'mayrhofer-kewa' && format === 'html'}
+						<CollapsibleSourceScan {content} scanId={`kewa-scan-${id}-${key}`} />
+					{:else}
+						<div class:markdown={format === 'markdown'}>{@html article(content, format)}</div>
+					{/if}
 				</div>
-			{/each}
-		</div>
-	</section>
-{/if}
+			</div>
+		{/each}
+		{#if others.length}
+			<p class="muted">
+				Below:
+				{#each others.slice(0, 4) as remark, i (remark.key)}{i ? ', ' : ''}<a href="#{remark.key}">{nameOf(remark)}</a>{/each}
+				{others.length > 4 ? `and ${others.length - 4} more` : ''}
+			</p>
+		{/if}
+	</div>
+</section>
 
 <style>
 	.notes {
 		display: grid;
 		gap: 0.55rem;
+	}
+	.notes > p {
+		margin: 0;
 	}
 	.notes > div {
 		display: grid;
@@ -116,21 +112,34 @@
 	.text :global(p) {
 		margin: 0 0 0.5rem;
 	}
-	.text > :global(:first-child),
-	.markdown > :global(:first-child) {
+	.text > div > :global(:first-child) {
 		margin-top: 0;
 	}
-	.text > :global(:last-child),
-	.markdown > :global(:last-child) {
+	.text > div > :global(:last-child) {
 		margin-bottom: 0;
+	}
+	.text :global(.unbroken) {
+		white-space: nowrap;
 	}
 	.evidence {
 		margin: 0;
 		color: var(--muted);
 	}
+	.narrow {
+		line-height: 1.4;
+	}
+	.narrow > div {
+		display: block;
+	}
+	.narrow .from {
+		line-height: inherit;
+	}
 	@media (max-width: 760px) {
 		.notes {
 			gap: 0.9rem;
+		}
+		.narrow {
+			gap: 0.55rem;
 		}
 		.notes > div {
 			display: block;
