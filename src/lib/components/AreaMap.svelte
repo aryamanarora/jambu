@@ -117,11 +117,8 @@
 	const isOwn = ({ id }: Mark) => (typeof own === 'string' ? id === own : !!own?.includes(id));
 
 	onMount(() => {
-		const family = `${getComputedStyle(canvas).getPropertyValue(names ? '--font-text' : '--font-serif')}`;
 		land().then((path) => ((ground = path), draw())).catch(() => {});
 		rivers().then((path) => ((water = path), draw())).catch(() => {});
-		// the letters on the map are not in the page, so nothing else asks for their font
-		document.fonts.load(`16px ${family}`, marks.map((mark) => mark.text).join('')).then(draw, draw);
 		const size = new ResizeObserver(resize);
 		size.observe(box);
 		const theme = new MutationObserver(draw);
@@ -138,6 +135,14 @@
 	$effect(() => {
 		void [marks, hot, own, lines, regions, ready];
 		soon();
+	});
+	// the letters on the map are not in the page, so nothing else asks for their fonts
+	$effect(() => {
+		if (!ready) return;
+		const styles = getComputedStyle(canvas);
+		const load = (family: string, words: { text: string }[]) =>
+			document.fonts.load(`16px ${styles.getPropertyValue(family)}`, words.map(({ text }) => text).join(''));
+		Promise.all([load(names ? '--font-text' : '--font-serif', marks), load('--font-serif', regions)]).then(soon, soon);
 	});
 	let shown = '';
 	$effect(() => {
