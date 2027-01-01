@@ -239,6 +239,9 @@ function lex(src: string, fam: Family, at0 = 0, inSet = false): Tok[] {
 				i = base;
 				return { tok, len };
 			}
+			// a capital that is a sound: *H, the laryngeal
+			const sound = fam.inv.id(rest[0]);
+			if (fam.inv.feats[sound].kind !== 'other') return { tok: { t: 'seg', src: rest[0], id: sound }, len: 1 };
 			const w = rest.match(/^[A-Za-z]+/)![0];
 			throw new LawSyntax(`I don't know the class ${w}. Classes are ${[...fam.classes.keys()].slice(0, 12).join(', ')} …`, at, w.length);
 		}
@@ -248,7 +251,8 @@ function lex(src: string, fam: Family, at0 = 0, inSet = false): Tok[] {
 		const toks = segs.map((s) => ({ t: 'seg', src: fam.inv.spell([s]), id: s & ID, acc: !!(s & ACC) }) as Tok);
 		for (const t of toks) {
 			const f = fam.inv.feats[t.id!];
-			if (f.kind === 'other') throw new LawSyntax(`I don't know the sound “${t.src}”`, at, run.length);
+			// the hyphen is no sound, but a law may ask for it: the end of a root, before an ending
+			if (f.kind === 'other' && t.src !== '-') throw new LawSyntax(`I don't know the sound “${t.src}”`, at, run.length);
 		}
 		if (inSet && toks.length > 1) return { tok: toks[0], more: toks.slice(1), len: run.length };
 		// a[long], a*, k[asp]: brackets after a letter

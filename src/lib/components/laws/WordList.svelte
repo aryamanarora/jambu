@@ -2,7 +2,7 @@
 	// The words of the language with what the laws give for them. A search with single fields stands
 	// apart above the list; a row unfolds into its derivation, step by step.
 	import { NOFILTER, type Field, type LabState, type Status } from '$lib/laws/labState.svelte';
-	import { afterRoot, headword, oldWord } from '$lib/laws/language';
+	import { afterRoot, headword, newWord, oldWord, starred } from '$lib/laws/language';
 	import { KINDS, brief, kindNames, reasons } from '$lib/laws/verdict';
 	import WordDetail from './WordDetail.svelte';
 
@@ -21,7 +21,7 @@
 	const STATES: Record<Status, string> = { regular: 'regular', known: 'with a reason', open: 'unexplained', '': '' };
 	let wait: ReturnType<typeof setTimeout> | undefined;
 	const hasFilter = $derived(!!(lab.filter.q || lab.filter.status || lab.filter.kind || lab.filter.law || lab.filter.change || lab.filter.fresh));
-	const newWord = $derived(lab.info?.name ?? '');
+	const into = $derived(lab.info?.name ?? '');
 </script>
 
 <div class="search">
@@ -43,7 +43,7 @@
 
 {#if rows.length}
 	<div class="table">
-		<div class="row head" aria-hidden="true"><span>{lab.source.from}</span><span>by the laws</span><span>{newWord}</span><span>reason</span></div>
+		<div class="row head" aria-hidden="true"><span>{lab.source.from}</span><span>by the laws</span><span>{into}</span><span>reason</span></div>
 		{#each rows.slice(0, many) as row (row.word.id)}
 			{@const w = row.word}
 			{@const v = (void lab.tick, lab.look(row))}
@@ -52,13 +52,14 @@
 			{@const end = lab.source.roots && w.whole ? afterRoot(w.whole, w.form) : ''}
 			{@const old = headword(w.head)}
 			{@const rest = w.head.root === undefined ? '' : afterRoot(old, w.head.root)}
+			{@const sign = w.whole?.match(/^[√*]/)?.[0] ?? ''}
 			<div class="item" class:open={lab.word === w.id}>
 				<button type="button" class="row" aria-expanded={lab.word === w.id} onclick={() => (lab.word = lab.word === w.id ? '' : w.id)}>
 					<span class="old"><span class="word-text">{rest ? old.slice(0, -rest.length) : old}<span class="end">{rest}</span></span>{#if w.head.from}<span class="suffix">{' '}{w.head.from.replace('Proto-', '')}</span>{/if}{#if rest === null}<span class="suffix">{w.head.from ? ', ' : ' '}read as <span class="word-text">{oldWord(w.head, w.head.root)}-</span></span>{/if}{#if row.r.reading.basis.label}<span class="suffix">{' '}{suffix(row.r.reading.basis.label)}</span>{/if}
 						{#if w.head.fresh || w.head.proposed}<span class="suffix">{w.head.fresh ? 'new set' : 'proposed'}</span>{/if}
 						{#if w.head.gloss}<span class="muted">‘{brief(w.head.gloss)}’</span>{/if}</span>
 					<span class="out word-text" class:same={row.r.ok}>{lab.inv.spell(row.r.out)}{lab.source.roots ? '-' : ''}</span>
-					<span class="new"><span class="word-text">{#if row.r.ok || row.r.reading.verb}{w.form}{:else}{#each lab.marked(row.r.out, row.r.reading.target) as bit}{#if bit.odd}<u>{bit.text}</u>{:else}{bit.text}{/if}{/each}{/if}{#if end}<span class="end">{end}</span>{/if}</span>{#if end === null}<span class="suffix">{' '}in <span class="word-text">{w.whole}</span></span>{/if}
+					<span class="new" data-how={starred(w) ? 'reconstructed' : 'attested'}><span class="word-text">{#if row.r.ok && row.r.reading.as}{sign}{lab.inv.spell(row.r.reading.target)}{:else if row.r.ok || row.r.reading.verb}{sign ? newWord(w) : w.form}{:else}{sign}{#each lab.marked(row.r.out, row.r.reading.target) as bit}{#if bit.odd}<u>{bit.text}</u>{:else}{bit.text}{/if}{/each}{/if}{#if end}<span class="end">{end}</span>{/if}</span>{#if row.r.reading.as}<span class="suffix">{' '}(<span class="word-text">{newWord(w)}</span>)</span>{/if}{#if end === null}<span class="suffix">{' '}in <span class="word-text">{w.whole}</span></span>{/if}
 						{#if w.gloss && w.gloss !== w.head.gloss}<span class="muted">‘{brief(w.gloss)}’</span>{/if}</span>
 					<span class="why {status}">
 						{#if row.r.ok}{row.r.open ? 'fits, one vowel is open' : 'regular'}
@@ -113,7 +114,7 @@
 		.out::before { content: 'by the laws '; color: var(--muted); font-family: var(--font-text); font-size: 0.92rem; }
 		.out { grid-column: 1; grid-row: 2; }
 		.new { grid-column: 1 / -1; grid-row: 3; }
-		.new::before { content: 'attested '; color: var(--muted); font-size: 0.92rem; }
+		.new::before { content: attr(data-how) ' '; color: var(--muted); font-size: 0.92rem; }
 		.why { grid-column: 1 / -1; }
 		.why.regular { grid-column: 2; grid-row: 2; }
 	}

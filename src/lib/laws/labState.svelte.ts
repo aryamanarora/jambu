@@ -6,7 +6,7 @@ import { changesAsText, patch, type Keeper, type LawChange } from './changes.ts'
 import { family } from './classes.ts';
 import { diffs, slots, type Slots } from './explain.ts';
 import { Lab, equal, fits, type Result } from './lab.ts';
-import { bare, headword, newWord, setOf, type Language, type Word } from './language.ts';
+import { bare, headword, newWord, setOf, wordStart, type Language, type Word } from './language.ts';
 import { applyLaw, lawsOf, oddOf, parseFile, parseLaw, run, writeLaw, type Family, type Law, type LawFile } from './laws.ts';
 import { Inventory, ID } from './segments.ts';
 import { account, changeName, rank, unpackVerdict, type Note, type Verdict } from './verdict.ts';
@@ -19,6 +19,8 @@ export type LanguageInfo = {
 	skip?: string[];
 	/** the sources whose words are tested; all if it is left out */
 	only?: string[];
+	/** what the dictionary calls it, if that is another name */
+	called?: string;
 	/** For a dialect that is tested like a language: the language of its words in the dictionary, and what its sources call it. */
 	dialect?: { of: string; codes: string[] };
 };
@@ -599,6 +601,7 @@ export class LabState {
 	shown(filter: Filter): Row[] {
 		const { status, law, how, kind, change, q, field, fresh } = filter;
 		const want = loose(q.trim());
+		const inMeaning = wordStart(want);
 		const k = law ? this.laws.findIndex((l) => l.id === law) : -1;
 		const others = new Map<string, string>(); // the other words from an old word lead to its line too
 		if (want && this.source.once) for (const { word } of this.rows) others.set(setOf(word.head), (others.get(setOf(word.head)) ?? '') + ' ; ' + loose(newWord(word)));
@@ -613,10 +616,9 @@ export class LabState {
 			if (!want) return true;
 			const w = row.word;
 			const has = (s: string) => loose(s).includes(want);
-			const says = (s: string) => new RegExp('(^|[^\\p{L}])' + want.replace(/[^\p{L}\p{N} ]/gu, '\\$&'), 'u').test(loose(s));
 			if ((field === 'any' || field === 'old') && (has(w.head.form) || has(headword(w.head)))) return true;
 			if ((field === 'any' || field === 'word') && (has(newWord(w)) || others.get(setOf(w.head))?.includes(want))) return true;
-			return (field === 'any' || field === 'meaning') && says(w.gloss + ' ; ' + w.head.gloss);
+			return (field === 'any' || field === 'meaning') && inMeaning.test(loose(w.gloss + ' ; ' + w.head.gloss));
 		});
 		if (!want) return rows;
 		// the word itself or its meaning first, then what begins with it, then the rest in the order of the dictionary
