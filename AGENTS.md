@@ -156,6 +156,8 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - Two languages are compared by sounds old word by old word, and what nearly all languages have counts
   little (`likeSounds`). To count the sounds that have the same usual outcome in both looks simpler, but
   then a language with a short word list comes out close to all others with one.
+- The sounds of a language are compared with those of the old language of its whole family, also where
+  more of its words stand under the reconstruction of one branch (`oldLanguageOf`).
 - The small maps begin with the clearest lines: neighbours mostly have the same, any two languages often
   do not (`clearest`).
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
