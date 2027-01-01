@@ -2,6 +2,7 @@
 	// Who recorded the word itself, and who the words that come from it.
 	import type { FamilyWord } from '$lib/family';
 	import type { PageEntry, PageSource, PageWord } from '$lib/wordPage';
+	import Fold from './Fold.svelte';
 	import ReferenceLink from './ReferenceLink.svelte';
 
 	let { entry, variants, words }: { entry: PageEntry; variants: PageWord[]; words: FamilyWord[] } = $props();
@@ -21,8 +22,7 @@
 </script>
 
 {#if own.length || theirs.length}
-	<section class="map-below">
-		<header><h2>Sources</h2></header>
+	<Fold title="Sources" n={new Set([...own, ...theirs].map(({ reference }) => reference.id)).size}>
 		{#if own.length}
 			<p>
 				<span class="muted">Of the word itself:</span>
@@ -39,7 +39,7 @@
 					>{/each}
 			</p>
 		{/if}
-	</section>
+	</Fold>
 {/if}
 
 <style>

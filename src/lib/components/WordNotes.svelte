@@ -1,49 +1,32 @@
 <script lang="ts">
-	// What dictionaries and articles say about a word, each with its source: a part of the page, or the
-	// shorter remarks in the narrow column beside the map.
+	// What dictionaries and articles say about a word, each with its source.
 	import { base } from '$app/paths';
 	import { comparisonLabel } from '$lib/comparisons';
 	import { article, entryNumber, striptags } from '$lib/render';
 	import type { Remark } from '$lib/scholars';
 	import type { PageSource } from '$lib/wordPage';
 	import CollapsibleSourceScan from './CollapsibleSourceScan.svelte';
+	import Fold from './Fold.svelte';
 	import FormWord from './FormWord.svelte';
 	import ReferenceLink from './ReferenceLink.svelte';
 
-	let {
-		id,
-		remarks,
-		beside,
-		below
-	}: {
-		/** of the word */
-		id: string;
-		remarks: Remark[];
-		/** the number of remarks that stand beside the map, where these are the longer ones */
-		beside?: number;
-		/** the longer remarks, which these lead to from the column beside the map */
-		below?: Remark[];
-	} = $props();
+	let { id, remarks }: { /** of the word */ id: string; remarks: Remark[] } = $props();
 
-	const nameOf = ({ source, comparison }: Remark) =>
-		`${typeof source === 'string' ? source : source.short}${comparison ? ` on ${striptags(comparison.other_word ?? '') || comparison.other_language}` : ''}`;
-	/** each name once */
-	const others = $derived((below ?? []).filter((remark, i, all) => all.findIndex((one) => nameOf(one) === nameOf(remark)) === i));
+	const sources = $derived(remarks.flatMap(({ source }) => (typeof source === 'string' ? [] : [source.short])));
 </script>
 
 {#snippet from(reference: PageSource)}
 	<ReferenceLink {reference} />{#if reference.locator}{' '}<span class="where">{reference.locator}</span>{/if}
 {/snippet}
 
-<section class={below ? 'map-notes' : 'map-below'}>
-	<header>
-		<h2>What scholars say</h2>
-		{#if beside}<p class="muted">The longer texts. The shorter ones are at the top of the page.</p>{/if}
-	</header>
-	<div class="notes" class:narrow={below}>
+<Fold
+	title={sources.length ? 'What scholars say' : 'Notes'}
+	note={sources.length ? [...new Set(sources)].join(', ') : striptags(remarks.map(({ content }) => content).join(' '))}
+>
+	<div class="notes">
 		{#each remarks as { key, source, format, content, comparison } (key)}
 			<div id={key}>
-				<div class="from">{#if typeof source === 'string'}{source}{:else}{@render from(source)}{/if}</div>
+				<div class="from">{#if typeof source !== 'string'}{@render from(source)}{:else if sources.length}{source}{/if}</div>
 				<div class="text">
 					{#if comparison}
 						{@const relation = comparisonLabel(comparison, id)}
@@ -63,23 +46,13 @@
 				</div>
 			</div>
 		{/each}
-		{#if others.length}
-			<p class="muted">
-				Below:
-				{#each others.slice(0, 4) as remark, i (remark.key)}{i ? ', ' : ''}<a href="#{remark.key}">{nameOf(remark)}</a>{/each}
-				{others.length > 4 ? `and ${others.length - 4} more` : ''}
-			</p>
-		{/if}
 	</div>
-</section>
+</Fold>
 
 <style>
 	.notes {
 		display: grid;
 		gap: 0.55rem;
-	}
-	.notes > p {
-		margin: 0;
 	}
 	.notes > div {
 		display: grid;
@@ -125,21 +98,9 @@
 		margin: 0;
 		color: var(--muted);
 	}
-	.narrow {
-		line-height: 1.4;
-	}
-	.narrow > div {
-		display: block;
-	}
-	.narrow .from {
-		line-height: inherit;
-	}
 	@media (max-width: 760px) {
 		.notes {
 			gap: 0.9rem;
-		}
-		.narrow {
-			gap: 0.55rem;
 		}
 		.notes > div {
 			display: block;

@@ -6,8 +6,8 @@
 	import Derivation from '$lib/components/Derivation.svelte';
 	import FamilyCard from '$lib/components/FamilyCard.svelte';
 	import FamilyMap from '$lib/components/FamilyMap.svelte';
-	import FamilyMeanings from '$lib/components/FamilyMeanings.svelte';
 	import FamilyWords from '$lib/components/FamilyWords.svelte';
+	import Fold from '$lib/components/Fold.svelte';
 	import FormWord from '$lib/components/FormWord.svelte';
 	import QueryError from '$lib/components/QueryError.svelte';
 	import Timeline, { type Dated } from '$lib/components/Timeline.svelte';
@@ -18,7 +18,7 @@
 	import { FamilyView, type Spot } from '$lib/familyView.svelte';
 	import { dated } from '$lib/periods';
 	import { striptags } from '$lib/render';
-	import { besideMap, remarksOn } from '$lib/scholars';
+	import { remarksOn } from '$lib/scholars';
 	import { isEarlier } from '$lib/texts';
 	import type { TextDates } from '$lib/types';
 	import { wordEntry, wordFamily, type About, type PageEntry, type PageFamily, type PageLanguage } from '$lib/wordPage';
@@ -102,10 +102,7 @@
 		});
 		return own ? [{ ...own, word, own: true }, ...later] : later;
 	});
-	const mapped = $derived(!failure && (view ? view.spots.length > 0 : !!entry.lang_count));
 	const remarks = $derived(remarksOn(entry, about.comparisons));
-	const said = $derived(mapped ? besideMap(remarks) : { beside: [], below: remarks });
-	const noted = $derived(mapped && remarks.length > 0);
 	const today = $derived(view?.languages.filter(({ old }) => !old).length ?? 0);
 </script>
 
@@ -117,38 +114,18 @@
 	/>
 </svelte:head>
 
-{#snippet notes()}<WordNotes id={entry.id} remarks={said.beside} below={said.below} />{/snippet}
-
 <article>
 	<WordHead {entry} {view} {...about} />
 
 	{#if failure}
 		<div class="map-below"><QueryError error={failure} /></div>
 	{:else if view?.spots.length}
-		<FamilyMap {view} head={word} notes={noted ? notes : undefined} onopen={showPlace} />
+		<FamilyMap {view} head={word} onopen={showPlace} />
 	{:else if !view && entry.lang_count}
 		<!-- the place of the map, while its words are fetched -->
-		<div class="map-spread" class:noted aria-busy="true">
-			{#if noted}{@render notes()}{/if}
+		<div class="map-spread" aria-busy="true">
 			<div class="map-plate" class:small={entry.lang_count < 5}><p class="muted fetching">Fetching the words…</p></div>
 		</div>
-	{/if}
-
-	{#if view && written.length > 1}
-		<section class="map-below">
-			<header>
-				<h2>Written down</h2>
-				<p class="muted">By the earliest text that a dictionary cites, or else by the usual dates of the language, which are rough.</p>
-			</header>
-			<Timeline items={written} {today} />
-		</section>
-	{/if}
-
-	<div class="laws">{#if view}<Derivation word={entry.id} />{/if}</div>
-
-	{#if view?.family.words.length}
-		<FamilyMeanings {view} />
-		<FamilyWords {view} head={word} onopen={showWords} />
 	{:else if relatives}
 		<section class="relatives">
 			<header>
@@ -163,13 +140,24 @@
 				<FamilyMap view={relatives.view} head={older} own={entry.language_id} onopen={showPlace} />
 			{/if}
 		</section>
-	{:else if view}
+	{:else if view && !view.family.words.length}
 		<p class="map-below muted">Jambu has no later words that come from it.</p>
 	{/if}
 
-	{#if about.built.length}<BuiltWords words={about.built} />{/if}
-	{#if said.below.length}<WordNotes id={entry.id} remarks={said.below} beside={said.beside.length} />{/if}
-	<WordSources {entry} variants={about.variants} words={view?.family.words ?? []} />
+	<div class="folds">
+		{#if remarks.length}<WordNotes id={entry.id} {remarks} />{/if}
+		{#if view && written.length > 1}
+			<Fold title="Old texts" n={written.length} words={written.map(({ word = '' }) => word)} lazy>
+				<Timeline items={written} {today} />
+				<p class="muted">By the earliest text that a dictionary cites, or else by the usual dates of the language, which are rough.</p>
+			</Fold>
+		{/if}
+		{#if view && !view.inherited && !view.aligned}<Derivation word={entry.id} />{/if}
+		{#if about.built.length}<BuiltWords words={about.built} />{/if}
+		<WordSources {entry} variants={about.variants} words={view?.family.words ?? []} />
+	</div>
+
+	{#if view?.family.words.length}<FamilyWords {view} id={entry.id} head={word} onopen={showWords} />{/if}
 </article>
 
 {#if open}
@@ -192,11 +180,11 @@
 			opacity: 0;
 		}
 	}
-	.laws {
-		padding-inline: var(--side);
+	.folds {
+		margin-top: 1rem;
 	}
-	.laws :global(section) {
-		margin-bottom: 0;
+	.folds > :global(.fold:first-child) {
+		border-top: 1px solid var(--border);
 	}
 	.relatives > header {
 		display: flex;

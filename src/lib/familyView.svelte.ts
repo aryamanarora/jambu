@@ -37,6 +37,8 @@ export class FamilyView {
 	readonly languages: LanguageWords[];
 	/** a language of today has a word from the headword */
 	readonly living: boolean;
+	/** there are words that are no loans, and sounds of the headword to compare them with */
+	readonly inherited: boolean;
 	readonly aligned: boolean;
 	readonly #places: Map<string, PageDialect>;
 
@@ -45,6 +47,7 @@ export class FamilyView {
 		this.#places = new Map(dialects.filter((d) => d.lat !== null && d.long !== null).map((d) => [d.token, d]));
 		this.languages = byLanguage(family);
 		this.living = this.languages.some(({ old }) => !old);
+		this.inherited = family.words.some(({ kind }) => kind === 'inherited');
 		this.aligned = family.sounds.length > 0 && family.words.some((word) => word.segs.length);
 		if (this.aligned) this.sound = liveliest({ sounds: family.sounds, words: this.languages.map(({ words }) => words.find((w) => w.segs.length) ?? words[0]) });
 		// what a word means says more than its sounds, unless it means the same everywhere

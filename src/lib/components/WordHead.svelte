@@ -6,6 +6,7 @@
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import type { AlignSeg, AlternateEtymon, AncestorRef } from '$lib/query';
 	import { entryNumber, relationLabel, safe, striptags } from '$lib/render';
+	import { tagCategory } from '$lib/tags';
 	import type { TextDates } from '$lib/types';
 	import type { PageEntry, PageWord } from '$lib/wordPage';
 	import Alignment from './Alignment.svelte';
@@ -75,9 +76,12 @@
 	const texts = $derived(cited?.texts.slice(cited.texts[0].to === null ? 0 : 1) ?? []);
 	let allTexts = $state(false);
 	const listedTexts = $derived(allTexts || texts.length <= 5 ? texts : texts.slice(0, 3));
-	// the stored numbers leave out the loans
-	const languages = $derived(view ? view.languages.length : (entry.lang_count ?? 0));
-	const words = $derived(view ? view.family.words.length : (entry.reflex_count ?? 0));
+	/** without the texts and their period where the line of the earliest text says both */
+	const tags = $derived(
+		cited && cited.texts[0].to !== null
+			? (entry.tags ?? '').split(/\s+/).filter((tag) => !['source', 'era'].includes(tagCategory(tag))).join(' ')
+			: entry.tags
+	);
 </script>
 
 <div class="map-head">
@@ -90,30 +94,23 @@
 				>{entry.native || sanskrit}</span
 			>{/if}
 	</h1>
-	{#if languages}
-		<p class="facts">{languages} {languages === 1 ? 'language' : 'languages'}, {words.toLocaleString('en')} {words === 1 ? 'word' : 'words'}</p>
-	{/if}
 	<div class="definition">
 		{#if entry.gloss}<p class="gloss">‘{@html safe(entry.gloss)}’</p>{/if}
 		<p>
 			{#if entry.language}<a class="language" href="{base}/languages/{entry.language.id}">{entry.language.name}</a>{/if}{#if number}{' '}<span class="id-tag"
 					>[{number}]</span
-				>{/if}
-			{#if entry.phonemic}<span class="phon">/{entry.phonemic}/</span>{/if}
-			{#if entry.tags}<Tags tags={entry.tags} />{/if}
-		</p>
-		{#if origins.length || alternates.length}
-			<p>
-				{#each origins as level, i (i)}{i ? ', from ' : `${label} `}{#each level as from (from.id)}{from.before}<a
+				>{/if}{#if entry.phonemic}{' '}<span class="phon">/{entry.phonemic}/</span>{/if}{#if origins.length || alternates.length},
+				{#each origins as level, i (i)}{i ? ', from ' : `${label[0].toLowerCase()}${label.slice(1)} `}{#each level as from (from.id)}{from.before}<a
 							class="eref"
 							data-eref={from.id}
 							href="{base}/entries/{from.id}"><FormWord word={from.word || from.id} ocr={from.ocr} /></a
-						>{/each}{/each}{#if alternates.length}{origins.length ? '. ' : ''}Also proposed:
+						>{/each}{/each}{#if alternates.length}{origins.length ? '. Also' : 'also'} proposed:
 					{#each alternates as other, i (other.id + i)}{i ? ', ' : ''}from {other.lang ?? ''}
 						<a class="eref" data-eref={other.id} href="{base}/entries/{other.id}"><FormWord word={other.word || other.id} /></a
 						>{#if other.note?.startsWith('review:')}{' '}<span title="Sorted automatically, and not checked yet">(?)</span>{/if}{/each}{/if}
-			</p>
-		{/if}
+			{/if}
+			{#if tags}<Tags {tags} />{/if}
+		</p>
 		{#if others.length}
 			<p>
 				Also
@@ -125,7 +122,7 @@
 		{/if}
 		{#if cited}
 			<p>
-				{#if cited.texts[0].to === null}Cited from{' '}{:else}Earliest text cited: <EarliestText dates={cited} />{texts.length ? ', then ' : ''}{/if}{#each listedTexts as text, i (text.id)}{i
+				{#if cited.texts[0].to === null}Cited from{' '}{:else}Earliest text: <EarliestText dates={cited} />{texts.length ? ', then ' : ''}{/if}{#each listedTexts as text, i (text.id)}{i
 						? ', '
 						: ''}<a href="{base}/texts/{text.id}" title={text.author || undefined}>{text.title}</a>{/each}
 				{#if listedTexts.length < texts.length}<button class="more" onclick={() => (allTexts = true)}>and {texts.length - listedTexts.length} more</button>{/if}

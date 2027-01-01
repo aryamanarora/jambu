@@ -20,9 +20,10 @@ export const changelog: ChangelogEntry[] = [
 	{
 		date: '2027-01-01',
 		label: '1 January 2027',
-		title: 'Searches in ten scripts, a shorter list of headwords, and room for more dictionaries',
+		title: 'A calmer page for each word, searches in ten scripts, and a shorter list of headwords',
 		changes: [
-			"What scholars say about a word stands beside its map now, such as Turner’s remarks on the origin of gʰōṭa ‘horse’. Long texts and the scans of Mayrhofer’s dictionary stay at the end of the page, with a link to them beside the map.",
+			"The page of a word is calmer. Its meanings stand there once, beside the map, and no longer a second time with examples below it. What scholars say, the old texts, the words built from it and the sources are one line each, which opens on a tap and stays open on the next page.",
+			"All words that come from it stand below, with more room around them. One switch there leads from the words to their sound changes and back: what the sound laws make of the old word in each language, and every word sound by sound. The map takes the colours of the sounds along. On a phone the sounds of most words fit on the screen beside them, and each branch of the words can be closed.",
 			"The pages of the sources and texts and the list of all words show their first words after about 3 seconds on a slow connection, where they took 11 to 15.",
 			"The list of headwords is for words that others come from. 7,753 compounds and derived words that no other language has, such as Old Hindi jaga-jīvana ‘life of the world’, have left it, so that it has 32,480 words now. They are still in the list of all words, and on the pages of the words that they are built from.",
 			"A search in the list of all words loads much less. The first one for ghar took 6.5 MB and takes 0.4 MB now, and one in all fields 0.5 MB instead of 15, which on a slow connection makes a difference of a minute.",
