@@ -72,7 +72,7 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
 
 - `npm run db:build` fetches the tables of the commit of moli-mandala/data that `data-version.json`
   names into `.dbwork/data` and compiles them. This is the data that is live, and what CI runs.
-  440 MB of it come from Git LFS, whose downloads are limited to 10 GB a month for all users of the
+  510 MB of it come from Git LFS, whose downloads are limited to 10 GB a month for all users of the
   data repository together, so keep `.dbwork/data` instead of fetching it again.
 
 - `npm run db:transform` = `python3 scripts/build_static_db.py .dbwork/jambu.db --cldf ../data/cldf`.
@@ -118,7 +118,7 @@ restart `npm run dev`. The browser reads the current `static/db/pack.json` on ev
 
 Canonical pages are prerendered (`prerender = true` in the route), and each route lists its own pages
 (`entries`): the build does not follow links, so a page that no list names is not made. This is the slow
-part of a full build (48k word pages). While iterating:
+part of a full build (41k word pages). While iterating:
 
 ```bash
 PRERENDER_LIMIT=50 npm run build && npm run preview
@@ -190,7 +190,7 @@ add up what something new takes on all pages of its kind.
   texts and the scans below (`besideMap` in `scholars.ts`). What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
   so that the letters of the headword, the map and the lists always agree.
 - **Page of a language.** `src/lib/server/languages.ts` collects it when the site is built. A small part is
-  written into the page, and all words are one packed file (`words.bin`, 18 MB for all languages
+  written into the page, and all words are one packed file (`words.bin`, 35 MB for all languages
   together). `LanguageView` (`src/lib/languageView.svelte.ts`) keeps what a visitor chooses, for the map,
   the sounds and the list alike. Every search there has an address (`/languages/H?meaning=water`,
   `?dialect=…`, `?sound=k&at=1&now=`), so a number that lists words is a link and not a button.
@@ -259,7 +259,7 @@ add up what something new takes on all pages of its kind.
   and the dictionaries did not read everything. A text's years are the range in which it was written,
   so the text that dates a word is the one with the earliest *last* year. Texts without words are
   left out everywhere, and undated ones come last.
-- **Words without a finished page** (1.4 million) open from `404.html`, and their page then asks the
+- **Words without a finished page** (1.75 million) open from `404.html`, and their page then asks the
   browser's database. Check one of them too when you touch that route.
 
 ## Files that MUST stay in sync with `../data`
