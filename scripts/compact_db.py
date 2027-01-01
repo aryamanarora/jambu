@@ -4,7 +4,7 @@ compact_db.py — second-phase schema compaction for the static Jambu DB.
 
 build_static_db.py first constructs the legacy ("v1") browser schema exactly as before; this
 module then rewrites it into the compact ("v2") schema that actually ships. Keeping the phases
-separate means the v1 generation logic (dedup, aliases, tag folding, corr summaries) stays
+separate means the v1 generation logic (dedup, aliases, tag folding) stays
 untouched and the compaction is a pure, verifiable transformation.
 
 v2 schema (mirrored by scripts/compact_codec.ts — the two codecs MUST stay in sync):
@@ -28,10 +28,6 @@ v2 schema (mirrored by scripts/compact_codec.ts — the two codecs MUST stay in 
   aliases        legacy-id redirects, grouped: prefix → blob of (ΔM varint, lemma rowid varint)
                  pairs sorted by M, where the alias is "<prefix>-<M>".
   aliases_misc   alias → lemma rowid for aliases that don't fit the "<prefix>-<M>" shape.
-  alignment      form_rid (rowid) → varint cell-id blob, one varint per aligned segment in
-                 position order.  cells rowid → (pair_id, context_id).
-  corr_lang2     (proto_rid, etymon_sid, lang_rid) → blob of (cell_id, n, example_rid) varints;
-                 replaces both corr and corr_lang (clade rollups are aggregated at query time).
   concepts.rids  varint-delta blob of linked lemma rowids (replaces lemma_concept).
   cited_texts, attestations   the texts that dictionaries cite, and by lemma rowid the years between
                  which a word is first cited and all its texts, earliest first (varint rowids of
@@ -701,70 +697,7 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
     if dropped:
         log(f"WARNING: dropped {dropped} typed edges with unresolvable endpoints")
 
-    # 10. alignment → per-form cell blobs.
-    if con.execute("SELECT 1 FROM sqlite_master WHERE name='alignment'").fetchone():
-        # Cell ids are assigned by descending corpus frequency so the hottest cells get 1-byte
-        # varints in the per-form blobs (ties broken by (pair, context) for determinism).
-        freq: dict[tuple[int, int], int] = defaultdict(int)
-        raw = con.execute("SELECT form_rid, pos, pair_id, context_id FROM alignment").fetchall()
-        for _, _, pair_id, context_id in raw:
-            freq[(pair_id, context_id)] += 1
-        cell_keys = sorted(freq, key=lambda k: (-freq[k], k))
-        cell_id = {k: i + 1 for i, k in enumerate(cell_keys)}
-        segs_of: dict[int, list[tuple[int, int]]] = defaultdict(list)
-        for form_rid, pos, pair_id, context_id in raw:
-            segs_of[form_rid].append((pos, cell_id[(pair_id, context_id)]))
-        con.execute("DROP TABLE alignment")
-        # single-blob cell dictionary: (pair_id, context_id) varint pairs in cell-id order,
-        # loaded once by the client (it needs the whole table in JS for blob decoding anyway).
-        cells_blob = bytearray()
-        for p, c in cell_keys:
-            put_varint(cells_blob, p)
-            put_varint(cells_blob, c)
-        con.execute("CREATE TABLE cells (data BLOB NOT NULL)")
-        con.execute("INSERT INTO cells (data) VALUES (?)", (bytes(cells_blob),))
-        con.execute("CREATE TABLE alignment (form_rid INTEGER PRIMARY KEY, segs BLOB NOT NULL)")
-        align_rows = []
-        for form_rid, segs in segs_of.items():
-            segs.sort()
-            assert segs[0][0] == 0 and segs[-1][0] == len(segs) - 1, "non-contiguous pos"
-            align_rows.append((new_rowid_of_old[form_rid], varints(s[1] for s in segs)))
-        con.executemany("INSERT INTO alignment (form_rid, segs) VALUES (?,?)", align_rows)
-        log(f"packed alignment: {len(align_rows)} forms, {len(cell_keys)} distinct cells")
-
-        # 11. corr_lang → grouped blobs; corr (the clade rollup) is recomputed at query time.
-        con.execute(
-            """CREATE TABLE corr_lang2 (
-                 proto_rid INTEGER NOT NULL, etymon_sid INTEGER NOT NULL, lang_rid INTEGER NOT NULL,
-                 data BLOB NOT NULL, PRIMARY KEY (proto_rid, etymon_sid, lang_rid)
-               ) WITHOUT ROWID"""
-        )
-        cl_groups: dict[tuple[int, int, int], list[tuple[int, int, int]]] = defaultdict(list)
-        for proto_rid, lang_rid_, etymon_sid, pair_id, context_id, n, example_rid in con.execute(
-            "SELECT proto_rid, lang_rid, etymon_sid, pair_id, context_id, n, example_rid FROM corr_lang"
-        ):
-            cl_groups[(proto_rid, etymon_sid, lang_rid_)].append(
-                (cell_id[(pair_id, context_id)], n, new_rowid_of_old[example_rid])
-            )
-        cl_rows = []
-        for key, cells_list in cl_groups.items():
-            cells_list.sort()
-            out = bytearray()
-            for cid, n, ex in cells_list:
-                put_varint(out, cid)
-                put_varint(out, n)
-                put_varint(out, ex)
-            cl_rows.append((*key, bytes(out)))
-        con.executemany(
-            "INSERT INTO corr_lang2 (proto_rid, etymon_sid, lang_rid, data) VALUES (?,?,?,?)",
-            cl_rows,
-        )
-        con.execute("DROP TABLE corr")
-        con.execute("DROP TABLE corr_lang")
-        con.execute("DROP TABLE clades")
-        log(f"packed corr_lang into {len(cl_rows)} groups; dropped corr/clades rollups")
-
-    # 12. retire the v1 tables and build the one remaining index. Entry membership has its own
+    # 10. retire the v1 tables and build the one remaining index. Entry membership has its own
     # flag because accepted ancestry no longer implies that a source headword stops being listed.
     con.executescript(
         """

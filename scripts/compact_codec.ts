@@ -410,27 +410,3 @@ export function aliasLookup(data: Uint8Array, m: number): number | null {
 	}
 	return null;
 }
-
-// ── alignment / correspondence blob decoding ────────────────────────────────
-
-/** Decode the single-row `cells` dictionary blob: (pair_id, context_id) per cell id (1-based). */
-export function readCellDict(blob: Uint8Array): { pairId: number; ctxId: number }[] {
-	const v = readVarints(blob);
-	const out: { pairId: number; ctxId: number }[] = [];
-	for (let i = 0; i + 1 < v.length; i += 2) out.push({ pairId: v[i], ctxId: v[i + 1] });
-	return out;
-}
-
-export interface CorrCell {
-	cellId: number;
-	n: number;
-	exampleRid: number;
-}
-
-/** Decode a corr_lang2 data blob: repeating (cell_id, n, example_rid) varints. */
-export function readCorrCells(blob: Uint8Array): CorrCell[] {
-	const v = readVarints(blob);
-	const out: CorrCell[] = [];
-	for (let i = 0; i + 2 < v.length; i += 3) out.push({ cellId: v[i], n: v[i + 1], exampleRid: v[i + 2] });
-	return out;
-}

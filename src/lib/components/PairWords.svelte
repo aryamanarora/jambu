@@ -66,9 +66,10 @@
 <section class="map-below" id="shared">
 	<header>
 		<h2>{view.searching ? `${number(list.found.length)} of ${number(view.shared.length)} words of the same origin` : 'Words of the same origin'}</h2>
-		{#if view.pairOfSounds}
-			{@const [a, b] = view.pairOfSounds}
-			<p>in which <span class="word-text">{a || '∅'}</span> in {names[0]} is <span class="word-text">{b || '∅'}</span> in {names[1]}</p>
+		{#if view.chosen}
+			{@const { law, has } = view.chosen}
+			{@const { lawHref, compared } = view.laws!}
+			<p>on which a law of {has[0] && has[1] ? 'both' : names[has[0] ? 0 : 1]} can be seen: <a href={lawHref(compared!.ids[has[0] ? 0 : 1], law.id)}>{law.name}</a></p>
 		{/if}
 		{#if view.searching && !view.meanings.found.length}<a href={view.link()}>Show the whole page</a>{/if}
 		<SortedBy {orders} order={view.sharedOrder} onchoose={choose} />

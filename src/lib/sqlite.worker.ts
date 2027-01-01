@@ -200,8 +200,6 @@ async function run(method: string, args: unknown[]): Promise<unknown> {
 			return engine.cells(...(args as Parameters<Engine['cells']>));
 		case 'ids':
 			return engine.ids(...(args as Parameters<Engine['ids']>));
-		case 'alignments':
-			return engine.alignments(...(args as Parameters<Engine['alignments']>));
 		case 'find':
 			return engine.find(...(args as Parameters<Engine['find']>));
 		case 'expect':

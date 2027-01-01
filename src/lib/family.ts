@@ -1,10 +1,9 @@
 /**
  * family.ts — what the page of a word asks about the words that come from it: what each of them
- * means, which one stands for its language on the map, and what became of a sound.
+ * means, and which one stands for its language on the map.
  */
-import type { AlignSeg } from './query';
 import type { Language } from './types';
-import type { AlignedWord, PageFamily, PageLanguage, PageWord } from './wordPage';
+import type { LaterWord, PageFamily, PageLanguage, PageWord } from './wordPage';
 
 /** How a word goes with the headword: inherited, borrowed, listed here by another opinion than the
  *  accepted one, a compound with it, or built on it. */
@@ -20,7 +19,6 @@ export interface FamilyWord {
 	gloss: string;
 	/** the meaning under which it is counted */
 	sense: Sense | null;
-	segs: AlignSeg[];
 }
 
 /** A meaning that words of the family have. */
@@ -31,8 +29,6 @@ export interface Sense {
 }
 
 export interface Family {
-	/** the sounds of the headword */
-	sounds: { idx: number; seg: string }[];
 	words: FamilyWord[];
 	/** the meaning of the headword that most words still have */
 	oldSense: Sense | null;
@@ -50,8 +46,8 @@ const printed = (gloss: string) =>
 
 const LOAN_TAG = /(^|\s)(loanword|borrowing|loan:|borrowed:)/;
 
-export function familyFrom(gloss: string, { etymon, reflexes, derivatives }: Omit<PageFamily, 'dialects'>): Family {
-	const kindOf = ({ lemma, derivation }: AlignedWord): Kind => {
+export function familyFrom(gloss: string, { reflexes, derivatives }: Omit<PageFamily, 'dialects'>): Family {
+	const kindOf = ({ lemma, derivation }: LaterWord): Kind => {
 		if (derivation) return derivation === 'component' ? 'compound' : 'derivative';
 		if (lemma.secondary) return 'alternate';
 		return lemma.relation === 'borrowed' || LOAN_TAG.test(lemma.tags ?? '') ? 'loan' : 'inherited';
@@ -64,21 +60,18 @@ export function familyFrom(gloss: string, { etymon, reflexes, derivatives }: Omi
 			kind: kindOf(reflex),
 			word: plain(reflex.lemma.word),
 			gloss: printed(plain(reflex.lemma.gloss)),
-			segs: reflex.segs,
 			concepts: reflex.concepts
 		}));
 	const { of, old } = senses(plain(gloss), words);
 	return {
-		// brackets and single marks are no sounds
-		sounds: etymon.filter(({ seg }) => /\p{L}/u.test(seg)),
 		words: words.map(({ concepts: _, ...word }, i) => ({ ...word, sense: of[i] })),
 		oldSense: old
 	};
 }
 
-/** The variants of a word as words of their own, such as its form in another dialect. Their sounds were not compared with the old ones. */
+/** The variants of a word as words of their own, such as its form in another dialect. */
 export const variantsOf = (word: FamilyWord): FamilyWord[] =>
-	(word.lemma.variants ?? []).map((lemma) => ({ ...word, lemma, word: plain(lemma.word), gloss: printed(plain(lemma.gloss)) || word.gloss, segs: [] }));
+	(word.lemma.variants ?? []).map((lemma) => ({ ...word, lemma, word: plain(lemma.word), gloss: printed(plain(lemma.gloss)) || word.gloss }));
 
 // ---- meanings ---------------------------------------------------------------
 
@@ -117,7 +110,7 @@ const names = (sense: string, name: string) =>
  */
 function senses(
 	head: string,
-	words: { gloss: string; language: PageLanguage; concepts: AlignedWord['concepts'] }[]
+	words: { gloss: string; language: PageLanguage; concepts: LaterWord['concepts'] }[]
 ): { of: (Sense | null)[]; old: Sense | null } {
 	const lists = words.map((word) => sensesOf(word.gloss));
 	const concepts = new Map(words.flatMap((word) => word.concepts.map((concept) => [concept.id, conceptName(concept.name)])));
@@ -190,7 +183,6 @@ export function bestFirst(words: FamilyWord[], oldSense: Sense | null): FamilyWo
 		KINDS.indexOf(word.kind),
 		word.sense === oldSense ? 0 : 1,
 		-sources.get(word.word)!.size,
-		word.segs.length ? 0 : 1,
 		[...word.word].length
 	];
 	return words
@@ -220,73 +212,4 @@ export function byLanguage({ words, oldSense }: Family): LanguageWords[] {
 	return [...lists.values()]
 		.map((list) => ({ language: list[0].language, old: isOld(list[0].language), words: bestFirst(list, oldSense) }))
 		.sort((a, b) => a.language.order - b.language.order || a.language.name.localeCompare(b.language.name));
-}
-
-// ---- sounds -----------------------------------------------------------------
-
-/** What a word has for a sound of the headword: '' where it is lost, undefined where nobody has
- *  compared them. */
-export const outcome = (word: FamilyWord, sound: number): string | undefined =>
-	word.segs.find((seg) => seg.etymonIdx === sound)?.reflexSeg;
-
-/** Accents, and the marks that stand between or around sounds: alignments leave them out. */
-const MARK = /[\u0300\u0301\s‑ˈˌ'’()[\]*~-]/;
-const COMBINING = /[\u0300-\u036f]/;
-
-/** A word cut into its sounds, each with the accents that are printed on it; null if they are not
- *  its sounds. */
-export function cutWord(word: string, sounds: string[]): string[] | null {
-	const text = word.normalize('NFD');
-	const pieces: string[] = [];
-	let from = 0;
-	let marks = ''; // those that the sound before has taken
-	for (const sound of sounds) {
-		const letters = [...sound.normalize('NFD')].filter((letter) => !MARK.test(letter));
-		if (letters.length && letters.every((letter) => marks.includes(letter))) {
-			pieces.push(''); // some alignments count a breve as a sound of its own
-			continue;
-		}
-		let to = from;
-		for (const letter of letters) {
-			while (to < text.length && !text.startsWith(letter, to) && MARK.test(text[to])) to++;
-			if (!text.startsWith(letter, to)) return null;
-			to += letter.length;
-		}
-		const end = to;
-		while (to > from && to < text.length && COMBINING.test(text[to])) to++;
-		if (letters.length) marks = text.slice(end, to);
-		pieces.push(text.slice(from, to).normalize('NFC'));
-		from = to;
-	}
-	const rest = text.slice(from);
-	if ([...rest].some((letter) => !MARK.test(letter)) || !pieces.length) return null;
-	pieces[pieces.length - 1] += rest;
-	return pieces;
-}
-
-/** A word in three parts, the middle one being what became of a sound. */
-export function around(word: FamilyWord, sound: number): [string, string, string] | null {
-	const at = word.segs.findIndex((seg) => seg.etymonIdx === sound);
-	if (at < 0 || !word.segs[at].reflexSeg) return null;
-	const pieces = cutWord(word.word, word.segs.map((seg) => seg.reflexSeg));
-	return pieces && [pieces.slice(0, at).join(''), pieces[at], pieces.slice(at + 1).join('')];
-}
-
-/** The sound with the most different outcomes, to start with. Vowels vary everywhere, so they need
- *  more of a difference. */
-export function liveliest({ sounds, words }: Pick<Family, 'sounds' | 'words'>): number {
-	let [best, most] = [sounds[0]?.idx ?? 0, -1];
-	for (const { idx, seg } of sounds) {
-		const count = new Map<string, number>();
-		for (const word of words) {
-			const heard = outcome(word, idx);
-			if (heard !== undefined) count.set(heard, (count.get(heard) ?? 0) + 1);
-		}
-		const total = [...count.values()].reduce((sum, n) => sum + n, 0);
-		let variety = 0;
-		for (const n of count.values()) if (n > 1) variety -= (n / total) * Math.log(n / total);
-		if (/^[aeiouæəɛɔ]/i.test(seg.normalize('NFD'))) variety *= 0.6;
-		if (variety > most) [best, most] = [idx, variety];
-	}
-	return best;
 }

@@ -75,8 +75,8 @@ export interface Order {
 	ranks?: number[];
 }
 
-/** All words, the headwords among them, or the words with a sound alignment. */
-export type From = 'lem' | 'heads' | 'alignment';
+/** All words, or the headwords among them. */
+export type From = 'lem' | 'heads';
 
 export interface Selection {
 	from: From;
@@ -86,13 +86,6 @@ export interface Selection {
 	limit?: number;
 }
 
-/** Sound alignments of some words: for each, which entries of `pairs` it consists of. */
-export interface Alignments {
-	starts: Uint32Array;
-	members: Uint32Array;
-	pairs: { id: number; etymon: string; reflex: string; change: string }[];
-}
-
 /** Columns of all matching rows: numbers with -1 for NULL, or lists packed back to back. */
 export interface Columns {
 	rids: Int32Array;
@@ -100,20 +93,15 @@ export interface Columns {
 	lists: Record<string, { starts: Uint32Array; values: Uint32Array }>;
 }
 
-/** Rows held by column. */
-type SourceName = From | 'align_pair';
-
 /** Where each source keeps its columns: its first table unless listed here. */
-const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
+const TABLES: Record<From, { main: string; [column: string]: string }> = {
 	lem: {
 		main: 'lem_core',
 		...{ word: 'lem_word', phonemic: 'lem_word' },
 		...{ gloss: 'lem_gloss', notes: 'lem_gloss', locs: 'lem_gloss' },
 		native: 'lem_native'
 	},
-	heads: { main: 'heads', notes: 'heads_more', phonemic: 'heads_more' },
-	alignment: { main: 'alignment' },
-	align_pair: { main: 'align_pair' }
+	heads: { main: 'heads', notes: 'heads_more', phonemic: 'heads_more' }
 };
 /** Columns of `lem` with an index of the single words in their texts, and the table of it. */
 const INDEXES: Record<string, string> = { gloss: 'gloss_lex', notes: 'note_lex' };
@@ -123,7 +111,7 @@ const TEXTS = ['word', 'phonemic', 'native', 'gloss', 'notes', 'variant_forms', 
 /** Tables with rows for single words, and how far apart the keys of neighbouring words are. */
 const WORD_TABLES = new Map([
 	...[
-		...['lem_core', 'lem_word', 'lem_gloss', 'lem_native', 'far_origins', 'heads', 'heads_more', 'alignment'],
+		...['lem_core', 'lem_word', 'lem_gloss', 'lem_native', 'far_origins', 'heads', 'heads_more'],
 		...['form_concepts', 'attestations']
 	].map((name) => [name, 1] as const),
 	...['texts', 'edges', 'edges_down', 'comparisons', 'compared'].map((name) => [name, SLOTS] as const)
@@ -150,7 +138,7 @@ export class Engine {
 	private stale = false;
 	private generation = 1;
 	private readonly tablesUsed = new Map<string, Tree[]>();
-	private readonly sources = new Map<SourceName, Promise<Source>>();
+	private readonly sources = new Map<From, Promise<Source>>();
 	private readonly results = new Map<string, Promise<Int32Array>>();
 	/** queries in progress; blocks are only let go when there are none */
 	private active = 0;
@@ -484,49 +472,7 @@ export class Engine {
 		}
 	}
 
-	/** The sound alignments of these words, in the same order; empty where there is none. */
-	async alignments(rids: number[]): Promise<Alignments> {
-		this.active++;
-		try {
-			let lists: { starts: Uint32Array; values: ArrayLike<number> };
-			const many = rids.length > 2000;
-			if (many) {
-				const source = await this.source('alignment');
-				lists = (await source.columns(Int32Array.from(rids), [], ['segs'])).lists.segs;
-			} else {
-				const rows = await this.query(
-					'SELECT rid, segs FROM alignment WHERE rid IN (SELECT value FROM json_each(?))',
-					[JSON.stringify(rids)],
-					rids
-				);
-				const segments = new Map(rows.map((r) => [r.rid, readVarints(r.segs as Uint8Array)]));
-				const starts = new Uint32Array(rids.length + 1);
-				rids.forEach((rid, i) => (starts[i + 1] = starts[i] + (segments.get(rid)?.length ?? 0)));
-				lists = { starts, values: rids.flatMap((rid) => segments.get(rid) ?? []) };
-			}
-			const ids = [...new Set(Array.from(lists.values))].sort((a, b) => a - b);
-			const pairs = await (many ? this.manyPairs(ids) : this.pairs(ids));
-			const place = new Map(ids.map((id, i) => [id, i]));
-			return { starts: lists.starts, members: Uint32Array.from(lists.values, (id) => place.get(id)!), pairs };
-		} finally {
-			this.release();
-		}
-	}
-
-	/** Pairs of sounds, in ascending order of these ids. */
-	private async pairs(ids: number[]): Promise<Alignments['pairs']> {
-		const sql = 'SELECT id, etymon, reflex, change FROM align_pair WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id';
-		return (await this.query(sql, [JSON.stringify(ids)])) as unknown as Alignments['pairs'];
-	}
-
-	/** The same without SQL, which fetches the whole table but is faster from a few thousand on. */
-	private async manyPairs(ids: number[]): Promise<Alignments['pairs']> {
-		const source = await this.source('align_pair');
-		const { etymon, reflex, change } = (await source.cells(ids, ['etymon', 'reflex', 'change'])) as Record<string, string[]>;
-		return ids.map((id, i) => ({ id, etymon: etymon[i], reflex: reflex[i], change: change[i] }));
-	}
-
-	source(name: SourceName): Promise<Source> {
+	source(name: From): Promise<Source> {
 		let source = this.sources.get(name);
 		if (!source) {
 			source = Source.open(this, name);
@@ -662,19 +608,19 @@ class Source {
 	private readonly texts = new Map<string, (TextBlock | undefined)[]>();
 	private readonly tables = new Map<string, { tree: Tree; columns: string[]; blocks: number[]; ranges: [number, number][] }>();
 	private readonly engine: Engine;
-	private readonly name: SourceName;
+	private readonly name: From;
 	readonly size: number;
 	/** rid of each row; null when it is simply position + 1 */
 	private readonly rids: Int32Array | null;
 
-	private constructor(engine: Engine, name: SourceName, size: number, rids: Int32Array | null) {
+	private constructor(engine: Engine, name: From, size: number, rids: Int32Array | null) {
 		this.engine = engine;
 		this.name = name;
 		this.size = size;
 		this.rids = rids;
 	}
 
-	static async open(engine: Engine, name: SourceName): Promise<Source> {
+	static async open(engine: Engine, name: From): Promise<Source> {
 		const { pack } = engine;
 		if (name === 'lem') {
 			const [row] = await engine.query("SELECT value FROM meta WHERE key = 'total_lemmas'");

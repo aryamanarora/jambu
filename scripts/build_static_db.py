@@ -1053,187 +1053,6 @@ def count(con: sqlite3.Connection, table: str) -> int:
     return con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
 
 
-def load_alignments(con: sqlite3.Connection, path: Path, aliases: dict[str, str]) -> None:
-    """Load alignment CSV rows into dictionary-coded alignment and correspondence tables."""
-    import csv
-
-    lemma_rowids = {row[0]: row[1] for row in con.execute("SELECT id, rowid FROM lemmas")}
-    symbols: dict[str, int] = {}
-    pairs: dict[tuple[int, int, int], int] = {}
-    contexts: dict[tuple[int, int], int] = {}
-    align_origin: dict[int, int] = {}  # form_rid → aligned-origin rowid (corr build only)
-
-    def intern(mapping, value):
-        if value not in mapping:
-            mapping[value] = len(mapping) + 1
-        return mapping[value]
-
-    con.executescript(
-        """
-        CREATE TABLE symbols (id INTEGER PRIMARY KEY, value TEXT NOT NULL);
-        CREATE TABLE align_pair (
-            id INTEGER PRIMARY KEY,
-            etymon_sid INTEGER NOT NULL,
-            reflex_sid INTEGER NOT NULL,
-            change_sid INTEGER NOT NULL
-        );
-        CREATE TABLE align_context (
-            id INTEGER PRIMARY KEY,
-            prev_sid INTEGER NOT NULL,
-            next_sid INTEGER NOT NULL
-        );
-        DROP TABLE IF EXISTS alignment;
-        CREATE TABLE alignment (
-            form_rid INTEGER NOT NULL,
-            pos INTEGER NOT NULL,
-            pair_id INTEGER NOT NULL,
-            context_id INTEGER NOT NULL,
-            PRIMARY KEY (form_rid, pos)
-        ) WITHOUT ROWID;
-        """
-    )
-    with path.open(encoding="utf-8") as f:
-        reader = csv.reader(f)
-        next(reader, None)  # header
-        skipped = 0
-
-        def rows():
-            nonlocal skipped
-            for r in reader:
-                form_id = aliases.get(r[0], r[0])
-                if len(r) < 9 or form_id not in lemma_rowids:
-                    skipped += 1
-                    continue
-                origin_id = aliases.get(r[1], r[1])
-                if origin_id in lemma_rowids:
-                    align_origin[lemma_rowids[form_id]] = lemma_rowids[origin_id]
-                etymon_sid = intern(symbols, r[4])
-                reflex_sid = intern(symbols, r[5])
-                change_sid = intern(symbols, r[6])
-                prev_sid = intern(symbols, r[7])
-                next_sid = intern(symbols, r[8])
-                yield (
-                    lemma_rowids[form_id],
-                    int(r[2]),
-                    intern(pairs, (etymon_sid, reflex_sid, change_sid)),
-                    intern(contexts, (prev_sid, next_sid)),
-                )
-
-        con.executemany(
-            "INSERT OR IGNORE INTO alignment VALUES (?,?,?,?)",
-            rows(),
-        )
-    con.executemany(
-        "INSERT INTO symbols(id,value) VALUES (?,?)",
-        ((sid, value) for value, sid in symbols.items()),
-    )
-    con.executemany(
-        "INSERT INTO align_pair(id,etymon_sid,reflex_sid,change_sid) VALUES (?,?,?,?)",
-        ((pid, *value) for value, pid in pairs.items()),
-    )
-    con.executemany(
-        "INSERT INTO align_context(id,prev_sid,next_sid) VALUES (?,?,?)",
-        ((cid, *value) for value, cid in contexts.items()),
-    )
-    con.execute("DROP TABLE IF EXISTS align_origin")
-    con.execute("CREATE TABLE align_origin (form_rid INTEGER PRIMARY KEY, origin_rid INTEGER NOT NULL)")
-    con.executemany("INSERT INTO align_origin VALUES (?,?)", align_origin.items())
-    con.commit()
-    n = con.execute("SELECT COUNT(*) FROM alignment").fetchone()[0]
-    log(f"loaded alignment table: {n} aligned segments from {path}"
-        f" ({skipped} unreachable rows skipped)")
-
-    # Aggregate a compact, queryable correspondence summary for the Sound Correspondence explorer:
-    # per (proto family, reflex clade, etymon segment, reflex segment, change) → count + example.
-    # Collapses ~1.5M alignment rows into a few tens of thousands, so the explorer reads a small
-    # indexed table instead of scanning the alignment.
-    con.executescript(
-        """
-        -- Language-level, environment-conditioned rows. Textual language and example IDs are
-        -- represented by their source-table rowids and recovered with joins at query time.
-        DROP TABLE IF EXISTS corr_lang;
-        CREATE TABLE corr_lang (
-            proto_rid INTEGER NOT NULL,
-            lang_rid INTEGER NOT NULL,
-            etymon_sid INTEGER NOT NULL,
-            pair_id INTEGER NOT NULL,
-            context_id INTEGER NOT NULL,
-            n INTEGER NOT NULL,
-            example_rid INTEGER NOT NULL,
-            PRIMARY KEY (proto_rid, etymon_sid, pair_id, lang_rid, context_id)
-        ) WITHOUT ROWID;
-        INSERT INTO corr_lang
-        WITH grouped AS (
-            SELECT pl.rowid AS proto_rid, rl.rowid AS lang_rid,
-                   p.etymon_sid, a.pair_id, a.context_id,
-                   COUNT(*) AS n, MIN(rf.id) AS example_id
-            FROM alignment a
-            JOIN align_pair p  ON p.id = a.pair_id
-            JOIN symbols es    ON es.id = p.etymon_sid
-            JOIN lemmas rf     ON rf.rowid = a.form_rid
-            JOIN align_origin ao ON ao.form_rid = a.form_rid
-            JOIN lemmas e      ON e.rowid = ao.origin_rid
-            JOIN languages pl  ON pl.id = e.language_id
-            JOIN languages rl  ON rl.id = rf.language_id
-            WHERE es.value <> ''
-            GROUP BY pl.rowid, rl.rowid, p.etymon_sid, a.pair_id, a.context_id
-        )
-        SELECT g.proto_rid, g.lang_rid, g.etymon_sid, g.pair_id, g.context_id,
-               g.n, ex.rowid
-        FROM grouped g JOIN lemmas ex ON ex.id = g.example_id;
-
-        -- Precomputed clade roll-up keeps the default correspondence view instantaneous. It uses
-        -- the same compact row references and WITHOUT ROWID layout rather than duplicating textual
-        -- proto/example IDs plus a separate lookup index.
-        DROP TABLE IF EXISTS clades;
-        CREATE TABLE clades (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-        INSERT INTO clades(name) SELECT DISTINCT clade FROM languages ORDER BY clade;
-        DROP TABLE IF EXISTS corr;
-        CREATE TABLE corr (
-            proto_rid INTEGER NOT NULL,
-            clade_rid INTEGER NOT NULL,
-            etymon_sid INTEGER NOT NULL,
-            pair_id INTEGER NOT NULL,
-            context_id INTEGER NOT NULL,
-            n INTEGER NOT NULL,
-            example_rid INTEGER NOT NULL,
-            PRIMARY KEY (proto_rid, etymon_sid, clade_rid, pair_id, context_id)
-        ) WITHOUT ROWID;
-        INSERT INTO corr
-        WITH grouped AS (
-            SELECT c.proto_rid, d.id AS clade_rid, c.etymon_sid, c.pair_id,
-                   c.context_id, SUM(c.n) AS n, MIN(ex.id) AS example_id
-            FROM corr_lang c
-            JOIN languages l ON l.rowid = c.lang_rid
-            JOIN clades d ON d.name = l.clade
-            JOIN lemmas ex ON ex.rowid = c.example_rid
-            GROUP BY c.proto_rid, d.id, c.etymon_sid, c.pair_id, c.context_id
-        )
-        SELECT g.proto_rid, g.clade_rid, g.etymon_sid, g.pair_id, g.context_id,
-               g.n, ex.rowid
-        FROM grouped g JOIN lemmas ex ON ex.id = g.example_id;
-
-        DROP TABLE align_origin;
-
-        -- tiny per-segment totals (for the segment picker; avoids scanning the big tables)
-        DROP TABLE IF EXISTS corr_seg;
-        CREATE TABLE corr_seg (
-            proto_rid INTEGER NOT NULL,
-            etymon_sid INTEGER NOT NULL,
-            total INTEGER NOT NULL,
-            PRIMARY KEY (proto_rid, etymon_sid)
-        ) WITHOUT ROWID;
-        INSERT INTO corr_seg
-        SELECT proto_rid, etymon_sid, SUM(n)
-        FROM corr_lang GROUP BY proto_rid, etymon_sid;
-        """
-    )
-    con.commit()
-    log("built correspondence summaries: corr_lang=%d, corr=%d"
-        % (con.execute('SELECT COUNT(*) FROM corr_lang').fetchone()[0],
-           con.execute('SELECT COUNT(*) FROM corr').fetchone()[0]))
-
-
 def transform(out: Path, page_size: int, cldf: Path) -> None:
     if not cldf.exists():
         log(f"FATAL: CLDF directory not found: {cldf}")
@@ -1314,15 +1133,6 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
     con.commit()
     log("materialised per-entry reflex_count / lang_count")
 
-    # 3c. Materialised etymon→reflex sound-change alignments (computed in ../data by align.py).
-    #     A normalised, queryable table: one row per aligned segment. Powers the descent-tree +
-    #     sound-change view and corpus-wide correspondence queries.
-    alignments = cldf / "alignments.csv"
-    if alignments.exists():
-        load_alignments(con, alignments, aliases)
-    else:
-        log(f"(no alignments file at {alignments}; skipping sound-change table)")
-
     # 4. Rewrite the v1 schema into the compact schema that actually ships (see compact_db.py).
     #    JAMBU_SKIP_COMPACT=1 keeps the intermediate v1 schema — used only to produce the OLD.db
     #    side for scripts/parity_check.mjs.
@@ -1360,7 +1170,7 @@ def main() -> None:
     ap.add_argument("output", type=Path, help="output DB path (e.g. .dbwork/jambu.db)")
     ap.add_argument("--cldf", type=Path, default=Path("../data/cldf"),
                     help="CLDF directory (forms.csv, languages.csv, dialects.csv, tags.csv, "
-                         "references.csv, alignments.csv, edges.csv)")
+                         "references.csv, edges.csv)")
     ap.add_argument("--page-size", type=int, default=16384,
                     help="SQLite page size for the output (default 16384, range-fetch friendly)")
     args = ap.parse_args()

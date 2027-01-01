@@ -1,12 +1,11 @@
 <script lang="ts">
-	// Small maps of the sounds or meanings that draw the clearest lines between the languages. With a
+	// Small maps of the sound laws or meanings that draw the clearest lines between the languages. With a
 	// chosen language they show where others have the same as it.
 	import { base } from '$app/paths';
 	import { boxAround, type Box } from '$lib/areas';
-	import { groupColours } from '$lib/branches';
 	import { corners, type Bounds } from '$lib/coast';
 	import type { Feature } from '$lib/isoglosses';
-	import { LOST, type IsoglossView } from '$lib/isoglossView.svelte';
+	import type { IsoglossView } from '$lib/isoglossView.svelte';
 	import { areasFor } from '$lib/mapPaint';
 	import SmallMap from './SmallMap.svelte';
 
@@ -15,7 +14,7 @@
 	const HERE: Bounds = [65.8, 97.2, 5.6, 39];
 	const MORE = 24;
 	const number = (n: number) => n.toLocaleString('en');
-	const by = $derived(view.search.by ? 'meanings' : 'sounds');
+	const by = $derived(view.search.by ? 'meanings' : 'sound laws');
 	const own = $derived(view.grouped ? undefined : view.units[view.chosen]);
 	/** They all show the same part of the map, so that they can be compared: as much of it as the languages need. */
 	const part = $derived.by((): Box => {
@@ -27,10 +26,10 @@
 	const SHOWN = 4;
 	function mapOf(feature: Feature) {
 		const groups = view.groupsOf(feature);
-		const cellOf = (place: number) => feature.cells[place]?.to[0][0];
+		const cellOf = (place: number) => feature.cells[place]?.outcome;
 		const its = own && view.ownPlace >= 0 ? cellOf(view.ownPlace) : undefined;
-		const place = new Map(groups.map(({ outcome }, i) => [outcome, i]));
-		const fill = (outcome: number) => (its === undefined ? groupColours(place.get(outcome)!).fill : outcome === its ? '--s4' : '--a0');
+		const coloursOf = view.coloursOf(feature);
+		const fill = (outcome: number) => (its === undefined ? coloursOf(outcome).fill : outcome === its ? '--s4' : '--a0');
 		return {
 			languages: view.onMap.flatMap(({ id, long, lat, place }) => {
 				const outcome = cellOf(place);
@@ -38,12 +37,13 @@
 			}),
 			legend: groups
 				.map(({ outcome, languages }, i) => ({
-					word: feature.outcomes[outcome].word || LOST,
+					// a law has its name above, and another colour where its conditions are others
+					word: view.search.by ? feature.outcomes[outcome].word : !feature.outcomes[outcome].id ? 'not in' : i ? '' : 'in',
 					count: languages.length,
 					own: outcome === its,
-					ink: its === undefined ? groupColours(i).ink : outcome === its ? '--accent' : '--muted'
+					ink: its === undefined ? coloursOf(outcome).ink : outcome === its ? '--accent' : '--muted'
 				}))
-				.sort((a, b) => Number(b.own) - Number(a.own))
+				.sort((a, b) => (view.search.by ? Number(b.own) - Number(a.own) : 0))
 				.slice(0, SHOWN),
 			/** where the outcome of the chosen language ends */
 			border(a: { outcome: number }, b: { outcome: number }) {
@@ -55,7 +55,7 @@
 	const maps = $derived(view.lines.slice(0, view.maps).map(({ feature }) => ({ feature, ...mapOf(feature) })));
 	const left = $derived(view.lines.length - maps.length);
 	const next = $derived(Math.min(left, MORE));
-	const href = ({ id, name }: Feature) => (id ? `${base}/concepts/${id}` : view.link({ sound: name }));
+	const href = ({ id }: Feature) => (view.search.by ? `${base}/concepts/${id}` : view.link({ law: id }));
 </script>
 
 <section class="map-below" id="lines">
@@ -74,10 +74,13 @@
 		{#each maps as { feature, languages, legend, border } (feature.name)}
 			<a href={href(feature)} aria-current={feature === view.feature}>
 				<SmallMap {languages} {border} {part} />
-				<span class="name" class:word-text={!feature.id}>{feature.name}</span>
+				<span class="name" class:law={!view.search.by}>{feature.name}</span>
 				<span class="legend">
-					{#each legend as { word, count, ink } (word)}
-						<span><span class="word-text" style:color="var({ink})">{word}</span><span class="n">{count}</span></span>{' '}
+					{#each legend as { word, count, ink }, i (i)}
+						{#if view.search.by}<span><span class="word-text" style:color="var({ink})">{word}</span><span class="n">{count}</span></span>{:else}<span
+								class="law-count"
+								style:color="var({ink})">{word} {count}</span
+							>{/if}{' '}
 					{/each}
 				</span>
 			</a>
@@ -106,6 +109,11 @@
 		font-size: 1.12rem;
 		line-height: 24px;
 	}
+	/* what a law says takes two lines or three */
+	.law {
+		font-size: 1rem;
+		line-height: 1.35;
+	}
 	.maps > a:hover .name,
 	[aria-current='true'] .name {
 		color: var(--accent);
@@ -119,6 +127,10 @@
 	.legend > span {
 		margin-right: 0.6rem;
 		white-space: nowrap;
+	}
+	.legend > .law-count {
+		margin-right: 0.45rem;
+		font-variant-numeric: lining-nums tabular-nums;
 	}
 	.n {
 		margin-left: 3px;

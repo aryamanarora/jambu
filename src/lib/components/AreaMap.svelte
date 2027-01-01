@@ -26,14 +26,6 @@
 		parts?: [before: string, middle: string, after: string] | null;
 		accent?: string;
 	}
-	/** A word for a whole region of the map, which stands in the middle of it, above the names in it. */
-	export interface RegionWord {
-		/** the place, in the units of coast.ts */
-		at: Point;
-		text: string;
-		size: number;
-		ink: string;
-	}
 
 	export const SOUTH_ASIA: Bounds = [60, 98, 5.4, 39.3];
 	const CLOSEST = 5; // pixels a unit
@@ -47,7 +39,7 @@
 	// word in it. Words that find no room are dots, and appear when the map is enlarged. The page
 	// around it lists the same as text, because a canvas says nothing to a screen reader.
 	import { onMount, type Snippet } from 'svelte';
-	import { holds, NARROW, partWith, placeLabels, spreadOut, type Area, type Box, type PlacedLabel, type Point } from '$lib/areas';
+	import { holds, NARROW, partWith, placeLabels, spreadOut, type Area, type Box, type PlacedLabel } from '$lib/areas';
 	import { corners, land, project, REGION, rivers, type Bounds } from '$lib/coast';
 	import { areasFor, linesFor, outline, paintLand, pens, type LineBetween } from '$lib/mapPaint';
 
@@ -60,7 +52,6 @@
 		focus,
 		own,
 		border,
-		regions = [],
 		hot = $bindable(null),
 		onpick
 	}: {
@@ -78,8 +69,6 @@
 		 *  a line in the colour of its text */
 		own?: string | string[];
 		border?: LineBetween<Mark>;
-		/** those with the most room first */
-		regions?: RegionWord[];
 		/** the language that is pointed at, here or in a list beside the map */
 		hot?: string | null;
 		/** a click, or a second tap, at this point of the map */
@@ -138,7 +127,7 @@
 		frame = requestAnimationFrame(draw);
 	}
 	$effect(() => {
-		void [marks, hot, own, lines, regions, ready];
+		void [marks, hot, own, lines, ready];
 		soon();
 	});
 	let shown = '';
@@ -266,12 +255,11 @@
 				area: { ...area, shape: area.shape.map(screen), middle: screen(area.middle) }
 			}); // prettier-ignore
 		}
-		const above = regionWords(pen, colour('--font-serif'));
 		labels = placeLabels(texts, {
 			width,
 			height,
 			dot,
-			taken: [[width - 40, 0, width, zoomed ? 118 : 84], ...above.map(({ box }) => box)], // the buttons first
+			taken: [[width - 40, 0, width, zoomed ? 118 : 84]], // the buttons
 			measure: (text, size) => (font(size), pen.measureText(text).width)
 		});
 		const placed = new Map(labels.map((item) => [item.label.mark, item]));
@@ -292,7 +280,6 @@
 			for (const { mark, x, y } of drawn) {
 				const text = placed.get(mark);
 				if (!!mark.quiet !== quiet || text?.inside) continue;
-				if (above.some(({ box: [left, top, right, bottom] }) => x > left - dot && x < right + dot && y > top - dot && y < bottom + dot)) continue;
 				pen.beginPath();
 				pen.arc(x, y, text ? dot : 1.5, 0, 7);
 				pen.fillStyle = colour(mark.open ? '--paper' : mark.aside && !view.movedIn ? '--a0' : mark.ink);
@@ -331,28 +318,6 @@
 			if (!inside) pen.strokeText(text, x, y);
 			pen.fillText(text, x, y);
 		}
-		for (const { word, x, y, font } of above) {
-			pen.font = font;
-			pen.fillStyle = colour(word.ink);
-			pen.fillText(word.text, x, y);
-		}
-	}
-
-	/** The words of the regions, as far as they do not cover each other. */
-	function regionWords(pen: CanvasRenderingContext2D, family: string): { word: RegionWord; x: number; y: number; font: string; box: Box }[] {
-		const placed: { word: RegionWord; x: number; y: number; font: string; box: Box }[] = [];
-		for (const word of regions) {
-			const size = word.size * (view.width < NARROW ? 0.8 : 1);
-			const font = `${size}px ${family}`;
-			pen.font = font;
-			const wide = pen.measureText(word.text).width;
-			const [x, y] = [word.at[0] * view.scale + view.left - wide / 2, word.at[1] * view.scale + view.top];
-			// letters are lower than their line
-			const box: Box = [x - 2, y - size * 0.4, x + wide + 2, y + size * 0.36];
-			const free = !placed.some(({ box: other }) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
-			if (free) placed.push({ word, x, y, font, box });
-		}
-		return placed;
 	}
 
 	/** The names of the languages below their words, as far as nothing else is there. */

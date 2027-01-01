@@ -2,8 +2,7 @@
 	// All languages with what the map shows of them, in words and numbers.
 	import { base } from '$app/paths';
 	import { BRANCHES, branchOf } from '$lib/branches';
-	import type { Cell } from '$lib/isoglosses';
-	import { LOST, ODDS, type IsoglossSearch, type IsoglossView, type Unit } from '$lib/isoglossView.svelte';
+	import { ODDS, type IsoglossSearch, type IsoglossView, type Unit } from '$lib/isoglossView.svelte';
 	import { stepNames } from '$lib/language';
 	import type { LanguageListRow } from '$lib/types';
 
@@ -14,21 +13,17 @@
 	const number = (n: number) => n.toLocaleString('en');
 	const pageOf = (...ids: string[]) => `${base}/languages/${ids.map(encodeURIComponent).join('/')}`;
 
-	/** the languages by what became of the sound in them, and the old ones, which are not on the map */
+	/** the languages by how they have the law, and last those without it; also the old ones, which are not on the map */
 	const byOutcome = $derived.by(() => {
 		if (!feature) return [];
-		type One = { id: string; name: string; cell: Cell };
-		const one = ({ id, language, place }: (typeof view.compared)[number]): One => ({ id, name: language[1], cell: feature.cells[place]! });
-		const at = new Map(view.compared.map((language) => [language.place, language]));
-		const old = view.compared.filter(({ language, place }) => language[6] && feature.cells[place]).map(one);
-		return [
-			...view.groups.map(({ outcome, languages }) => ({
-				word: feature.outcomes[outcome].word || LOST,
-				name: '',
-				languages: languages.map((place) => one(at.get(place)!)).sort((a, b) => a.name.localeCompare(b.name))
-			})),
-			...(old.length ? [{ word: '', name: 'Old languages', languages: old }] : [])
-		];
+		return feature.outcomes.map(({ id, word }, outcome) => ({
+			id,
+			name: id ? word : 'Not in',
+			languages: view.compared
+				.filter(({ place }) => feature.cells[place]!.outcome === outcome)
+				.map(({ id, language, place }) => ({ id, name: language[1], words: feature.cells[place]!.words, old: language[6] > 0 }))
+				.sort((a, b) => b.words - a.words || a.name.localeCompare(b.name))
+		}));
 	});
 
 	/** the languages from the closest on, in the steps of the map's shades */
@@ -62,28 +57,25 @@
 	<header>
 		<h2>{view.grouped && !feature ? 'Every group and its languages' : 'Every language'}</h2>
 		<p class="muted">
-			{#if feature}What became of <span class="word-text">{feature.name}</span> in how many old words. A language leads to these words.
+			{#if feature}On how many words of each language the law can be seen.
 			{:else if view.grouped}
 				The languages with the most words first.
 				{#if own}Beside a group: {model ? 'how many times higher the odds of an old word are, and the coupling J' : `how close it is to ${own.name}`}.{/if}
 			{:else if own && model}How many times higher the odds are that an old word lives on in {own.name} if it lives on there too, and the coupling J.
-			{:else if own}How close it is to {own.name}, and how many {view.search.by ? 'meanings' : 'old words'} this is counted by. It leads to a comparison of the two.
+			{:else if own}How close it is to {own.name}, and {view.search.by ? 'how many meanings this is counted by' : 'how many sound changes both have'}. It leads to a comparison of the two.
 			{:else if model}The one that it is coupled with most, and how strongly. Choose one for how close all the others are to it.
 			{:else}The one that is closest to it, which leads to a comparison of the two. Choose one for how close all the others are to it.{/if}
 		</p>
 	</header>
 	<div class="index-columns">
 		{#if feature}
-			{#each byOutcome as { word, name, languages } (word + name)}
+			{#each byOutcome as { id, name, languages } (id)}
 				<div>
-					<h3>{#if word}<span class="word-text">{word}</span>{' '}<span class="n">{number(languages.length)}</span>{:else}{name}{/if}</h3>
-					{#each languages as { id, name, cell } (id)}
+					<h3>{name}{' '}<span class="n">{number(languages.length)}</span></h3>
+					{#each languages as { id, name, words, old } (id)}
 						<div class="line outcomes">
-							<a href={view.wordsWith(id, cell.to[0][0])}>{name}</a>
-							<span
-								>{#each cell.to as [outcome, words], i (outcome)}{i ? ', ' : ''}<span class="word-text">{feature.outcomes[outcome].word || LOST}</span
-									>{' '}<span class="n">{number(words)}</span>{/each}</span
-							>
+							<a href={pageOf(id)}>{name}{#if old}<span class="muted">, old</span>{/if}</a>
+							{#if words}<span class="n">{number(words)}</span>{/if}
 						</div>
 					{/each}
 				</div>
@@ -137,10 +129,6 @@
 	header p {
 		flex-basis: 100%;
 	}
-	h3 .word-text {
-		color: var(--ink);
-		font-size: 1.2rem;
-	}
 	h3 .n,
 	h3 .muted {
 		margin-left: 0.3rem;
@@ -149,7 +137,7 @@
 		margin-top: 0.4rem;
 	}
 	.index-columns .outcomes {
-		grid-template-columns: 124px minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) auto;
 	}
 	.index-columns .close {
 		grid-template-columns: minmax(0, 1fr) 3rem 3.4rem;

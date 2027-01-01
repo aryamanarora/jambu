@@ -26,7 +26,7 @@
 	let { data } = $props();
 	const entry = $derived(data.entry);
 
-	const NOTHING: About = { variants: [], ancestry: [], alternates: [], comparisons: [], built: [], changes: [] };
+	const NOTHING: About = { variants: [], ancestry: [], alternates: [], comparisons: [], built: [] };
 	/** what comes later, where the page is not finished and the database has to answer */
 	let answered = $state.raw<About | null>(null);
 	const about = $derived(data.about instanceof Promise ? (answered ?? NOTHING) : data.about);
@@ -44,12 +44,12 @@
 		// a stub of the printed addenda leads to the entry that it belongs to
 		if (entry.redirect_to) void goto(`${base}/entries/${entry.redirect_to}`, { replaceState: true });
 		let current = true;
-		const viewOf = (gloss: string, family: PageFamily) => new FamilyView(familyFrom(gloss, family), family.dialects);
+		const viewOf = (head: PageEntry, gloss: string, family: PageFamily) => new FamilyView(head, familyFrom(gloss, family), family.dialects);
 		const load = async () => {
 			const about = await data.about;
 			if (!current || !family) return;
 			answered = about;
-			const own = viewOf(entry.gloss, await family);
+			const own = viewOf(entry, entry.gloss, await family);
 			if (!current) return;
 			own.search.word = page.url.searchParams.get('word')?.trim() ?? '';
 			view = own;
@@ -60,7 +60,7 @@
 			if (own.family.words.length || !origin) return;
 			const head = await wordEntry(origin.id);
 			if (!head) return;
-			const theirs = viewOf('', await wordFamily(head.id));
+			const theirs = viewOf(head, '', await wordFamily(head.id));
 			const others = theirs.languages.some(({ language }) => language.id !== entry.language_id);
 			if (current && others) relatives = { head, view: theirs };
 		};
@@ -110,12 +110,12 @@
 	<title>{title} [{entry.id}] — Jambu</title>
 	<meta
 		name="description"
-		content="{title}{word && meaning ? ` (${meaning})` : ''} — {entry.language?.name} headword [{entry.id}] in the Jambu etymological dictionary, aligned with its reflexes and sound changes across South Asian languages."
+		content="{title}{word && meaning ? ` (${meaning})` : ''} — {entry.language?.name} headword [{entry.id}] in the Jambu etymological dictionary, with its descendants across South Asian languages and the sound laws that lead to them."
 	/>
 </svelte:head>
 
 <article>
-	<WordHead {entry} {view} {...about} />
+	<WordHead {entry} {...about} />
 
 	{#if failure}
 		<div class="map-below"><QueryError error={failure} /></div>
@@ -147,21 +147,21 @@
 	<div class="folds">
 		{#if remarks.length}<WordNotes id={entry.id} {remarks} />{/if}
 		{#if view && written.length > 1}
-			<Fold title="Old texts" n={written.length} words={written.map(({ word = '' }) => word)} lazy>
+			<Fold title="Old texts" n={written.length} words={written.flatMap(({ word = '' }) => word.split(', '))} lazy>
 				<Timeline items={written} {today} />
 				<p class="muted">By the earliest text that a dictionary cites, or else by the usual dates of the language, which are rough.</p>
 			</Fold>
 		{/if}
-		{#if view && !view.inherited && !view.aligned}<Derivation word={entry.id} />{/if}
+		{#if view && !view.inherited}<Derivation word={entry.id} />{/if}
 		{#if about.built.length}<BuiltWords words={about.built} />{/if}
 		<WordSources {entry} variants={about.variants} words={view?.family.words ?? []} />
 	</div>
 
-	{#if view?.family.words.length}<FamilyWords {view} id={entry.id} head={word} onopen={showWords} />{/if}
+	{#if view?.family.words.length}<FamilyWords {view} head={word} onopen={showWords} />{/if}
 </article>
 
 {#if open}
-	{#key open}<FamilyCard {...open} {texts} onclose={() => (open = null)} />{/key}
+	{#key open}<FamilyCard {...open} laws={(relatives?.view ?? view)?.runLaws()} {texts} onclose={() => (open = null)} />{/key}
 {/if}
 
 <style>
@@ -179,12 +179,6 @@
 		from {
 			opacity: 0;
 		}
-	}
-	.folds {
-		margin-top: 1rem;
-	}
-	.folds > :global(.fold:first-child) {
-		border-top: 1px solid var(--border);
 	}
 	.relatives > header {
 		display: flex;

@@ -1,20 +1,19 @@
 /**
- * languageView.svelte.ts — what is chosen on the page of a language. The key beside the map, the table
- * of sounds, the dialects, the sources and the list of words all go by the same choices.
+ * languageView.svelte.ts — what is chosen on the page of a language. The key beside the map, the
+ * dialects, the sources and the list of words all go by the same choices.
  */
 import { base } from '$app/paths';
 import type { Searched } from './addressedSearch.svelte';
+import type { Snapshot } from './laws/labState.svelte';
 import {
 	rowsOf,
 	sorted,
-	soundsOf,
 	tellsOrigin,
 	unpackLexicon,
 	type LanguagePage,
 	type Lexicon,
 	type LexiconWord,
 	type Order,
-	type Outcome,
 	type PackedLexicon,
 	type Placed
 } from './language';
@@ -24,14 +23,6 @@ import { fieldsFrom, fieldsQuery } from './urlParams';
 
 const NOTHING = { word: '', meaning: '', older: '', kind: '', dialect: '', source: '' };
 export type LanguageSearch = typeof NOTHING;
-
-/** What became of an old sound at one place of the words: 0 at the start, 1 in the middle, 2 at the end. */
-export interface SoundChange {
-	sound: string;
-	at: number;
-	/** '' if it is lost */
-	now: string;
-}
 
 /** The words of the last languages, so that going back finds them at once. */
 const kept = new Map<string, Lexicon>();
@@ -55,8 +46,6 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	failure = $state.raw<unknown>(null);
 
 	search = $state.raw<LanguageSearch>(NOTHING);
-	/** shows the words with this change alone */
-	change = $state.raw<SoundChange | null>(null);
 	order = $state<Order>('word');
 	/** shows the words under this letter alone */
 	letter = $state('');
@@ -66,6 +55,10 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	map = $state<'languages' | 'dialects' | null>(null);
 	/** the language or dialect that is pointed at, on the map or beside it */
 	hot = $state<string | null>(null);
+	/** Says where the reader is among the sound laws, while these are shown. */
+	lab: (() => Snapshot) | null = null;
+	/** where they were when they left the page */
+	labBefore = $state.raw<Snapshot | undefined>(undefined);
 
 	constructor(page: LanguagePage) {
 		this.page = page;
@@ -82,19 +75,12 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 		}
 	}
 
-	sounds = $derived.by(() => (this.lexicon ? soundsOf(this.lexicon.words, !this.page.time) : []));
 	#rows = $derived.by(() => (this.lexicon ? rowsOf(this.lexicon.words, this.page.kinds) : []));
 	#all = $derived(sorted(this.#rows, this.order));
 
 	// ---- what is searched -----------------------------------------------------------
 
-	searching = $derived(this.change !== null || Object.values(this.search).some((typed) => typed.trim()));
-	/** the chosen change with its words, if there is such a one */
-	outcome = $derived.by((): Outcome | undefined => {
-		const { sound, at, now } = this.change ?? {};
-		return this.sounds.find(({ name }) => name === sound)?.places[at!]?.outcomes.find(({ to }) => to === now);
-	});
-
+	searching = $derived(Object.values(this.search).some((typed) => typed.trim()));
 	/** whether a record is one of those that are chosen, by where it comes from and who has it */
 	#fits = $derived.by(() => {
 		const { older, kind, dialect, source } = this.search;
@@ -103,12 +89,10 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 		const inKind = kinds.findIndex(({ name }) => name === kind);
 		const inDialect = dialects.findIndex(({ token }) => token === dialect);
 		const inSource = sources.findIndex(({ id }) => id === source);
-		const changed = this.change && new Set(this.outcome?.words);
 		return (word: LexiconWord): boolean =>
 			(!kind || word.kind === inKind) &&
 			(!dialect || word.dialects.includes(inDialect)) &&
 			(!source || word.sources.includes(inSource)) &&
-			(!changed || changed.has(word)) &&
 			(!from || !giver || (word.older !== null && (from(word.older.word) > 0 || giver(word.older.language))));
 	});
 	found = $derived.by((): Placed[] => {
@@ -139,10 +123,9 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	get complete() {
 		return this.lexicon !== null;
 	}
-	/** Shows what is asked for, from the top of the list. A chosen change of a sound stays chosen. */
-	ask(search: LanguageSearch, change = this.change) {
+	/** Shows what is asked for, from the top of the list. */
+	ask(search: LanguageSearch) {
 		this.search = search;
-		this.change = change;
 		this.letter = '';
 		this.blocks = 1;
 	}
@@ -150,23 +133,19 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	// ---- the address ------------------------------------------------------------------
 
 	/** The address of a search on this page, or of the whole page. */
-	link(search: Partial<LanguageSearch> = {}, change: SoundChange | null = null): string {
-		const { sound = '', at, now = '' } = change ?? {};
-		const query = fieldsQuery({ ...search, sound, at: at ? String(at) : '', now });
-		return `${base}/languages/${encodeURIComponent(this.page.language.id)}${query}`;
+	link(search: Partial<LanguageSearch> = {}): string {
+		return `${base}/languages/${encodeURIComponent(this.page.language.id)}${fieldsQuery(search)}`;
 	}
 	address() {
-		return this.link(this.search, this.change);
+		return this.link(this.search);
 	}
 	read(address: URLSearchParams) {
-		const given = (key: string) => address.get(key) ?? '';
 		const search = fieldsFrom(address, NOTHING);
-		const change = given('sound') ? { sound: given('sound'), at: Number(given('at')), now: given('now') } : null;
-		if (JSON.stringify([search, change]) !== JSON.stringify([this.search, this.change])) this.ask(search, change);
+		if (JSON.stringify(search) !== JSON.stringify(this.search)) this.ask(search);
 	}
 	place() {
-		const { search, change, order, letter, blocks, map } = this;
-		return { search, change, order, letter, blocks, map, y: Math.round(scrollY) };
+		const { search, order, letter, blocks, map } = this;
+		return { search, order, letter, blocks, map, labBefore: this.lab?.(), y: Math.round(scrollY) };
 	}
 	back({ y: _, ...place }: Place) {
 		Object.assign(this, place);

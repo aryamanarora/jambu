@@ -6,8 +6,7 @@
  * about single words; the searches of whole lists (`select`, `tally`, `pluck`) are for the browser.
  */
 import { answerWith } from '$lib/db.svelte';
-import { readVarints } from '$lib/dbCodec';
-import type { Alignments, Cells } from '$lib/engine';
+import type { Cells } from '$lib/engine';
 import { currentRid, getDb, idOf, once } from './db';
 
 const statement = (sql: string) => once(`statement ${sql}`, () => getDb().prepare(sql));
@@ -34,18 +33,6 @@ function cells(table: string, rids: number[], columns: string[]): Cells {
 	);
 }
 
-function alignments(rids: number[]): Alignments {
-	const found = rows<{ rid: number; segs: Uint8Array }>(`SELECT rid, segs FROM alignment WHERE rid IN ${IN_JSON}`, [JSON.stringify(rids)]);
-	const lists = new Map(found.map(({ rid, segs }) => [rid, readVarints(segs)]));
-	const starts = new Uint32Array(rids.length + 1);
-	rids.forEach((rid, i) => (starts[i + 1] = starts[i] + (lists.get(rid)?.length ?? 0)));
-	const values = rids.flatMap((rid) => lists.get(rid) ?? []);
-	const ids = [...new Set(values)].sort((a, b) => a - b);
-	const place = new Map(ids.map((id, i) => [id, i]));
-	const pairs = rows<Alignments['pairs'][number]>(`SELECT id, etymon, reflex, change FROM align_pair WHERE id IN ${IN_JSON} ORDER BY id`, [JSON.stringify(ids)]);
-	return { starts, members: Uint32Array.from(values, (id) => place.get(id)!), pairs };
-}
-
 /** From now on, the questions of src/lib/query.ts are answered here. */
 export const answerHere = (): void =>
-	answerWith({ query: rows, cells, alignments, ids: (rids: number[]) => rids.map(idOf), find: currentRid, expect: () => null });
+	answerWith({ query: rows, cells, ids: (rids: number[]) => rids.map(idOf), find: currentRid, expect: () => null });

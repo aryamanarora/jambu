@@ -10,7 +10,6 @@
  *   W3 dialect un-merges: rows whose v2 dialect-dedup collapsed distinct-parent copies now
  *      stay separate (v3-only node ids that were v2 aliases); affected entries' counts may
  *      shift by the number of un-merged reflexes.
- *   W4 alignment waivers: variant chains gaining/re-anchoring alignments (aligned_parent).
  *   W5 FLAG_HAS_ALT is new in v3 (bit 64) — masked out of flag comparison.
  *
  *   node scripts/semantic_compare.mjs v2-dump.json v3-dump.json
@@ -132,17 +131,6 @@ for (const id of Object.keys(v2.counts)) {
 }
 if (countDiff.length) fail(`${countDiff.length} count changes outside W3 entries: ${countDiff.slice(0, 5)}`);
 else ok(`per-entry counts identical outside ${w3Entries.size} W3-affected entries`);
-
-// ---- alignment digests (W4) ------------------------------------------------
-
-let alignDiff = [];
-for (const id of new Set([...Object.keys(v2.alignDigest), ...Object.keys(v3.alignDigest)])) {
-	if ((v2.alignDigest[id] ?? null) !== (v3.alignDigest[id] ?? null)) alignDiff.push(id);
-}
-// W4 budget: 784 gains + 37 re-anchors measured at the data layer, plus W3 un-merges that align
-const budget = 784 + 37 + unmerged.length + w1.size;
-if (alignDiff.length > budget) fail(`${alignDiff.length} alignment diffs (> W4 budget ${budget}): ${alignDiff.slice(0, 5)}`);
-else ok(`alignment digests: ${alignDiff.length} diffs within W4 budget ${budget}`);
 
 // ---- graph-edge accounting -------------------------------------------------
 

@@ -1,28 +1,30 @@
 /**
- * pairView.svelte.ts — what is chosen on the page of two languages. The map with its key, the table of
- * sounds, the words for the same meanings and the old words that both have go by the same choices.
+ * pairView.svelte.ts — what is chosen on the page of two languages. The map with its key, the sound
+ * laws, the words for the same meanings and the old words that both have go by the same choices.
  */
 import { base } from '$app/paths';
 import type { Searched } from './addressedSearch.svelte';
 import { letterOf, type LexiconWord } from './language';
 import { fetchLexicon } from './languageView.svelte';
+import type { TwoLaws } from './laws/compared';
+import type * as LawsOnSite from './laws/site';
 import { glossedLike, spelledLike, startsWord } from './match';
 import type { MeaningList } from './meaning';
 import { once } from './once';
 import { packedFile, pageFile } from './pageFiles';
 import {
 	closeness,
-	correspondences,
+	pairLaws,
 	sameMeanings,
 	sharedWords,
 	sortMeant,
 	sortShared,
 	unpackMeanings,
-	type Correspondence,
 	type Everyday,
 	type Meant,
 	type MeantOrder,
 	type PackedMeanings,
+	type PairLaw,
 	type Shared,
 	type SharedOrder,
 	type Two
@@ -41,6 +43,12 @@ export type Relation = keyof typeof RELATIONS;
 
 const NOTHING = { word: '', meaning: '', older: '', relation: '' };
 export type PairSearch = typeof NOTHING;
+
+/** What the sound laws say about two languages. */
+type PairLaws = Omit<Awaited<ReturnType<typeof LawsOnSite.lawsOfTwo>>, 'compared'> & {
+	compared: (Omit<TwoLaws, 'laws'> & { laws: PairLaw[] }) | null;
+	lawHref: typeof LawsOnSite.lawHref;
+};
 
 const everydayWords = once(() => packedFile<Everyday>('languages/everyday.bin'));
 const fetchMeanings = async (id: string) => unpackMeanings(await packedFile<PackedMeanings>(`languages/${encodeURIComponent(id)}/meanings.bin`));
@@ -75,13 +83,15 @@ export class PairView implements Searched<PairSearch, Place> {
 	readonly ids: Two<string>;
 	/** the old words of the everyday words of every language */
 	everyday = $state.raw<Everyday | null>(null);
-	#words = $state.raw<{ shared: Shared[]; sounds: ReturnType<typeof correspondences> } | null>(null);
+	#shared = $state.raw<Shared[] | null>(null);
+	/** their sound laws, once somebody has come near them */
+	laws = $state.raw<PairLaws | null>(null);
 	#meant = $state.raw<Meant[] | null>(null);
 	failure = $state.raw<unknown>(null);
 
 	search = $state.raw<PairSearch>(NOTHING);
-	/** shows the old words alone in which these two sounds stand for each other */
-	pairOfSounds = $state.raw<Two<string> | null>(null);
+	/** shows the old words alone on which this law can be seen */
+	law = $state('');
 	sharedOrder = $state<SharedOrder>('old');
 	meantOrder = $state<MeantOrder>('common');
 	/** the language that is pointed at, on the map or beside it */
@@ -92,7 +102,7 @@ export class PairView implements Searched<PairSearch, Place> {
 		this.ids = [languages[0][0], languages[1][0]];
 	}
 	async load() {
-		if (this.#words) return;
+		if (this.#shared) return;
 		const [a, b] = this.ids;
 		const words = Promise.all([fetchLexicon(a), fetchLexicon(b)]);
 		try {
@@ -101,16 +111,25 @@ export class PairView implements Searched<PairSearch, Place> {
 			this.#meant = sameMeanings(meanings, list);
 			const lexicons = await words;
 			await pause();
-			const shared = sharedWords(lexicons);
-			await pause();
-			const sounds = correspondences(lexicons, shared, this.ids, [!this.languages[0][6], !this.languages[1][6]]);
-			this.#words = { shared, sounds };
+			this.#shared = sharedWords(lexicons);
+			if (this.law) await this.runLaws();
 		} catch (error) {
 			this.failure = error;
 		}
 	}
+	#asked?: Promise<PairLaws>;
+	/** Runs the sound laws on the words of both, the first time that somebody asks for them. */
+	runLaws(): Promise<PairLaws> {
+		this.#asked ??= import('./laws/site').then(async ({ lawsOfTwo, lawHref }) => {
+			const olds = new Set(this.shared.map(({ old }) => old.id));
+			const { compared, none } = await lawsOfTwo(this.ids, (id) => olds.has(id));
+			return (this.laws = { none, lawHref, compared: compared && { ...compared, laws: pairLaws(this.shared, compared.laws) } });
+		});
+		this.#asked.catch(() => (this.#asked = undefined)); // so that it can be tried again
+		return this.#asked;
+	}
 	get complete() {
-		return this.#words !== null;
+		return this.#shared !== null && (!this.law || this.laws !== null);
 	}
 
 	// ---- what there is ----------------------------------------------------------------
@@ -128,13 +147,10 @@ export class PairView implements Searched<PairSearch, Place> {
 		);
 	});
 	get shared(): Shared[] {
-		return this.#words?.shared ?? [];
+		return this.#shared ?? [];
 	}
 	get meant(): Meant[] {
 		return this.#meant ?? [];
-	}
-	get sounds() {
-		return this.#words?.sounds ?? null;
 	}
 	/** Nearly every old word is a word of one of the two itself, as with Sanskrit and Hindi, or with Korku
 	 *  and the many loans from it in Nihali: it need not stand there twice. */
@@ -142,11 +158,8 @@ export class PairView implements Searched<PairSearch, Place> {
 
 	// ---- what is searched ---------------------------------------------------------------
 
-	searching = $derived(this.pairOfSounds !== null || Object.values(this.search).some((typed) => typed.trim()));
-	chosen = $derived.by((): Correspondence | undefined => {
-		const [a, b] = this.pairOfSounds ?? [];
-		return this.sounds?.differing.find(({ sounds }) => sounds[0] === a && sounds[1] === b);
-	});
+	searching = $derived(this.law !== '' || Object.values(this.search).some((typed) => typed.trim()));
+	chosen = $derived(this.laws?.compared?.laws.find(({ law }) => law.id === this.law));
 	#typed = $derived(!!(this.search.word.trim() || this.search.meaning.trim()));
 	/** Does what was typed itself come before what only begins like it? In the list of old words, and in
 	 *  that of the meanings? */
@@ -182,7 +195,7 @@ export class PairView implements Searched<PairSearch, Place> {
 			if (!this.searching) return this.#allShared;
 			const { relation } = this.search;
 			if (relation === 'other') return [];
-			const rows = this.pairOfSounds ? sortShared(this.chosen?.rows ?? [], this.sharedOrder) : this.#allShared;
+			const rows = this.law ? sortShared(this.chosen?.rows ?? [], this.sharedOrder) : this.#allShared;
 			return this.#fitting(rows, this.closestWords, ({ old, words, differs, taken }) => {
 				if ((relation === 'differs' && !differs) || (relation === 'taken' && !taken)) return 0;
 				if (this.#older && !this.#older(old.word, old.language)) return 0;
@@ -195,7 +208,7 @@ export class PairView implements Searched<PairSearch, Place> {
 		() => {
 			if (!this.searching) return this.#allMeant;
 			const { relation } = this.search;
-			if (this.pairOfSounds || relation === 'differs' || relation === 'taken') return [];
+			if (this.law || relation === 'differs' || relation === 'taken') return [];
 			return this.#fitting(this.#allMeant, this.closestMeanings, ({ name, words, same }) => {
 				if (relation && same !== (relation === 'same')) return 0;
 				if (this.#older && !words.some(({ old }) => this.#older!(old?.word))) return 0;
@@ -211,33 +224,31 @@ export class PairView implements Searched<PairSearch, Place> {
 		return words[fits.indexOf(Math.max(...fits))];
 	}
 
-	ask(search: PairSearch, pairOfSounds = this.pairOfSounds) {
+	ask(search: PairSearch, law = this.law) {
 		this.search = search;
-		this.pairOfSounds = pairOfSounds;
+		this.law = law;
 		this.words.top();
 		this.meanings.top();
+		if (law && this.#shared) this.runLaws().catch((error) => (this.failure = error));
 	}
 
 	// ---- the address ----------------------------------------------------------------------
 
 	/** The address of a search on this page, or of the whole page. */
-	link(search: Partial<PairSearch> = {}, sounds: Two<string> | null = null): string {
-		const query = fieldsQuery({ ...search, sounds: sounds ? sounds.join('-') : '' });
-		return `${base}/languages/${this.ids.map(encodeURIComponent).join('/')}${query}`;
+	link(search: Partial<PairSearch> = {}, law = ''): string {
+		return `${base}/languages/${this.ids.map(encodeURIComponent).join('/')}${fieldsQuery({ ...search, law })}`;
 	}
 	address() {
-		return this.link(this.search, this.pairOfSounds);
+		return this.link(this.search, this.law);
 	}
 	read(address: URLSearchParams) {
-		const search = fieldsFrom(address, NOTHING);
-		const [a, b] = (address.get('sounds') ?? '').split('-');
-		const sounds: Two<string> | null = b === undefined ? null : [a, b];
-		if (JSON.stringify([search, sounds]) !== JSON.stringify([this.search, this.pairOfSounds])) this.ask(search, sounds);
+		const search = fieldsFrom(address, NOTHING), law = address.get('law') ?? '';
+		if (JSON.stringify([search, law]) !== JSON.stringify([this.search, this.law])) this.ask(search, law);
 	}
 	place() {
-		const { search, pairOfSounds, sharedOrder, meantOrder, words, meanings } = this;
+		const { search, law, sharedOrder, meantOrder, words, meanings } = this;
 		const open = [words, meanings].map(({ letter, blocks }) => ({ letter, blocks }));
-		return { search, pairOfSounds, sharedOrder, meantOrder, open, y: Math.round(scrollY) };
+		return { search, law, sharedOrder, meantOrder, open, y: Math.round(scrollY) };
 	}
 	back({ y: _, open, ...place }: Place) {
 		Object.assign(this, place);

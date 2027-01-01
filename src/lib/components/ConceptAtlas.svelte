@@ -151,8 +151,8 @@
 			}))
 	);
 	// A segment can be two pixels wide, so the native title tooltip — slow to appear and
-	// impossible to aim at — is not enough. Follow the same hover popover the correspondence
-	// bars use, with a short close delay so crossing between segments does not flicker.
+	// impossible to aim at — is not enough. A popover opens on hover instead, with a short close
+	// delay so crossing between segments does not flicker.
 	type BarSeg = (typeof barSegs)[number];
 	// One card at a time, whichever it describes: a bar segment, or a place on the map (kept by
 	// key, so the card re-reads the live aggregate when the selection changes under it).

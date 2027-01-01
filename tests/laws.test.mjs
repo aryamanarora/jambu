@@ -12,23 +12,26 @@ import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { openSite } from '../scripts/node_query.mjs';
+import { unpackComparison } from '../src/lib/isoglosses.ts';
 import { changesAsText, patch } from '../src/lib/laws/changes.ts';
 import { family } from '../src/lib/laws/classes.ts';
 import { pieces } from '../src/lib/laws/cited.ts';
-import { columnsOf, inLines, sideBySide } from '../src/lib/laws/derive.ts';
+import { byChange, changesOf } from '../src/lib/laws/compared.ts';
+import { columnsOf, inLines, outcomesOf, sideBySide } from '../src/lib/laws/derive.ts';
 import { dravidianRoot } from '../src/lib/laws/dravidian.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
-import { fromFiles } from '../src/lib/laws/files.ts';
-import { Lab } from '../src/lib/laws/lab.ts';
+import { fromFiles, tell } from '../src/lib/laws/files.ts';
+import { Lab, addOlder } from '../src/lib/laws/lab.ts';
 import { MiddleIndoAryan, NewIndoAryan, PlainLanguage, headword, oldWord, wordStart } from '../src/lib/laws/language.ts';
-import { lawsOf, oddOf, parseFile, run, writeLaw } from '../src/lib/laws/laws.ts';
+import { lawsOf, oddOf, parseFile, parseLaw, run, writeLaw } from '../src/lib/laws/laws.ts';
 import { inLaws, plain } from '../src/lib/laws/bodoGaro.ts';
 import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
+import { fromMiddle } from '../src/lib/laws/spellings.ts';
 import { inOrder } from '../src/lib/laws/testWords.ts';
-import { account, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
+import { account, author, inText, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
 	const fam = family(new Inventory(sounds));
@@ -183,31 +186,164 @@ test('a recurring exception has its place beside the law that the language has',
 	assert.deepEqual(place(''), { how: 'after', at: 4 }, 'without a place: at the end');
 });
 
+test('the name of a law begins with a small letter inside a sentence, but a sound or a person keeps the capital', () => {
+	assert.deepEqual(['A double consonant is made single', 'The accent is lost', 'k stays k', 'ʔ is lost', 'V becomes long', 'NC stays', 'Sheth writes n beside ṇ'].map(inText), ['a double consonant is made single', 'the accent is lost', 'k stays k', 'ʔ is lost', 'V becomes long', 'NC stays', 'Sheth writes n beside ṇ']);
+});
+
+test('a reason names the version of Claude that suggested it', () => {
+	assert.deepEqual(['claude-opus-5-6', 'claude-sonnet-5', 'Claude', 'reader'].map(author), ['Claude Opus 5.6', 'Claude Sonnet 5', 'Claude', 'reader']);
+});
+
+/**
+ * What the lab says about a word that a file of laws does not give: the kind of its reason and the reasons, and
+ * the same once more from the short form in which the build keeps them. `make` gives the languages by their ids.
+ */
+function exceptions(text, make) {
+	const { fam, file } = read(text);
+	const labs = Object.fromEntries(Object.entries(make(fam)).map(([id, lang]) => [id, new Lab(lang, lawsOf(file, id))]));
+	const entry = (form, more) => ({ id: '1', form, source: '', gloss: '', stem: false, ...more });
+	const word = (old, form) => ({ id: form, head: typeof old === 'string' ? entry(old) : old, form, source: '', gloss: '', ref: '', note: '' });
+	const why = (id, old, form) => {
+		const lab = labs[id], w = word(old, form), r = lab.test(w), s = slots(lab.laws, oddOf(file, id), file.laws);
+		if (r.ok) return ['regular'];
+		const v = account(lab, s, w, r);
+		assert.deepEqual(unpackVerdict(packVerdict(v), lab, s, w, r), v, `${form}: the same after it was kept in short`);
+		return [v.kind, ...reasons(v, fam.inv)];
+	};
+	return { labs, entry, word, why };
+}
+
 test('an exception without a change of its own is a name for not following a law', () => {
-	const { fam, file } = read(`%lang To = kt
+	const { why } = exceptions(`%lang To = kt
 %lang Pa = kt
 ## k-c | k becomes c before front vowels |
 k > c / # _ {i e}
 %irregular
-## k-kept | k stays k | To | loan | | instead of k-c`);
-	const why = (lang) => {
-		const laws = lawsOf(file, lang), lab = new Lab(new PlainLanguage(lang, lang, fam), laws), s = slots(laws, oddOf(file, lang), file.laws);
-		const word = { id: '1', head: { id: '1', form: 'kele', source: '', gloss: '', stem: false }, form: 'kele', source: '', gloss: '', ref: '', note: '' };
-		const r = lab.test(word), v = account(lab, s, word, r);
-		assert.deepEqual(unpackVerdict(packVerdict(v), lab, s, word, r), v, 'the same after it was kept in short');
-		return [v.kind, reasons(v, fam.inv)];
-	};
-	assert.deepEqual(why('To'), ['loan', ['k stays k']]);
-	assert.deepEqual(why('Pa'), ['', ['does not follow “k becomes c before front vowels”']]);
+## k-kept | k stays k | To | loan | | instead of k-c`, (fam) => ({ To: new PlainLanguage('To', 'Toda', fam), Pa: new PlainLanguage('Pa', 'Parji', fam) }));
+	assert.deepEqual(why('To', 'kele', 'kele'), ['loan', 'k stays k']);
+	assert.deepEqual(why('Pa', 'kele', 'kele'), ['', 'does not follow “k becomes c before front vowels”']);
+});
+
+const SHORTER = `%lang Pk = mia
+%lang H = nia
+## tv-tt | tv becomes tt |
+t v > t t
+## single | A double consonant is made single and the vowel before it long | nia
+V1 C1 C1 > V1[long] C1
+## final | Final short vowels are lost | nia
+{a i u} > ∅ / C _ #
+%irregular
+## short | The vowel stays short | nia | analogy | | instead of single
+V1 C1 C1 > V1 C1
+## asp-lost | An aspirate loses its breath | nia | sporadic | | before final
+cʰ > c
+## voiced | A stop became voiced | nia | sporadic | | after final
+t > d / V _
+## final-kept | The final vowel stays | H | dialect | | instead of final`;
+const indoAryan = (fam) => ({ Pk: new MiddleIndoAryan('Pk', 'Prakrit', fam), H: new NewIndoAryan('H', 'Hindi', fam, { verb: /nā$/ }), X: new PlainLanguage('X', 'X', fam) });
+
+test('a word that is irregular can go back to another form of its old word: a Prakrit one, or one on which several languages agree', () => {
+	const { labs, entry, word, why } = exceptions(SHORTER, indoAryan);
+	const prakrit = entry('cʰatvara');
+	addOlder([[labs.Pk, [word(prakrit, 'cʰattara'), word(prakrit, 'cʰappara')]], [labs.H, [word(prakrit, 'cʰākar')]]]);
+	assert.deepEqual(prakrit.also, [{ form: 'cʰappara', from: 'Prakrit' }, { form: 'cʰattara', from: 'Prakrit' }], 'the forms of the middle languages, the irregular ones first');
+	assert.deepEqual(why('H', prakrit, 'cʰāpar'), ['older', 'regular from Prakrit cʰappara']);
+	assert.deepEqual(why('H', prakrit, 'cʰapar'), ['older+analogy', 'from Prakrit cʰappara', 'the vowel stays short'], 'or one recurring exception away from it');
+	assert.deepEqual(why('H', prakrit, 'capar'), ['older+analogy+sporadic', 'from Prakrit cʰappara', 'the vowel stays short', 'an aspirate loses its breath'], 'or two');
+	assert.deepEqual(why('H', prakrit, 'cʰāpariā'), ['older+affix', 'from Prakrit cʰappara', 'the stem is regular, the ending is another']);
+	assert.deepEqual(why('H', prakrit, 'cʰatar'), ['analogy', 'the vowel stays short'], 'not where the form of the dictionary explains as much');
+	assert.deepEqual(why('Pk', prakrit, 'cʰabbara')[0], '', 'Prakrit words do not go back to each other');
+	assert.deepEqual(why('H', 'cʰatvara', 'cʰāpar'), ['', 't > p']);
+	const several = tell(entry('cʰatvara'), { old: { form: 'cʰappara', name: '' }, given: { kind: 'expressive', note: 'imitates a sound', by: 'claude-opus-5-6', date: '2027-01-01' } });
+	assert.deepEqual(why('H', several, 'cʰāpar'), ['older', 'regular from *cʰappara'], 'a form that no text has');
+	assert.deepEqual(why('H', several, 'kuṭ'), ['expressive', 'imitates a sound'], 'what the data says about all words from an old word comes last');
+});
+
+test('a word can have another ending beside an irregular stem, if nothing explains all of it', () => {
+	const { entry, why } = exceptions(SHORTER, indoAryan);
+	const also = (form) => [{ form, from: '' }];
+	assert.deepEqual(why('H', 'cʰatta', 'cʰatar'), ['analogy+affix', 'the vowel stays short', 'the ending is another']);
+	assert.deepEqual(why('X', 'cʰatta', 'cʰattar'), ['affix', 'the stem is regular, the ending is another'], 'in a language whose endings the laws do not know, only beside a regular one');
+	assert.equal(why('X', 'cʰatva', 'cʰatvar')[0], '');
+	assert.deepEqual(why('H', 'cʰatta', 'cʰatī'), ['analogy+affix', 'the vowel stays short', 'the ending is another'], 'that the final vowel stays says nothing where the ending is another');
+	assert.deepEqual(why('H', entry('cʰatvari', { also: also('cʰattari') }), 'cʰatari'), ['analogy+dialect', 'the vowel stays short', 'the final vowel stays'], 'two reasons for the whole word before one that leaves the ending');
+	assert.deepEqual(why('H', entry('cʰatta', { also: also('cʰāta') }), 'cʰādar'), ['sporadic+affix', 'a stop became voiced', 'the ending is another'], 'from the form of the dictionary before another one');
+});
+
+test('where a word can be read in more than one way, one that leaves a single reason counts', () => {
+	const { labs, word, why } = exceptions(`## r-i | r̩ becomes i |
+r̩ > i
+## loss | Single stops are lost between vowels |
+{k t} > ∅ / V _ V
+## gap | y stands between two a |
+∅ > y / a _ a
+%irregular
+## r-a | r̩ becomes a | | sporadic | | instead of r-i
+r̩ > a`, indoAryan);
+	const nearest = labs.Pk.test(word('amr̩ta', 'amaya')).reading.basis;
+	assert.deepEqual(nearest, { form: 'amr̩taka', label: '-ka-' }, 'the ending looks like that of -aka-, and amiaya is nearer than amia');
+	assert.deepEqual(why('Pk', 'amr̩ta', 'amaya'), ['sporadic', 'r̩ becomes a']);
+});
+
+test('a suffix that the old word lacks is a reason, and so is what stands before or after the word', () => {
+	const { entry, why } = exceptions(`%lang Pa = mia
+%lang Pk = mia
+%lang H = nia
+## initial | v and dv become b at the beginning | nia
+d v > b / # _
+## tv-tt | A v after a stop becomes like it | nia
+ṭ v > ṭ ṭ
+## p-v | p is v between vowels | Pk
+p > v / V _ V
+## loss | Single stops are lost between vowels | Pk H
+{k t} > ∅ / V _ V
+## as | -aḥ becomes -o | mia
+aḣ > ō / _ #
+## m-end | -m becomes -ṁ | mia
+m > ṁ / _ #
+## one-vowel | Two vowels become one | nia
+a a > ā
+## single | A double consonant is made single and the vowel before it long | nia
+V1 C1 C1 > V1[long] C1
+## e-o | There is one e and one o | nia
+{ē ō} > {e o}
+## final | Final short vowels are lost | nia
+{a i u} > ∅ / C _ #`, (fam) => ({ ...indoAryan(fam), Pa: new MiddleIndoAryan('Pa', 'Pali', fam) }));
+	const suffix = (s) => ['affix', `regular with the suffix ${s}`];
+	assert.deepEqual(why('Pk', 'puñja', 'puñjāvia'), suffix('-āpita-'));
+	assert.deepEqual(why('Pa', 'sukʰa', 'sukʰēna'), suffix('-ēna'), 'a case that became a word of its own');
+	assert.deepEqual(why('Pa', 'uras', 'uraṁ'), suffix('-am'));
+	assert.deepEqual([why('Pa', 'ima', 'imō'), why('Pa', 'ima', 'imē')], [suffix('-aḥ'), suffix('-ē')], 'pronouns have endings of their own');
+	assert.notDeepEqual(why('Pa', 'kāma', 'kāmē'), suffix('-ē'), 'and other words have not');
+	// Turner has it under kʰáṭvā, “with -l-”, and Jambu writes that *kʰaṭval-
+	assert.deepEqual(why('H', entry('kʰaṭvala', { id: '3781-2', stem: true }), 'kʰāṭolā'), suffix('-ōl-'), 'a suffix with another vowel');
+	assert.equal(why('H', 'kʰaṭvala', 'kʰāṭolā')[0], '', 'which a headword of the book itself cannot have');
+	assert.deepEqual(why('H', 'dvāra', 'gʰarbār'), ['affix', 'regular, but gʰar- stands before it'], 'a compound');
+	assert.deepEqual(why('H', 'dvāra', 'bārkʰāna'), ['affix', 'regular, but -kʰāna stands after it']);
+	assert.equal(why('H', 'dvāra', 'sbār')[0], '', 'one consonant is no word');
+});
+
+test('a form of Pali or Prakrit is read as the laws of the later languages need it', () => {
+	assert.deepEqual(['maila', 'bʰaujjā', 'ṇāliara', 'kʰaṇa', 'gacchati', 'cʰaḍḍai', 'vaḍḍʰāpēti', 'bʰamāvēti', 'kapi'].map(fromMiddle), ['maïla', 'bʰaüjjā', 'nāliara', 'kʰaṇa', 'gacchati', 'cʰaḍḍati', 'vaḍḍʰāpayati', 'bʰamāpayati', 'kapi']);
+});
+
+test('a word that is said twice keeps its halves alike, whatever the laws make of them', () => {
+	const { fam } = read('');
+	const same = 'doubled, and its two halves are kept alike', vowel = 'doubled, with another vowel in one half', echo = 'followed by an echo of itself';
+	const hindi = new NewIndoAryan('H', 'Hindi', fam, { verb: /nā$/ }), gujarati = new NewIndoAryan('G', 'Gujarati', fam, { verb: /v[ũu]$/ }), prakrit = new MiddleIndoAryan('Pk', 'Prakrit', fam);
+	const why = (lang, old, form) => lang.because({ form, head: { form: old } }, [], [], () => [])?.join(': ') ?? '';
+	for (const [old, form, how] of [
+		['kaṭakaṭa', 'kaṭkaṭī', same], ['mārayati', 'mārā-mārī', same], ['dʰaṭ', 'dʰaṛādʰaṛ', same], ['kaṭakaṭa', 'kaṭkaṭānā', same],
+		['dʰūma', 'dʰūm-dʰām', vowel], ['haḍa', 'haṛbaṛ', echo], ['sammukʰa', 'āmnā-sāmnā', echo],
+		['candana', 'candan', ''], ['kaṅkaṇa', 'kaṅgan', ''], ['nandana', 'nandan', ''], ['viṁśati', 'bīs', '']
+	]) assert.equal(why(hindi, old, form), how && `affix: ${how}`, form);
+	assert.equal(why(gujarati, 'kalakala', 'kaḷkaḷvũ'), `affix: ${same}`, 'a verb without its ending');
+	assert.equal(why(prakrit, 'spʰurati', 'pʰurapʰurai'), `affix: ${same}`);
+	assert.equal(why(prakrit, 'kaṭakaṭāyatē', 'kaḍakaḍai'), '', 'the old word is doubled already, and the laws hold for both halves');
 });
 
 test('no word can fail to follow a law that only changes the notation', () => {
-	const why = (usual) => {
-		const { fam, file } = read(`## length-gone | Long e is written e |\n${usual}\nē > e\n%irregular`);
-		const laws = lawsOf(file, 'To'), lab = new Lab(new PlainLanguage('To', 'To', fam), laws), s = slots(laws, oddOf(file, 'To'), file.laws);
-		const word = { id: '1', head: { id: '1', form: 'kēl', source: '', gloss: '', stem: false }, form: 'kēl', source: '', gloss: '', ref: '', note: '' };
-		return reasons(account(lab, s, word, lab.test(word)), fam.inv);
-	};
+	const why = (usual) => exceptions(`## length-gone | Long e is written e |\n${usual}\nē > e\n%irregular`, (fam) => ({ To: new PlainLanguage('To', 'Toda', fam) })).why('To', 'kēl', 'kēl').slice(1);
 	assert.deepEqual(why('? dialect'), ['does not follow “Long e is written e”']);
 	assert.deepEqual(why('? never'), ['e > ē'], 'only the difference itself is left to say');
 });
@@ -249,9 +385,13 @@ test('the ending of a modern word shows which form of the old word it continues'
 	assert.deepEqual(hindi('hásta', 'hast'), ['hásta']);
 	assert.deepEqual(hindi('gʰōṭa', 'gʰoṭā'), ['gʰōṭaka -ka-'], 'gʰōṭa itself would be gʰoṭ');
 	assert.deepEqual(hindi('gʰōṭaka', 'gʰoṭ'), ['gʰōṭa without -ka-']);
+	assert.deepEqual(hindi('pañcama', 'pā̃cvā̃'), ['pañcamaka -ka-'], 'also where it is nasal');
 	const sindhi = reader({ verb: /[ai]ṇu$/, cases: true });
 	assert.deepEqual(sindhi('gʰōṭa', 'gʰoṭo'), ['gʰōṭaḣ -aḥ'], 'the ending of the nominative');
 	assert.deepEqual(hindi('gʰōṭa', 'gʰoṭo'), ['gʰōṭa'], 'not in a language that goes back to the stem');
+	const bengali = reader({ verb: /ā$/, noun: 'aka', alike: true, quantity: false, worn: { e: ['iā', 'ā'], o: ['uā', 'ā'] } });
+	assert.deepEqual(bengali('kūṭa', 'kuṭo'), ['kūṭa', 'kūṭukaka -uka-ka-', 'kūṭaka -ka-'], 'an ending of today can have been two others: kuṭo was kuṭā, and bene was bāniyā');
+	assert.deepEqual(bengali('vāṇija', 'bene'), ['vāṇija', 'vāṇijikā -ikā-', 'vāṇijaka -ka-']);
 	const nepali = new NewIndoAryan('N', 'Nepali', read('').fam, { verb: /a?nu$/, quantity: false, letters: [[/[śṣ]/g, 's']] });
 	assert.deepEqual(['śīśu', 'dūr'].map((form) => nepali.spell(form)), ['sisu', 'dur'], 'differences that only the script makes');
 });
@@ -305,6 +445,11 @@ test('participles, gerunds and nouns made from a verb are tested with their own 
 	assert.ok(pali('jānāti', 'jānita', '', 'knows').includes('jānita -ita-'), 'or to the ending');
 });
 
+test('an old word made from a verb with a suffix has not the ending of the verb', () => {
+	const { spell } = FAMILIES[0];
+	assert.deepEqual(['*lipyatēṭṭ-', '*pacyatēkk-', '*calatill-', 'hásta-', '*kuṭṭ'].map((word) => spell(word).form), ['lipyaṭṭa', 'pacyakka', 'calalla', 'hásta', 'kuṭṭa']);
+});
+
 test('words that the sources write by letters or by sounds stand in one spelling', () => {
 	const { fam } = read('', { diphthongs: ['ai', 'au'] });
 	const info = (id) => FAMILIES[0].languages.find((l) => l.id === id);
@@ -313,6 +458,7 @@ test('words that the sources write by letters or by sounds stand in one spelling
 	assert.deepEqual(spelled('L', 'ᶑandʰ', 'saɓā', 'kɔṛā'), ['ḍandʰ', 'sabbā', 'kauṛā']);
 	assert.deepEqual(spelled('Ku', 'ʦɔ̌kũṛ̃', 'nɔ̄̃ṛ̃ⁱ', 'pɔ̌ṛʌ̃ṛ̃', 'bā̃ṛ̃ə', 'loi'), ['caukuṇ', 'nauṇ', 'pauṛaṇ', 'bāṇ', 'loī']);
 	assert.deepEqual(spelled('P', 'āiā', 'bʰāī'), ['āyā', 'bʰāī']);
+	assert.deepEqual(spelled('H', '*hātʰ', '-vāl', 'hātʰ-'), ['hātʰ', 'vāl', 'hātʰ'], 'the signs of a reconstruction and of a part of a word are no sounds');
 	const stem = (id, form) => {
 		const { target, verb } = info(id).make(id, '', fam).readings({ form, gloss: 'to earn', head: { form: 'karmāpayati' } }).find((r) => r.as);
 		return verb && fam.inv.spell(target.slice(0, -1));
@@ -375,6 +521,18 @@ test('in the table of a word, languages with the same history stand side by side
 	assert.deepEqual(sideBySide(cols.slice(0, 2)).map((c) => c.lang), ['Pali', 'Hindi']);
 });
 
+test('where only roots are compared, languages with the same outcome by the same laws stand together', () => {
+	const [voiced, lost, cut] = [{ id: 'voiced' }, { id: 'lost' }, { id: 'cut', stage: 'cut' }];
+	const column = (lang, out, ...laws) => ({ lang, out, steps: new Map(laws.map((law) => [law, out])) });
+	const cols = [column('Tamil', [1, 2], cut), column('Kota', [1, 3], voiced), column('Toda', [1, 4], lost), column('Tulu', [1, 3], voiced, cut), column('Telugu', [1, 3], lost), column('Malayalam', [1, 2])];
+	assert.deepEqual(outcomesOf(cols).map((o) => [o.cols.map((c) => c.lang).join(' '), o.laws.map((law) => law.id).join(' ')]), [
+		['Tamil Malayalam', ''], // the law that only cuts the word down to its root is none of them
+		['Kota Tulu', 'voiced'],
+		['Toda', 'lost'],
+		['Telugu', 'lost']
+	]);
+});
+
 // ── a reader's changes ──────────────────────────────────────────────────────
 
 test('changed, new, moved and removed laws take their place among the others', () => {
@@ -421,10 +579,14 @@ word('i1', 'Indo-ir', 'saptá', 'seven');
 word('ir_seven', 'PIr', '*hapta-', 'seven', 'i1');
 word('2', 'Indo-Aryan', 'saptá', 'seven', 'i1', { Source: 'CDIAL' });
 word('h_seven', 'H', 'satʰ', 'seven', '2');
+word('h_seven2', 'H', 'sātʰ', 'seven', '2'); // regular from the Prakrit word
+word('h_odd', 'H', 'cʰak', 'seven', '2'); // says entries.csv
+word('pk_seven', 'Pk', 'sattʰa', 'seven', '2');
 word('k_seven', 'K', 'satʰ', 'seven', '2'); // Kashmiri has no laws yet
 word('3', 'Indo-Aryan', '*dīpa', 'lamp');
 word('pk_lamp', 'Pk', 'dīva', 'lamp', '3');
 word('h_lamp', 'H', 'dīp', 'lamp', '3');
+word('h_lamp2', 'H', 'ḍīv', 'lamp', '3'); // from ḍīpa, says entries.csv
 word('4', 'Indo-Aryan', 'lōka', 'world'); // without a descendant that the laws are tested on
 word('7', 'Indo-Aryan', 'ásyati', 'throws');
 word('pk_thrown', 'Pk', 'attʰa', 'thrown', '7'); // from asta, says old-forms.csv
@@ -508,8 +670,6 @@ table('cldf/tags.csv', ['Tag', 'Name', 'Category', 'Note'], []);
 table('cldf/references.csv', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor', 'OCR', 'Etymology_Provenance'],
 	[['CDIAL', 'Turner', 1966], ['dedr', 'Burrow', 1984], ['survey', 'Regmi', 1990], ['dictionary', 'Platts', 1884], ['kannauji', 'Dwivedi', 2010], ['berger-auto', 'Berger', 1998]]
 		.map(([ID, name, year]) => ({ ID, Short: name[0] + year, Source: `${name}, A. ${year}. *A book*.`, OCR: 'No' })));
-table('cldf/alignments.csv', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'],
-	[{ Form_ID: 'h_hand', Origin_ID: '1', Pos: 0, Etymon_Idx: 0, Etymon_Seg: 'h', Reflex_Seg: 'h', Change: 'cons', Prev_Seg: '#', Next_Seg: '#' }]);
 writeFileSync(join(folder, 'sound_laws/indo-aryan.laws'), FILE);
 writeFileSync(join(folder, 'sound_laws/dravidian.laws'), `%lang Tamil = sd1
 %lang Telugu = sd2
@@ -616,9 +776,11 @@ a u[acc] > o o[acc]
 - > ∅
 `);
 table('sound_laws/exceptions.csv', ['Form_ID', 'Law', 'Kind', 'Note', 'By', 'Date'],
-	[{ Form_ID: 'h_lamp', Law: 'p-v', Kind: 'loan', Note: 'learned, "dīpa"', By: 'Claude', Date: '2026-12-31' }, { Form_ID: 'h_loan', Kind: 'loan', By: 'Claude', Date: '2026-12-31' }]);
+	[{ Form_ID: 'h_lamp', Law: 'p-v', Kind: 'loan', Note: 'learned, "dīpa"', By: 'claude-opus-5-6', Date: '2026-12-31' }, { Form_ID: 'h_loan', Kind: 'loan', By: 'claude-opus-5-6', Date: '2026-12-31' }]);
 table('sound_laws/old-forms.csv', ['Form_ID', 'Old_Form', 'Name', 'By', 'Date'],
-	[{ Form_ID: 'pk_thrown', Old_Form: 'ásta-', Name: 'past participle', By: 'Claude', Date: '2027-01-01' }]);
+	[{ Form_ID: 'pk_thrown', Old_Form: 'ásta-', Name: 'past participle', By: 'claude-opus-5-6', Date: '2027-01-01' }]);
+table('sound_laws/entries.csv', ['Entry', 'Old_Form', 'Kind', 'Note', 'By', 'Date'],
+	[['1', 'ginda'], ['2', '', 'analogy', 'numbers influence each other'], ['3', 'ḍīpa'], ['99', '', 'expressive', 'imitates a sound']].map(([Entry, Old_Form, Kind, Note]) => ({ Entry, Old_Form, Kind, Note, By: 'claude-opus-5-6', Date: '2027-01-01' })));
 
 const command = (program, ...args) => execFileSync(program, args, { stdio: 'pipe', encoding: 'utf8' });
 const script = (name) => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
@@ -654,22 +816,36 @@ test('the laws are tested on every inherited word, once for each form', async ()
 	const source = sourceOf('indo-aryan');
 	const forms = async (lang) => (await labOf(source, lang)).map((x) => [x.word.id, x.word.head.id, x.word.form, x.out, x.ok]);
 	assert.deepEqual(await forms('Pa'), [['pa_hand', '1', 'hattha', 'hattʰa', false], ['pa_hand2', '1', 'hattʰa', 'hattʰa', true]]);
-	assert.deepEqual(await forms('Pk'), [['pk_lamp', '3', 'dīva', 'dīva', true], ['pk_thrown', '7', 'attʰa', 'attʰa', true]]);
-	assert.deepEqual(await forms('H'), [['h_hand', '1', 'hātʰ', 'hātʰ', true], ['h_seven', '2', 'satʰ', 'sapt', false], ['h_lamp', '3', 'dīp', 'dīv', false]]);
-	const [hand, , lamp] = await source.words('H');
+	assert.deepEqual(await forms('Pk'), [['pk_seven', '2', 'sattʰa', 'sapta', false], ['pk_lamp', '3', 'dīva', 'dīva', true], ['pk_thrown', '7', 'attʰa', 'attʰa', true]]);
+	assert.deepEqual(await forms('H'), [['h_hand', '1', 'hātʰ', 'hātʰ', true], ...[['h_odd', 'cʰak'], ['h_seven', 'satʰ'], ['h_seven2', 'sātʰ']].map(([id, form]) => [id, '2', form, 'sapt', false]), ['h_lamp', '3', 'dīp', 'dīv', false], ['h_lamp2', '3', 'ḍīv', 'dīv', false]]);
+	const all = await source.words('H'), [hand, lamp] = ['h_hand', 'h_lamp'].map((id) => all.find((w) => w.id === id));
 	assert.equal(hand.ref, 'Regmi 1990, Platts 1884', 'two sources with the same form');
 	assert.deepEqual([lamp.head.form, lamp.head.source, lamp.head.star], ['dīpa', '*dīpa', true]);
-	assert.deepEqual(lamp.given, { kind: 'loan', note: 'learned, "dīpa"', by: 'Claude', date: '2026-12-31' });
-	assert.deepEqual([...(await source.given()).keys()], ['pk_thrown', 'h_lamp']);
-	assert.deepEqual((await labOf(source, 'Pk')).map((x) => x.from), ['dīpa', 'ásta'], 'the data can name the old form that a word continues');
+	assert.deepEqual(lamp.given, { kind: 'loan', note: 'learned, "dīpa"', by: 'claude-opus-5-6', date: '2026-12-31' });
+	assert.deepEqual([...(await source.given()).keys()], ['pk_thrown', 'h_lamp', '1', '2', '3'], 'the data can say something about single words and about old words');
+	assert.deepEqual((await labOf(source, 'Pk')).map((x) => x.from), ['saptá', 'dīpa', 'ásta'], 'such as the old form that a word continues');
 	assert.deepEqual(index['indo-aryan'].languages, ['Pa', 'Pk', 'H'], 'only languages that have laws');
 	assert.match(said, /Pali, 2 words, 50\.0% of them regular/);
 	assert.match(said, /1 rows are about no test word: h_loan/, 'a loan needs no reason');
+	assert.match(said, /entries\.csv: 1 rows are about no old word: 99/);
+	assert.match(said, /entries\.csv: no word goes back to the form of 1 entries: 1\n/, 'ginda');
 });
 
-test('an exception comes with the law that it does not follow', async () => {
-	const [, , lamp] = await labOf(sourceOf('indo-aryan'), 'H');
-	assert.deepEqual(lamp.reasons, ['p is kept in words from Sanskrit']);
+test('an exception comes with the law that it does not follow, or with the other old form that it continues', async () => {
+	const source = sourceOf('indo-aryan'), found = new Map((await labOf(source, 'H')).map((x) => [x.word.id, x.reasons]));
+	assert.deepEqual([...found].filter(([, reasons]) => reasons), [
+		['h_odd', ['numbers influence each other']],
+		['h_seven', ['from Prakrit sattʰa', 'the vowel stays short']],
+		['h_seven2', ['regular from Prakrit sattʰa']],
+		['h_lamp', ['p is kept in words from Sanskrit']],
+		['h_lamp2', ['regular from *ḍīpa']]
+	]);
+	assert.deepEqual((await source.heads()).map((h) => [h.id, h.also, h.given?.note]), [
+		['1', [{ form: 'ginda', from: '' }], undefined],
+		['2', [{ form: 'sattʰa', from: 'Prakrit' }], 'numbers influence each other'],
+		['3', [{ form: 'ḍīpa', from: '' }], undefined], // the regular Prakrit word is not kept, because no word needs it
+		['7', undefined, undefined]
+	]);
 });
 
 test('only the root of a Dravidian word is compared, from the old root with the vowel that comes after it', async () => {
@@ -767,32 +943,158 @@ test('a family is left out as long as the tables have no old words for it', () =
 	assert.deepEqual(Object.keys(JSON.parse(readFileSync(at('earlier/index.json'), 'utf8'))), ['indo-aryan', 'indo-iranian', 'dravidian', 'munda', 'sora-gorum', 'bodo-garo']);
 });
 
+/** The modules of the site, as the browser has them, on the files of this small dictionary. */
+const site = async () => {
+	globalThis.fetch = async (path) => (existsSync(at(`static${path}`)) ? new Response(readFileSync(at(`static${path}`))) : new Response(null, { status: 404 }));
+	return (await openSite(at('static/db'), { also: ['./laws/site'] })).queries;
+};
+const pageOf = async (queries, id) => (await queries.wordLab(id))?.parts ?? [];
+
 test('a word’s own page says the same as the page of laws', async () => {
-	const { queries } = await openSite(at('static/db'), { also: ['./laws/site'] });
-	globalThis.fetch = async (path) => new Response(readFileSync(at(`static${path}`)));
-	const [hand, ...none] = await queries.derivationsOf('1');
+	const queries = await site();
+	const [hand, ...none] = await pageOf(queries, '1');
 	assert.equal(none.length, 0);
-	assert.deepEqual(hand.langs.map((l) => l.name), ['Pali', 'Hindi-Urdu']);
-	const shown = (d) => d.cols.flatMap((c) => c.words.map(({ word: w, r }) => [c.lang, w.id, w.form, d.fam.inv.spell(r.out), r.ok, w.ref, w.given?.kind ?? ''])).sort();
+	assert.deepEqual(hand.words.map(({ info }) => info.name), ['Pali', 'Hindi-Urdu']);
+	const why = ({ file, fam }, { lang, lab }, { word, r }) => (r.ok ? null : reasons(account(lab, slots(lab.laws, oddOf(file, lang), file.laws), word, r), fam.inv).join('; '));
+	const shown = (part) => part.cols.flatMap((c) => c.words.map((x) => [c.lang, x.word.id, x.word.form, part.fam.inv.spell(x.r.out), x.r.ok, x.word.ref, x.word.given?.kind ?? '', why(part, c, x)])).sort();
 	const listed = (await Promise.all(
 		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh'], ['indo-iranian', 'Indo-Aryan'], ['indo-iranian', 'PIr'],
 			['sora-gorum', 'PSG-so'], ['sora-gorum', 'PSG-go'], ['bodo-garo', 'garobd2012-a-gajni'], ['bodo-garo', 'garobd2012-l-bharatpur'],
 			...['HZ', 'NG', 'YS'].map((d) => ['burushaski', `Berger-${d}`])]
-			.map(async ([family, lang]) => (await labOf(sourceOf(family), lang)).map((x) => [x.word.head.id, lang, x.word.id, x.word.form, x.out, x.ok, x.word.ref, x.word.given?.kind ?? '']))
+			.map(async ([family, lang]) => (await labOf(sourceOf(family), lang)).map((x) => [x.word.head.id, lang, x.word.id, x.word.form, x.out, x.ok, x.word.ref, x.word.given?.kind ?? '', x.reasons?.join('; ') ?? null]))
 	)).flat();
 	for (const id of ['1', '2', '3', '7', 'd2', 'm1', 'psg1', 'pbg1', 'b1', 'b2', 'b3', 'i1', 'i2', 'i3', 'i4'])
-		assert.deepEqual((await queries.derivationsOf(id)).filter((d) => d.head.id === id).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
-	assert.equal((await queries.derivationsOf('h_hand'))[0].form, 'h_hand');
-	assert.equal((await queries.derivationsOf('h_hand2'))[0].form, 'h_hand', 'another source for the same word');
-	const [pit] = await queries.derivationsOf('te_pit');
-	assert.equal(pit.form, 'te_pit');
+		assert.deepEqual((await pageOf(queries, id)).filter(({ head }) => head.id === id).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
+	assert.equal((await pageOf(queries, 'h_hand'))[0].asked, 'h_hand');
+	assert.equal((await pageOf(queries, 'h_hand2'))[0].asked, 'h_hand', 'another source for the same word');
+	const [pit] = await pageOf(queries, 'te_pit');
+	assert.equal(pit.asked, 'te_pit');
 	assert.deepEqual([headword(pit.head), oldWord(pit.head), headword(hand.head)], ['*kuẓ-ay', '*guẓay', 'hásta'], 'where only the root is compared, the old word stands as in the dictionary');
-	assert.deepEqual([inLines(pit.head, pit.langs.length), inLines(hand.head, hand.langs.length)], [true, false]);
+	assert.deepEqual([pit, hand].map(({ head, words }) => inLines(head, words.length)), [true, false]);
 	assert.deepEqual(pit.cols.map((c) => [c.lang, ...c.words.map((w) => w.word.form)]), [['Tamil', 'kuẓ'], ['Telugu', 'goḍ', 'goḍ'], ['Telugu', 'gur']], 'words with the same outcome of the root stand together, whatever vowel came after it');
-	assert.deepEqual((await queries.derivationsOf('ho_water')).map((d) => [d.head.id, d.form]), [['m1', 'ho_water']]);
-	assert.deepEqual((await queries.derivationsOf('2')).map((d) => [d.head.id, d.form, d.from]), [['i1', '2', 'Proto-Indo-Iranian'], ['2', '', 'Old Indo-Aryan']], 'where a word came from stands before what became of it');
-	assert.deepEqual((await queries.derivationsOf('ng_name')).map((d) => [d.head.id, d.form]), [['b1', 'ng_name']], 'a variant of an inherited word');
-	for (const id of ['4', 'k_seven', 's_throw', 'h_loan', 'h_part', 'h_sister', 'd1', 'te_elsewhere', 'kh_water2', 'bur_name', 'no such word']) assert.deepEqual(await queries.derivationsOf(id), [], id);
+	const about = async (id) => (await pageOf(queries, id)).map((part) => [part.head.id, part.about, part.from]);
+	assert.deepEqual(await about('ho_water'), [['m1', 'ho_water', 'Proto-Munda']]);
+	assert.deepEqual(await about('k1'), [['m1', '', 'Proto-Munda']], 'a form in between has the words that come from it');
+	assert.deepEqual(await about('2'), [['i1', '2', 'Proto-Indo-Iranian'], ['2', '', 'Old Indo-Aryan']], 'where a word came from stands before what became of it');
+	assert.deepEqual(await about('ng_name'), [['b1', 'ng_name', 'Proto-Burushaski']], 'a variant of an inherited word');
+	for (const id of ['4', 'k_seven', 's_throw', 'h_loan', 'h_part', 'h_sister', 'd1', 'te_elsewhere', 'kh_water2', 'bur_name', 'no such word']) assert.equal(await queries.wordLab(id), null, id);
+});
+
+test('each word of a page shows by its colour what the laws make of it, or what one of them did to it', async () => {
+	const queries = await site(), lab = await queries.wordLab('2');
+	assert.equal(lab.note, '2 of 6 words regular', 'the word itself, its sister in Iranian and the words that come from it');
+	assert.deepEqual(['2', 'ir_seven', 'h_seven', 'h_odd', 'pk_seven', 'k_seven', 'h_hand'].map((id) => lab.status(id)), ['regular', 'regular', 'known', 'known', 'known', undefined, undefined], 'nothing is said of a language without laws');
+	const lamp = await queries.wordLab('3');
+	assert.deepEqual([...lamp.effects('pk_lamp')], [['p-v', 'changed']]);
+	assert.deepEqual([...lamp.effects('h_lamp')], [['final-loss', 'changed'], ['p-v', 'against']], 'dīp has kept its p');
+	assert.deepEqual(lamp.laws.map(({ law }) => law.id), ['p-v', 'final-loss'], 'the laws in their order');
+	const [part] = lamp.parts;
+	assert.deepEqual(part.only((record) => record.startsWith('pk_')).map(({ lang }) => lang), ['Pk']);
+	assert.deepEqual((await queries.wordLab('1')).parts[0].only((record) => record === 'h_hand2').flatMap(({ words }) => words.map(({ word }) => word.id)), ['h_hand'], 'a record that another one stands for');
+});
+
+test('a law that somebody tries runs on the words of the page at once', async () => {
+	const queries = await site(), lab = await queries.wordLab('3'), [part] = lab.parts;
+	const law = (id) => part.kept.laws.find((one) => one.id === id);
+	const moved = () => part.moved.map(({ column, word, before }) => [column.lang, word.word.form, part.fam.inv.spell(before.r.out), part.fam.inv.spell(word.r.out), word.r.ok]);
+	assert.deepEqual([lab.note, lab.status('h_lamp')], ['1 of 3 words regular', 'known']);
+	part.try({ ...law('p-v'), ...parseLaw('b > v / V _ V', {}, part.fam), id: 'p-v', sel: 'mia -Pa', name: 'only b' });
+	assert.deepEqual([lab.note, lab.status('h_lamp'), lab.status('pk_lamp')], ['1 of 3 words regular', 'regular', 'open']);
+	assert.deepEqual(moved(), [['Pk', 'dīva', 'dīva', 'dīpa', false], ['H', 'dīp', 'dīv', 'dīp', true], ['H', 'ḍīv', 'dīv', 'dīp', false]]);
+	assert.deepEqual(lab.laws.map(({ law }) => law.id), ['final-loss']);
+	part.try(null);
+	assert.deepEqual([moved(), lab.note, lab.status('h_lamp')], [[], '1 of 3 words regular', 'known'], 'nothing is left of it');
+	part.try(parseLaw('v > p / _ #', { id: 'law', name: 'A new law', sel: 'H' }, part.fam), 'final-loss');
+	assert.deepEqual([lab.status('h_lamp'), lab.laws.map(({ law }) => law.id)], ['regular', ['p-v', 'final-loss', 'law']], 'a new law has its place in the order');
+
+	// what is kept stays in the browser, for the page of laws and for all other words
+	const stored = new Map();
+	globalThis.localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: (key) => stored.delete(key) };
+	await part.keep();
+	assert.deepEqual([part.trial, part.changes.map(({ id, after }) => [id, after]), lab.status('h_lamp')], [null, [['law', 'final-loss']], 'regular']);
+	assert.deepEqual([...stored.keys()], ['jambu-laws-indo-aryan']);
+	assert.equal((await queries.wordLab('3')).status('h_lamp'), 'regular', 'also when the page is opened again');
+	await part.reset('law');
+	assert.deepEqual([stored.size, lab.status('h_lamp'), (await queries.wordLab('3')).status('h_lamp')], [0, 'known', 'known']);
+	delete globalThis.localStorage;
+});
+
+// ── languages compared by their laws ────────────────────────────────────────
+
+test('laws are one change if the id of one goes on from that of the other, unless a language has both', () => {
+	const { file } = read(`%lang H = a
+%lang P = b
+%lang S = a c
+%stage old | The first changes | before 500
+## flap-long | ḍ becomes ṛ after a long vowel | b
+ḍ > ṛ / V[long] _ V
+## flap | ḍ becomes ṛ between vowels | a
+ḍ > ṛ / V _ V
+## flap-final | ḍ becomes ṛ at the end | c
+ḍ > ṛ / _ #
+%stage new | The later ones
+## single | A double consonant is made single |
+C1 C1 > C1
+## flapped | ṛ becomes r | nobody
+ṛ > r
+## notation | Long e is written e |
+? never
+ē > e
+%stage cut | Only for the comparison
+## cut | What follows is left out |
+V > ∅ / _ #`);
+	const ids = (...languages) => byChange(file, languages).map((laws) => laws.map(({ id }) => id).join(' '));
+	assert.deepEqual(ids('H', 'P', 'S'), ['flap flap-long', 'flap-final', 'single'], 'the law of the most languages names the change; what only changes the spelling is none');
+	assert.deepEqual(ids('P'), ['flap-long', 'single']);
+
+	const head = (form, gloss = '') => ({ id: form, form, source: '', gloss, stem: false });
+	const [cart, fort, wall] = [head('gāḍī', 'cart; wagon'), head('gaḍa', 'fort'), head('kaḍa')];
+	const { changes, stages } = changesOf(file, [{ id: 'H', seen: new Map([['flap', [fort, cart]]]) }, { id: 'P', seen: new Map([['flap-long', [cart]]]) }, { id: 'S', seen: new Map([['flap', [wall, cart]]]) }]);
+	assert.deepEqual(stages, [{ name: 'The first changes', date: 'before 500', from: 0 }, { name: 'The later ones', date: '', from: 2 }]);
+	assert.deepEqual(changes[0].laws.map(({ id, seen }) => [id, [...seen]]), [['flap', [[0, 2], [2, 2]]], ['flap-long', [[1, 1]]]], 'which languages have it, and on how many words it can be seen');
+	assert.deepEqual(changes[2].laws.map(({ seen }) => [...seen]), [[[0, 0], [1, 0], [2, 0]]], 'a law that no word shows');
+	assert.deepEqual(changes[0].examples.map(({ word }) => word), ['gāḍī', 'gaḍa', 'kaḍa'], 'the old words that show it in the most languages');
+	assert.deepEqual(changes[0].examples[0], { id: 'gāḍī', word: 'gāḍī', gloss: 'cart' });
+});
+
+test('the languages of a family are compared when the site is built', () => {
+	const file = (family) => join(at('static/laws'), index[family].folder, 'compared.bin');
+	const { languages, like, common, stages, features } = unpackComparison(JSON.parse(inflateRawSync(readFileSync(file('indo-aryan')))));
+	assert.deepEqual([languages, like, common[2]], [['Pa', 'Pk', 'H'], [[100, 67, 40], [67, 100, 60], [40, 60, 100]], [2, 3, 100]]);
+	assert.deepEqual(stages.map(({ name, from }) => [name, from]), [['Old to Middle Indo-Aryan', 0], ['Middle to New Indo-Aryan', 3]]);
+	assert.deepEqual(features.map(({ id, cells }) => [id, ...cells.map(({ words }) => words)]), [['accent-loss', 1, 1, 1], ['p-v', 0, 1, 0], ['s-stop', 1, 1, 1], ['compensatory', 0, 0, 1], ['final-loss', 0, 0, 1]], 'only words that come out exactly show a law');
+	assert.ok(existsSync(file('munda')) && !existsSync(file('burushaski')), 'three dialects make no map');
+	assert.deepEqual([index.munda.from, index.munda.to], [['PMu', 'PKher'], ['sa', 'ho', 'kh', 'PKher']], 'the words of the dictionary that laws lead from and to');
+});
+
+test('two languages have some laws in common and others alone, each with the old words on which it can be seen', async () => {
+	const queries = await site();
+	const both = async (...ids) => {
+		const { compared, none } = await queries.lawsOfTwo(ids, () => true);
+		return [compared && [compared.from, compared.words, compared.regular, ...compared.laws.map(({ law, has, rows }) => `${law.id} ${has.map(Number).join('')} ${rows.map(({ old }) => old.id)}`)], none];
+	};
+	assert.deepEqual(await both('Pa', 'H'), [['Old Indo-Aryan', 1, 1, 'accent-loss 11 1', 's-stop 11 1', 'compensatory 01 1', 'final-loss 01 1'], []]);
+	assert.deepEqual(await both('H', 'Indo-Aryan'), [['Old Indo-Aryan', 3, 1, 'accent-loss 10 1', 's-stop 10 1', 'compensatory 10 1', 'final-loss 10 1'], []], 'a language beside the old one that it comes from');
+	assert.deepEqual(await both('Pk', 'H'), [['Old Indo-Aryan', 2, 0, 'p-v 11 3'], []], 'it can be seen in Prakrit alone, since no Hindi word from *dīpa comes out exactly');
+	assert.deepEqual(await both('H', 'K'), [null, ['K']], 'Kashmiri has no laws yet');
+	assert.deepEqual(await both('H', 'Tamil'), [null, []], 'no old word can be in both');
+	const { compared } = await queries.lawsOfTwo(['Pk', 'H'], (old) => old === '2');
+	assert.deepEqual([compared.words, compared.laws.length], [1, 0], 'of the old words that are asked for');
+});
+
+test('the page of a language has the laws that lead to it, or else those that begin with it', async () => {
+	const { lawsAbout, lawless, lawlessOf, lawHref } = await site();
+	const about = (id) => lawsAbout(id).map(({ source, languages }) => `${source.id} ${languages.length > 3 ? languages.length : languages}`);
+	assert.deepEqual(about('H'), ['indo-aryan H']);
+	assert.deepEqual(about('Indo-Aryan'), ['indo-iranian Indo-Aryan', `indo-aryan ${FAMILIES[0].languages.length}`]);
+	assert.deepEqual(about('Sk'), about('Indo-Aryan'), 'Sanskrit is the language that Turner calls Old Indo-Aryan');
+	assert.deepEqual(about('Bur'), ['burushaski Berger-HZ,Berger-NG,Berger-YS'], 'one language of the dictionary, three of the lab');
+	assert.deepEqual(about('PBr'), ['burushaski Berger-HZ,Berger-NG,Berger-YS']);
+	assert.deepEqual(about('K'), []);
+	assert.equal(lawHref('H', 'p-v'), '/laws?lang=H&law=p-v');
+	const missed = (from, to, name = to) => lawless({ id: from, name: from }, { id: to, name });
+	assert.deepEqual([missed('Indo-Aryan', 'K'), missed('Indo-Aryan', 'H'), missed('Indo-Aryan', 'Sk'), missed('PMu', 'PSG', 'Proto-Sora-Gorum'), missed('PDr', 'H')], [true, false, false, false, true]);
+	assert.deepEqual(await Promise.all(['k_seven', 'h_seven', 'h_loan', '1', 'no such word'].map(async (id) => (await lawlessOf(id))?.id)), ['K', undefined, undefined, undefined, undefined]);
 });
 
 // ── the laws that the site is built with, where npm run db:stage has prepared them ──────────

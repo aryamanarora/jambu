@@ -96,7 +96,6 @@ table('form-id-aliases', ['Legacy_ID', 'Form_ID'], [{ Legacy_ID: 'old', Form_ID:
 table('comparisons', ['ID', 'Entry_ID', 'Compared_Entry_ID', 'Relation', 'Direction', 'Confidence', 'Source', 'Evidence'], []);
 table('concepts', ['ID', 'Name', 'Category'], CONCEPTS.map((Name) => ({ ID: number(Name), Name, Category: VERBS.includes(Name) ? 'verb' : 'noun' })));
 table('form_concepts', ['Form_ID', 'Concept_ID'], meant);
-table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'], []);
 table('texts', ['ID', 'Title', 'Author', 'Language_ID', 'Kind', 'From', 'To', 'Circa', 'Date_Source', 'Note', 'Tags', 'Words'], Object.entries(TEXTS).map(([ID, [From, To]]) => ({ ID, Title: `The ${ID}`, Language_ID: 'Indo-Aryan', Kind: 'text', From, To })));
 table('attestations', ['Form_ID', 'From', 'To', 'Earliest_Text_ID', 'Text_IDs'], Object.entries(CITED).map(([Form_ID, texts]) => {
 	const [From, To] = TEXTS[texts[0]];

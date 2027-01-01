@@ -1,11 +1,13 @@
 /**
- * familyView.svelte.ts — what is chosen on the page of a word. The letters of the headword, the map
- * with its key and the lists below it all go by the same choices.
+ * familyView.svelte.ts — what is chosen on the page of a word. The map with its key and the lists
+ * below it all go by the same choices.
  */
 import { branchName, COLOURS, groupColours } from './branches';
-import { byLanguage, isOld, liveliest, outcome, variantsOf, type Family, type FamilyWord, type LanguageWords, type Sense } from './family';
+import { byLanguage, isOld, variantsOf, type Family, type FamilyWord, type LanguageWords, type Sense } from './family';
+import type { Effect, Status } from './laws/wordLab.svelte';
 import { spelledLike, startsWord } from './match';
-import type { PageDialect, PageLanguage } from './wordPage';
+import { lawsLead, lawsOf, type Laws } from './wordLaws';
+import type { PageDialect, PageEntry, PageLanguage } from './wordPage';
 
 /** A language, or a dialect of one, at its place on the map. */
 export interface Spot {
@@ -16,16 +18,18 @@ export interface Spot {
 	lat: number;
 	words: FamilyWord[];
 }
-/** A meaning, or what became of the chosen sound ('' if it is lost). */
-export type Value = Sense | string;
+/** What the sound laws make of a word, or what the chosen one did to it. Each has its colour, whatever there is most of. */
+const BY_LAWS: Record<Status | Effect, number> = { regular: 0, known: 2, open: 5, changed: 0, against: 2 };
+/** A meaning, or what the sound laws say. */
+export type Value = Sense | keyof typeof BY_LAWS;
 
 const NOTHING = { language: '', word: '', meaning: '', source: '' };
 
 export class FamilyView {
-	/** what the colours stand for */
-	by = $state<'meaning' | 'sound'>('meaning');
-	/** the chosen sound of the headword */
-	sound = $state(0);
+	#by = $state<'meaning' | 'laws'>('meaning');
+	/** the sound laws of these words, once somebody has asked for them, and the one that is shown alone, by its id */
+	laws = $state.raw<Laws | null>(null);
+	law = $state('');
 	/** the group that is shown alone */
 	chosen = $state.raw<Value | null>(null);
 	withDialects = $state(false);
@@ -33,51 +37,87 @@ export class FamilyView {
 	/** the language or dialect that is pointed at, on the map or in a list */
 	hot = $state<string | null>(null);
 
+	/** the word that they come from */
+	readonly head: Pick<PageEntry, 'id' | 'language_id' | 'language'>;
 	readonly family: Family;
 	readonly languages: LanguageWords[];
 	/** a language of today has a word from the headword */
 	readonly living: boolean;
-	/** there are words that are no loans, and sounds of the headword to compare them with */
+	/** there are words that are no loans */
 	readonly inherited: boolean;
-	readonly aligned: boolean;
 	readonly #places: Map<string, PageDialect>;
+	readonly #records: Map<string, FamilyWord>;
 
-	constructor(family: Family, dialects: PageDialect[]) {
+	constructor(head: FamilyView['head'], family: Family, dialects: PageDialect[]) {
+		this.head = head;
 		this.family = family;
 		this.#places = new Map(dialects.filter((d) => d.lat !== null && d.long !== null).map((d) => [d.token, d]));
+		this.#records = new Map(family.words.map((word) => [word.lemma.id, word]));
 		this.languages = byLanguage(family);
 		this.living = this.languages.some(({ old }) => !old);
 		this.inherited = family.words.some(({ kind }) => kind === 'inherited');
-		this.aligned = family.sounds.length > 0 && family.words.some((word) => word.segs.length);
-		if (this.aligned) this.sound = liveliest({ sounds: family.sounds, words: this.languages.map(({ words }) => words.find((w) => w.segs.length) ?? words[0]) });
-		// what a word means says more than its sounds, unless it means the same everywhere
-		const spread = this.#tally('meaning').filter(([, n]) => n >= 3);
-		this.by = spread.length < 2 && this.aligned ? 'sound' : 'meaning';
+	}
+
+	/** sound laws lead to some of the words of today; as far as is known, until they have been run */
+	lawful = $derived.by(() => {
+		const today = this.languages.filter(({ old }) => !old).flatMap(({ words }) => words);
+		const { laws, head } = this;
+		if (laws) return today.some(({ lemma }) => laws.lab?.status(lemma.id));
+		return lawsLead(head.language_id, today.filter(({ kind }) => kind === 'inherited').map(({ language }) => language.id));
+	});
+	/** what the colours stand for */
+	by = $derived(this.lawful ? this.#by : 'meaning');
+
+	#asked?: Promise<Laws>;
+	/** Runs the sound laws on the words, the first time that somebody asks for them. */
+	runLaws(): Promise<Laws> {
+		this.#asked ??= lawsOf(this.head.id).then((laws) => (this.laws = laws));
+		this.#asked.catch(() => (this.#asked = undefined)); // so that it can be tried again
+		return this.#asked;
 	}
 
 	// ---- the groups that have the colours ----------------------------------------
 
-	#value(word: FamilyWord, by: 'meaning' | 'sound'): Value | undefined {
-		return by === 'meaning' ? (word.sense ?? undefined) : outcome(word, this.sound);
-	}
 	/** what the colour of a word stands for; undefined if that is not known of it */
-	value = (word: FamilyWord): Value | undefined => this.#value(word, this.by);
-
-	#tally(by: 'meaning' | 'sound'): [Value, number][] {
-		const count = new Map<Value, number>();
+	value = (word: FamilyWord): Value | undefined => {
+		if (this.by === 'meaning') return word.sense ?? undefined;
+		const lab = this.laws?.lab, { id } = word.lemma;
+		return this.law ? lab?.effects(id).get(this.law) : lab?.status(id);
+	};
+	/** in how many languages of today each of these is found */
+	#tally<T>(of: (word: FamilyWord) => Iterable<T>): Map<T, number> {
+		const count = new Map<T, number>();
 		for (const { old, words } of this.languages) {
 			if (old && this.living) continue;
-			for (const value of new Set(words.map((word) => this.#value(word, by))))
-				if (value !== undefined) count.set(value, (count.get(value) ?? 0) + 1);
+			for (const one of new Set(words.flatMap((word) => [...of(word)]))) count.set(one, (count.get(one) ?? 0) + 1);
 		}
-		const { oldSense } = this.family;
-		return [...count].sort(([a, n], [b, m]) => Number(b === oldSense) - Number(a === oldSense) || m - n);
+		return count;
 	}
-	/** in how many languages of today: the old meaning first, and then the most widespread */
-	groups = $derived.by(() => this.#tally(this.by));
+	/** the groups, and in how many languages of today: the old meaning first, and then the most widespread */
+	groups = $derived.by((): [Value, number][] => {
+		const all = [...this.#tally((word) => [this.value(word)])].filter((one): one is [Value, number] => one[0] !== undefined);
+		const { oldSense } = this.family;
+		return this.by === 'laws'
+			? all.sort(([a], [b]) => this.placeOf(a) - this.placeOf(b))
+			: all.sort(([a, n], [b, m]) => Number(b === oldSense) - Number(a === oldSense) || m - n);
+	});
 	#place = $derived(new Map(this.groups.map(([value], i) => [value, i])));
-	/** the place of a group among them, -1 for anything else */
-	placeOf = (value: Value | undefined): number => this.#place.get(value!) ?? -1;
+	/** the place of a group among them, which gives its colour; -1 for anything else */
+	placeOf = (value: Value | undefined): number => (typeof value === 'string' ? BY_LAWS[value] : (this.#place.get(value!) ?? -1));
+	/** the laws that changed words of today, in their order, and in how many languages */
+	steps = $derived.by(() => {
+		const count = this.#tally((word) => this.laws?.lab?.effects(word.lemma.id).keys() ?? []);
+		return (this.laws?.lab?.laws ?? []).map((one) => ({ ...one, n: count.get(one.law.id) ?? 0 })).filter(({ n }) => n);
+	});
+	/** the languages with inherited words that no laws lead to yet, those with the most words first */
+	lawless = $derived.by((): PageLanguage[] => {
+		const { laws, head } = this;
+		if (!laws || !head.language) return [];
+		return this.languages
+			.filter(({ language, words }) => words.some(({ kind }) => kind === 'inherited') && laws.lawless(head.language!, language))
+			.map(({ language }) => language)
+			.sort((a, b) => b.lemma_count - a.lemma_count);
+	});
 	group = (word: FamilyWord): number => this.placeOf(this.value(word));
 
 	// ---- what is searched and chosen ---------------------------------------------
@@ -100,6 +140,11 @@ export class FamilyView {
 	matches = (word: FamilyWord): boolean => this.#matches(word);
 	/** whether a word is one of those that are searched and chosen */
 	fits = (word: FamilyWord): boolean => this.#matches(word) && (this.chosen === null || this.value(word) === this.chosen);
+	/** the same for a word by its id */
+	fitting = (id: string): boolean => {
+		const word = this.#records.get(id);
+		return !!word && this.fits(word);
+	};
 
 	/** The word to print for a place: the best one that fits. */
 	shown(words: FamilyWord[]): FamilyWord {
@@ -117,17 +162,20 @@ export class FamilyView {
 	pick(value: Value) {
 		this.chosen = this.chosen === value ? null : value;
 	}
-	colourBy(by: 'meaning' | 'sound') {
-		this.by = by;
+	colourBy(by: 'meaning' | 'laws') {
+		this.#by = by;
 		this.chosen = null;
+		this.law = '';
+		if (by === 'laws') void this.runLaws().catch(() => {}); // the part of the page that shows them reports it
 	}
-	/** Asks what became of a sound of the headword. */
-	press(sound: number) {
-		this.sound = sound;
-		this.colourBy('sound');
+	/** Shows where a law was at work, or all of them again. */
+	pickLaw(id: string) {
+		this.law = this.law === id ? '' : id;
+		this.chosen = null;
 	}
 	showAll() {
 		this.chosen = null;
+		this.law = '';
 		this.search = { ...NOTHING };
 	}
 

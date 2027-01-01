@@ -236,7 +236,7 @@
 				});
 				marker = L.marker([m.lat, m.long], { icon, opacity: m.dim ? 0.4 : 1 }).addTo(layer);
 			} else if (m.color) {
-				// filled circle — recolourable (used for correspondence + isogloss overlays)
+				// filled circle — recolourable
 				marker = L.circleMarker([m.lat, m.long], {
 					radius: m.radius ?? 7,
 					fillColor: m.color,

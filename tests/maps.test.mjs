@@ -2,7 +2,6 @@
  *  the fields that search beside them. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { build } from 'esbuild';
 import { areasOf, holds, placeLabels, spreadOut } from '../src/lib/areas.ts';
 import { BRANCHES, branchOf, COLOURS, FAMILIES, familyOf, groupColours, groupName } from '../src/lib/branches.ts';
 import { CLADE_ORDER } from '../src/lib/clades.ts';
@@ -95,21 +94,4 @@ test('words are found as people type them', () => {
 	assert.equal(like('grama', '*grā́ma'), 3);
 	assert.equal(like('gaa', 'gā̃v'), 1);
 	assert.equal(like('jal', 'gā̃v'), 0);
-});
-
-test('what a whole region has stands once on the map, and beside a name only what else there is', async () => {
-	const bundle = await build({ entryPoints: [new URL('../src/lib/outcomeMarks.ts', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm' });
-	const { outcomeMarks } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
-	const KINDS = { kʰ: 0, cʰ: 1 };
-	// three languages beside each other, one of them with two sounds, and one between them that has another
-	const places = [['A', 76, 27, ['kʰ']], ['B', 77, 27, ['kʰ', 'cʰ']], ['C', 76.5, 27.8, ['kʰ']], ['A language with a long name', 77.6, 27.8, ['cʰ']]];
-	const { marks, regions } = outcomeMarks(
-		places.map(([name, long, lat, has], i) => ({ id: `${i}`, long, lat, language: [`${i}`, name, '', long, lat, 100 * i, 0, 0], has, group: KINDS[has[0]], fill: `--a${1 + KINDS[has[0]]}`, ink: `--t${1 + KINDS[has[0]]}` })),
-		({ ink }) => ink
-	);
-	assert.deepEqual(marks.map(({ text }) => text), ['A', 'B kʰ ~ cʰ', 'C', 'A language with a lo… cʰ']);
-	assert.deepEqual(marks.map(({ quiet }) => quiet), [true, false, true, false], 'the names with nothing to say come last');
-	assert.deepEqual(marks[3].parts, ['A language with a lo… ', 'cʰ', '']);
-	assert.deepEqual(regions.map(({ text, ink }) => [text, ink]), [['kʰ', '--t1']]);
-	assert.ok(regions[0].size > 13 && regions[0].size <= 34);
 });

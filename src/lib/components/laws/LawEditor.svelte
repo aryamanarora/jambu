@@ -1,12 +1,13 @@
 <script lang="ts">
 	// One law, unfolded: what it says, its formula to change, and what the change does to the words.
 	// Also used for a new law and for a recurring exception.
-	import { onDestroy, tick, untrack } from 'svelte';
-	import { pieces } from '$lib/laws/cited';
+	import { onDestroy, untrack } from 'svelte';
 	import { NOFILTER, reveal, type Draft, type Effect, type LabState, type Moved, type Place } from '$lib/laws/labState.svelte';
 	import { oldWord } from '$lib/laws/language';
 	import { lawsOf, oddOf, type Law } from '$lib/laws/laws';
 	import { KINDS, quotes } from '$lib/laws/verdict';
+	import Cited from './Cited.svelte';
+	import Formula from './Formula.svelte';
 
 	let { lab, law, draft, toList, changes = 0, breaks = 0 }: {
 		lab: LabState;
@@ -33,11 +34,9 @@
 	let failNote = $state(was.why);
 	let after = $state(was.after);
 	let words = $state(false); // name, note and reference are being edited
-	let help = $state(false);
 	let result = $state.raw<Effect | null>(null);
 	let places = $state.raw<Place[]>([]);
 	let looking = $state(false);
-	let area = $state<HTMLTextAreaElement>();
 	let all = $state({ gained: false, lost: false });
 	let wait: ReturnType<typeof setTimeout> | undefined;
 
@@ -61,16 +60,7 @@
 	$effect(() => { void text; void after; untrack(look); });
 	onDestroy(() => { clearTimeout(wait); if (moved) lab.stopTrial(); });
 
-	const KEYS = $derived([...lab.source.keys, '∅', '>', '/', '_', '#', '{', '}']);
 	const also = $derived(law ? lab.source.languages.filter((l) => l.id !== lab.lang && (odd ? oddOf : lawsOf)(lab.file, l.id).some((x) => x.id === law.id)).map((l) => l.name) : []);
-	async function type(s: string) {
-		if (!area) return;
-		const a = area.selectionStart ?? text.length, b = area.selectionEnd ?? a;
-		text = text.slice(0, a) + s + text.slice(b);
-		await tick();
-		area.focus();
-		area.setSelectionRange(a + s.length, a + s.length);
-	}
 
 	async function keep() {
 		if (!usable) return;
@@ -118,14 +108,6 @@
 	}
 	const number = (n: number) => n.toLocaleString('en');
 	const index = $derived(law ? lab.laws.findIndex((l) => l.id === law.id) : -1);
-	const EXAMPLES: [string, string][] = [
-		['p > v / V _ V', 'p becomes v between two vowels'],
-		['{ā ī ū} > {a i u} / _ C C', 'each long vowel becomes its short one before two consonants'],
-		['a > ∅ / _ #', 'a is lost at the end of the word (# is its edge)'],
-		['s T1 > T1[plain] T1[asp]', 's and a stop become the stop twice, the second time aspirated'],
-		['t > ṭ / _ // _ r | # _', 't becomes ṭ, but not before r and not at the beginning'],
-		['V1 C1 C1 > V1[long] C1', 'a double consonant becomes single and the vowel before it long']
-	];
 </script>
 
 {#snippet list(title: string, rows: Moved[], key: 'gained' | 'lost')}
@@ -141,7 +123,7 @@
 <div class="one">
 	{#if law && !words}
 		{#if note}<p class="note">{quotes(note)}</p>{/if}
-		<p class="muted">{#each pieces(law.ref, lab.file.books) as { text, title, href }}{#if href}<a {href} {title} target="_blank" rel="noopener">{text}</a>{:else if title}<span {title}>{text}</span>{:else}{text}{/if}{:else}No reference yet{/each}.{#if also.length}{' '}Also {odd ? 'found in' : 'a law of'} {also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also[also.length - 1] : also[0]}.{/if}</p>
+		<p class="muted"><Cited reference={law.ref} books={lab.file.books} />{#if also.length}{' '}Also {odd ? 'found in' : 'a law of'} {also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also[also.length - 1] : also[0]}.{/if}</p>
 	{:else}
 		<label>Name <input class="search-box" bind:value={name} placeholder={law ? '' : 'What happens, in a few words'} /></label>
 		{#if law}
@@ -150,27 +132,7 @@
 		{/if}
 	{/if}
 
-	{#if !bare}
-	<label>{odd ? 'Change' : 'Formula'}
-		<textarea class="search-box word-text formula" rows={Math.max(2, text.split('\n').length)} spellcheck="false" autocapitalize="off" autocomplete="off"
-			placeholder="p > v / V _ V" bind:this={area} bind:value={text}
-			onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void keep(); } }}></textarea>
-	</label>
-	<div class="keys" role="toolbar" aria-label="Insert a character">
-		{#each KEYS as k (k)}<button type="button" class="word-text" tabindex="-1" onpointerdown={(e) => e.preventDefault()} onclick={() => type(k)}>{k}</button>{/each}
-	</div>
-	{#each parsed.errors as e}
-		<p class="error" role="alert">{#if parsed.text.trim().split('\n').length > 1}Line {e.line + 1}: {/if}{e.msg}.</p>
-	{/each}
-	<button type="button" class="plain help" aria-expanded={help} onclick={() => (help = !help)}>{help ? 'Hide the notation' : 'How to write a law'}</button>
-	{#if help}
-		<dl>
-			{#each EXAMPLES as [f, says]}<dt class="word-text">{f}</dt><dd>{says}</dd>{/each}
-			<dt>Classes</dt><dd>{#each lab.fam.about.slice(0, 10) as c, i}{i ? ', ' : ''}<b>{c.name}</b> {c.about.split(':')[0]}{/each}</dd>
-			<dt>Several lines</dt><dd>are tried in order at each place of the word; the first that fits applies</dd>
-		</dl>
-	{/if}
-	{/if}
+	{#if !bare}<Formula bind:text label={odd ? 'Change' : 'Formula'} errors={parsed.errors} fam={lab.fam} keys={lab.source.keys} onkeep={keep} />{/if}
 
 	{#if !law && !odd}
 		<label>Its place is after
@@ -254,20 +216,10 @@
 	textarea, select, input { width: 100%; }
 	textarea { padding: 0.35rem 0.5rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); resize: vertical; line-height: 1.5; }
 	textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-	.formula { font-size: 1.05rem; }
 	.text { font-family: var(--font-text); font-size: 1rem; }
-	.keys { display: flex; flex-wrap: wrap; margin: -0.25rem 0 0 -0.3rem; }
-	.keys button { min-width: 1.6rem; padding: 0.1rem 0.3rem; border: 0; border-radius: 2px; background: none; color: var(--muted); font-size: 1.05rem; cursor: pointer; }
-	.keys button:hover { color: var(--accent); }
-	.error { color: var(--bad); }
 	.plain { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; cursor: pointer; }
 	.plain:hover { color: var(--plum-hover); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 	.plain:disabled { color: var(--faint); text-decoration: none; cursor: default; }
-	.help { justify-self: start; font-size: 0.95rem; }
-	dl { display: grid; grid-template-columns: auto; gap: 0; margin: 0; font-size: 0.95rem; }
-	dt { color: var(--ink); }
-	dd { margin: 0 0 0.35rem; color: var(--muted); }
-	dd b { color: var(--ink); font-weight: 400; }
 	fieldset { display: grid; grid-template-columns: auto 1fr; gap: 0.4rem; margin: 0; padding: 0; border: 0; }
 	fieldset select { width: auto; }
 	legend { padding: 0 0 0.15rem; color: var(--muted); font-size: 0.95rem; }
@@ -282,12 +234,8 @@
 	.btn:disabled { opacity: 0.45; pointer-events: none; }
 	.links { display: flex; flex-wrap: wrap; gap: 0.15rem 1.1rem; }
 	@media (max-width: 960px) {
-		.keys { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-		.keys button { flex: none; min-width: 40px; min-height: 44px; font-size: 1.15rem; }
 		.links { gap: 0 1.3rem; }
-		.links .plain, .help { min-height: 44px; }
+		.links .plain { min-height: 44px; }
 		.btn { min-height: 44px; }
-		/* room for a finger around a number, without moving the line */
-		.muted a { margin: 0 -0.2rem; padding: 0.55rem 0.2rem; }
 	}
 </style>

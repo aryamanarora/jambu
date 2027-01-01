@@ -2,7 +2,7 @@
  * mapPaint.ts — the land that each language gets on a map, and how it is drawn with the lines between the
  * languages. AreaMap.svelte adds the words, SmallMap.svelte shows no more than this.
  */
-import { areasOf, bordersOf, regionsOf, type Area, type Border, type Point, type Region } from './areas';
+import { areasOf, bordersOf, type Area, type Border, type Point } from './areas';
 import { project, unitsPerKm } from './coast';
 
 /** A language and where it is spoken. */
@@ -36,10 +36,6 @@ export function bordersFor(places: Place[]): Border[] {
 	const found = worked(places);
 	return (found.borders ??= bordersOf(found.areas));
 }
-
-/** Neighbours for which this is the same are one region. */
-export const regionsFor = <Language extends Place>(places: Language[], value: (language: Language) => number): Region[] =>
-	regionsOf(areasFor(places), bordersFor(places), places.map(value));
 
 /** A line between two areas: its colour as a variable of app.css and its width in pixels. */
 export interface Line {

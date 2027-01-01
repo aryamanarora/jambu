@@ -9,7 +9,8 @@ import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
+import { compileModule } from 'svelte/compiler';
 import { buffersOf, Engine } from '../src/lib/engine.ts';
 import { Pack, volumeFile } from '../src/lib/pack.ts';
 
@@ -43,7 +44,6 @@ const DATABASE = `
 	export const pluck = ask('pluck');
 	export const cells = ask('cells');
 	export const publicIds = ask('ids');
-	export const alignments = ask('alignments');
 	export const findWord = ask('find');
 	export const expectWord = (rid) => void ask('expect')(rid).catch(() => {});
 `;
@@ -71,6 +71,11 @@ export async function openSite(folder, { also = [], ...options } = {}) {
 					onResolve({ filter: /\/db\.svelte$|^\$app\/paths$/ }, ({ path }) => ({ path, namespace: 'here' }));
 					onLoad({ filter: /^\$app/, namespace: 'here' }, () => ({ contents: "export const base = '';" }));
 					onLoad({ filter: /.*/, namespace: 'here' }, () => ({ contents: DATABASE }));
+					// modules with runes, such as laws/wordLab.svelte.ts
+					onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => {
+						const { code } = await transform(readFileSync(path, 'utf8'), { loader: 'ts', target: 'esnext' });
+						return { contents: compileModule(code, { filename: path, generate: 'client' }).js.code };
+					});
 				}
 			}
 		]

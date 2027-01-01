@@ -5,8 +5,8 @@
 	import { path, type Dev, type Step } from '$lib/laws/explain';
 	import type { Result } from '$lib/laws/lab';
 	import type { Law } from '$lib/laws/laws';
-	import { headword, newWord, setOf, starred, type Reading } from '$lib/laws/language';
-	import { brief, kindNames, levelled, reasons } from '$lib/laws/verdict';
+	import { alsoWord, headword, newWord, setOf, starred, type Reading } from '$lib/laws/language';
+	import { brief, kindNames, levelled, otherStart, reasons } from '$lib/laws/verdict';
 	import Reason from './Reason.svelte';
 	import Family from './Family.svelte';
 
@@ -30,7 +30,8 @@
 	const reading = $derived(main.reading);
 	const form = $derived(reading.as);
 	const v = $derived.by(() => { void lab.tick; return lab.look(row); });
-	const two = $derived(!!v?.why.devs.length || !!v?.suffix); // a second way beside the plain one
+	const second = $derived(v ? otherStart(v) : null);
+	const two = $derived(!!v?.why.devs.length || !!second); // a second way beside the plain one
 	const beside = $derived(two ? undefined : row.forms[1]);
 	type Way = { name: string; steps: Step[]; end: string; ok: boolean };
 	/** The ways that stand side by side, two at most. */
@@ -39,7 +40,9 @@
 		const byLaws = ({ reading: r, out, ok }: Result, name = 'by the laws'): Way => ({ name, steps: from(r), end: spell(ok ? r.target : out) + dash + (ok && r.rest ? `(${r.rest})` : ''), ok });
 		if (beside) return [byLaws(main, '3rd person'), byLaws(beside, 'infinitive')];
 		if (!two) return [byLaws(main)];
-		return [byLaws(main), { name: v!.suffix ? `with ${v!.suffix.basis.label}` : 'the way it took', steps: from(v!.suffix ?? reading, v!.why.devs), end: spell(reading.target) + dash, ok: !v!.why.rest.length }];
+		const { devs, rest, out } = v!.why, start = second ?? reading, { label } = start.basis;
+		const name = v!.older?.reading === second ? `from ${alsoWord(v!.older!.also)}` : second && label ? label.replace(/^-/, 'with -') : 'the way it took';
+		return [byLaws(main), { name, steps: from(start, devs), end: spell(rest.length ? out : start.target) + dash, ok: !rest.length }];
 	});
 	/** Law by law: the step of each way, if it has one there. */
 	const lines = $derived.by((): { law: Law | null; steps: (Step | undefined)[] }[] => {
@@ -83,7 +86,7 @@
 		</tbody>
 	</table>
 	{#if !row.r.ok}
-		{#if !two}<p>{starred(w) ? 'Reconstructed' : 'Attested'} is <span class="word-text">{starred(w) ? newWord(w) : w.form + dash}</span>{#if form}, {form} <span class="word-text">{spell(reading.target)}</span>{/if}.</p>{/if}
+		{#if !ways.some((x) => x.ok)}<p>{starred(w) ? 'Reconstructed' : 'Attested'} is <span class="word-text">{starred(w) ? newWord(w) : w.form + dash}</span>{#if form}, {form} <span class="word-text">{spell(reading.target)}</span>{/if}.</p>{/if}
 		{#key row.word.id}<Reason {lab} {row} />{/key}
 	{:else if levelled(row.forms)}
 		<p>Attested is <span class="word-text">{main.ok ? w.form : spell(reading.target)}</span>, {levelled(row.forms)}.</p>
