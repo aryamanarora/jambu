@@ -306,6 +306,10 @@ class Corpus:
         """Some rows stand for a language that loans come from, not for a word."""
         return "loan-source" in self.tags(rid)
 
+    def is_modern(self, rid: int) -> bool:
+        """An entry is headed by a word of today as long as no old form of its words is known."""
+        return "not-reconstructed" in self.tags(rid)
+
     def is_page(self, rid: int) -> bool:
         return bool(self.flags[rid] & FLAG_ENTRY) and rid not in self.link
 
@@ -379,7 +383,9 @@ class Corpus:
             if self.is_language(rid):
                 return self.name(rid)
             name = self.languages[self.language[rid]]["name"]
-            return "Sanskrit" if name in SANSKRIT else name.replace("Indo-Aryan Kalasha", "Kalasha")
+            if name in SANSKRIT:
+                return "Indo-Aryan" if self.is_modern(rid) else "Sanskrit"
+            return name.replace("Indo-Aryan Kalasha", "Kalasha")
         names = [unquote(t.split(":", 1)[1]) for t in tags if ":" in t]
         return next((n for n in names if n in LOAN_TAG_NAMES), "Hindi" if "hin" in names else "")
 

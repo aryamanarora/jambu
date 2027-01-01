@@ -137,7 +137,8 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
             [("lexicon", "p. 3086")],
         )
 
-    def test_identical_text_blocks_coalesce_when_linked_forms_are_aliased(self):
+    def texts_of_joined_rows(self, *texts):
+        """The texts of the one word that two rows become which differ in nothing but their text."""
         con = sqlite3.connect(":memory:")
         build_static_db.build_base_schema(con)
         con.execute(
@@ -183,18 +184,25 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
                     fieldnames=["Form_ID", "Position", "Kind", "Format", "Content", "Source"],
                 )
                 writer.writeheader()
-                for form_id in ("pnur-a", "pnur-b"):
+                for form_id, text in zip(("pnur-a", "pnur-b"), texts):
                     writer.writerow({
-                        "Form_ID": form_id, "Position": "101435", "Kind": "etymology",
-                        "Format": "html", "Content": "<p>Same commentary.</p>",
-                        "Source": "nured[page 1435]",
+                        "Form_ID": form_id, "Position": "10", "Kind": "etymology",
+                        "Format": "text", "Content": text, "Source": "nured[page 1435]",
                     })
             aliases = build_static_db.load_lemmas(
                 con, forms, edges, {"Indo-Aryan": "Indo-Aryan", "PNur": "Nuristani"}
             )
 
         self.assertEqual(aliases, {"pnur-b": "pnur-a"})
-        self.assertEqual(con.execute("SELECT COUNT(*) FROM lemma_text").fetchone()[0], 1)
+        return con.execute("SELECT pos, content FROM lemma_text ORDER BY pos").fetchall()
+
+    def test_a_text_that_both_of_two_joined_rows_carry_is_kept_once(self):
+        self.assertEqual(self.texts_of_joined_rows("The same.", "The same."), [(10, "The same.")])
+
+    def test_joined_rows_keep_both_of_their_texts(self):
+        # Platts has two entries miśi 'fennel' that differ only in the entry to which they refer.
+        texts = ["= misi, or misī, q.v.", "corr. of mīshī, q.v."]
+        self.assertEqual(self.texts_of_joined_rows(*texts), list(zip((10, 11), texts)))
 
     def test_iranian_clades_and_historical_registry_style_languages(self):
         con = sqlite3.connect(":memory:")

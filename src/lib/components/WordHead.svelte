@@ -45,7 +45,9 @@
 		const pieces = cutWord(word.replace(/^\*/, ''), sounds.map(({ seg }) => seg.replace(/^\*/, '')));
 		return pieces && pieces.map((text, i) => ({ text, idx: sounds[i].idx }));
 	});
-	const sanskrit = $derived(!starred && /^(Sk|Indo-Aryan)$/.test(entry.language_id) ? devanagari(word) : null);
+	// an entry without an old form is headed by a word of today, which Devanagari would spell in another way
+	const attested = $derived(!starred && !(entry.tags ?? '').split(' ').includes('not-reconstructed'));
+	const sanskrit = $derived(attested && /^(Sk|Indo-Aryan)$/.test(entry.language_id) ? devanagari(word) : null);
 	const number = $derived(entryNumber(entry.id));
 	const label = $derived(relationLabel(entry).replace('Reflex of', 'From'));
 	/** a language is named where it is not that of the word before */

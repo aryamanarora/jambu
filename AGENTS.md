@@ -253,6 +253,10 @@ add up what something new takes on all pages of its kind.
   words”. They are headwords only if they are reconstructed or if another language has the word from there
   (`relation_of` in `scripts/build_static_db.py`). The variants of a word that comes from nothing have no
   older word either, so the lists put them beside it (`family_of` in `scripts/site_db.py`).
+- Jambu's own sets of cognates are headwords like those of Turner and the DEDR, and have the numbers j1, j2 and so
+  on. A headword with the tag `not-reconstructed`, in whichever list, is a word of today that heads its entry
+  because no old form is known (`older(rid).modern` in `src/lib/server/languages.ts`, `is_modern` in
+  `scripts/meaning_words.py`). No sound law starts from it, and it must not be called Sanskrit or written like it.
 - Several sources can have the same short name: eleven word lists are “Bailey 1908”. Where sources stand
   without their titles, `tellApart` in `query.ts` says what tells one from the others, the end of its title
   or its language. `SourceName.svelte` cuts a long name before its year and not after it.

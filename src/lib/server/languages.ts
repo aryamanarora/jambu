@@ -77,6 +77,7 @@ const TEXTS: [name: string, before: number, ...tags: string[]][] = [
 const IN_LEXICA = 'Sanskrit, only in lexica';
 const UNDATED = 'Sanskrit, undated';
 const RECONSTRUCTED = 'Reconstructed Indo-Aryan';
+const NO_OLD_FORM = 'Indo-Aryan, no old form known';
 const LOANS = [
 	'Loans from Indo-Aryan',
 	'Loans from Iranian, Arabic',
@@ -117,6 +118,8 @@ interface Older {
 	isLanguage: boolean;
 	/** the oldest texts that have it, if it is a Sanskrit word */
 	text: string | null;
+	/** it is a word of today at the head of an entry, because no old form is known */
+	modern: boolean;
 }
 export interface Source {
 	kind: string;
@@ -151,6 +154,7 @@ export const ancestry = () =>
 			return TEXTS.find(([, before]) => middle < before)![0];
 		}
 		const givingTag = tagsWith((tag) => (tag === 'loan-source' ? 1 : -1));
+		const modernTag = tagsWith((tag) => (tag === 'not-reconstructed' ? 1 : -1));
 		const loanTag = tagsWith((tag) => {
 			if (tag === 'loanword' || tag === 'borrowing') return '';
 			const name = /^(?:loan|borrowed):(.+)/.exec(tag)?.[1];
@@ -170,7 +174,8 @@ export const ancestry = () =>
 				word: word || (gloss ? `‘${oneLine(gloss)}’` : ''),
 				blank: !word,
 				isLanguage: givingTag(tags).length > 0,
-				text: language[rid] === sanskrit ? textOf(rid, tags) : null
+				text: language[rid] === sanskrit ? textOf(rid, tags) : null,
+				modern: modernTag(tags).length > 0
 			};
 			known.set(rid, found);
 			return found;
@@ -226,8 +231,8 @@ export const ancestry = () =>
 			}
 			if (!top) return { kind: built ? BUILT : UNLINKED, loan: false, from: 0, giver: '' };
 			if (!headword) return { kind: byRid.get(language[top])!.name, loan: false, from, giver: '' };
-			const { text, word } = older(headword);
-			return { kind: text ?? (word.startsWith('*') ? RECONSTRUCTED : UNDATED), loan: false, from, giver: '' };
+			const { text, word, modern } = older(headword);
+			return { kind: text ?? (modern ? NO_OLD_FORM : word.startsWith('*') ? RECONSTRUCTED : UNDATED), loan: false, from, giver: '' };
 		}
 		return { above, older, olderThan, sourceOf };
 	});
@@ -296,7 +301,7 @@ function collectAnew(id: string): Collected {
 		if (kind) kind.words++;
 		else byKind.set(name, { name, loan, words: 1 });
 	}
-	const first = [...TEXTS.map(([name]) => name), IN_LEXICA, UNDATED, RECONSTRUCTED];
+	const first = [...TEXTS.map(([name]) => name), IN_LEXICA, UNDATED, RECONSTRUCTED, NO_OLD_FORM];
 	const final = [...LOANS, BUILT, UNLINKED];
 	const placed = ({ name }: Kind) => (first.includes(name) ? first.indexOf(name) : final.includes(name) ? 200 + final.indexOf(name) : 100);
 	const kinds = [...byKind.values()].sort((a, b) => placed(a) - placed(b) || b.words - a.words);
@@ -315,7 +320,8 @@ function collectAnew(id: string): Collected {
 		list.rids.push(rid);
 		list.ids.push(rid ? idOf(rid) : '');
 		list.words.push(rid ? older(rid).word : '');
-		list.languages.push(nameOf(rid ? oldName(languages().get(language[rid])!) : String(key)));
+		const own = languages().get(language[rid])!;
+		list.languages.push(nameOf(!rid ? String(key) : older(rid).modern ? own.name : oldName(own)));
 		list.heirs.push(rid ? counts[rid] % COUNT_STEP : 0);
 		return list.ids.length - 1;
 	};

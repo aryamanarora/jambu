@@ -430,6 +430,8 @@ word('7', 'Indo-Aryan', 'ásyati', 'throws');
 word('pk_thrown', 'Pk', 'attʰa', 'thrown', '7'); // from asta, says old-forms.csv
 word('s_throw', 'S', 'asaṇu', 'to throw', '7'); // the page knows Sindhi, but the laws do not yet
 word('k_world', 'K', 'lūkʰ', 'people', '4');
+word('j1', 'Indo-Aryan', 'ṭakkar', 'collision', '', { Tags: 'not-reconstructed' }); // the word of a modern language, until the set has an old form
+word('h_collision', 'H', 'ṭakkar', 'collision', 'j1');
 word('d1', 'PDr', '*kay', 'hand');
 word('d2', 'PDr', '*kuẓ-ay', 'pit'); // guẓ- before ay or a, says dravidian-roots.csv
 word('ta_pit', 'Tamil', 'kuẓi', 'pit', 'd2', { Source: 'dedr' });
