@@ -34,7 +34,7 @@ import type { CrossFamilyComparison, Dialect, EntryTextBlock, Language, Lemma, R
 //
 // Nothing else is written into the files, and the types say so to everything that draws the page.
 
-const only = <T extends object, K extends keyof T>(from: T, keys: readonly K[]): Pick<T, K> =>
+export const only = <T extends object, K extends keyof T>(from: T, keys: readonly K[]): Pick<T, K> =>
 	Object.fromEntries(keys.filter((key) => from[key] !== undefined).map((key) => [key, from[key]])) as Pick<T, K>;
 
 const LANGUAGE = ['id', 'name', 'clade', 'long', 'lat', 'order', 'map_marker', 'lemma_count'] as const;
@@ -74,7 +74,7 @@ function languageOf(language: Language | undefined): PageLanguage | undefined {
 	if (!languages.has(language)) languages.set(language, placeOf(only(language, LANGUAGE)));
 	return languages.get(language);
 }
-const sourceOf = ({ id, short, source, ocr, locator }: Pick<Reference, 'id' | 'short' | 'source' | 'ocr' | 'locator'>): PageSource => ({
+export const sourceOf = ({ id, short, source, ocr, locator }: Pick<Reference, 'id' | 'short' | 'source' | 'ocr' | 'locator'>): PageSource => ({
 	id,
 	short: referenceLabel({ id, short, source }),
 	ocr: ocr ? 1 : 0,
@@ -98,7 +98,7 @@ const entryOf = (lemma: Lemma): PageEntry => ({
 			: null
 	}))
 });
-const datesOf = (dates: TextDates, texts = dates.texts): TextDates => ({ ...dates, texts: texts.map((text) => only(text, CITED)) });
+export const datesOf = (dates: TextDates, texts = dates.texts): TextDates => ({ ...dates, texts: texts.map((text) => only(text, CITED)) });
 const soundsOf = (segs: AlignSeg[]): AlignSeg[] => segs.map((one) => (hasName(one.change) ? one : { ...one, change: '' }));
 
 // ---- the questions -------------------------------------------------------------

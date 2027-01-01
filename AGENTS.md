@@ -16,9 +16,10 @@ SvelteKit 2 + **Svelte 5 runes** (`$state`/`$derived`/`$effect`/`$props`, `{#sni
 A finished page does without the browser's database wherever it can, because on a slow line its engine
 alone takes five seconds. What a page shows at once belongs into the page or into a small file beside it
 (`packedFile` and `pageFile` in `src/lib/pageFiles.ts`). The database starts with the first question: for
-the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`; a new
-page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
-finished page, and on a fast line a second after the page is done (`preloadDb`).
+the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`, with
+the addresses that need it; a new page of that kind belongs on that list), otherwise when somebody
+searches or opens a word without a finished page, and on a fast line a second after the page is done
+(`preloadDb`).
 
 Svelte takes a finished page over by the nodes that it finds there. If something is missing, it says “Failed
 to hydrate” in the console, throws the page away and draws it again, and nobody sees more than a flicker. So
@@ -27,9 +28,11 @@ are both empty do this (`tests/finishedPages.test.mjs`).
 
 The words of each finished word page stand in one of 2,048 files, `/entries/words/<n>.bin`.
 `src/lib/wordPage.ts` says what is in them, asks the same of the database where there is no file, and is
-what everything on that page reads. To show something new there, add the field to its lists. The files are
-made while the site is built by the questions of `query.ts` themselves, which `src/lib/server/answers.ts`
-then answers from `.dbwork/site.db`.
+what everything on that page reads. To show something new there, add the field to its lists. In the same
+way `src/lib/firstWords.ts` has what the list of all words and those of a source or a text show of a word:
+the words with which they begin are in a file beside the page (`first.bin`), and a search, another order
+and more words come from the database. All these files are made while the site is built by the questions of
+`query.ts` themselves, which `src/lib/server/answers.ts` then answers from `.dbwork/site.db`.
 
 A finished page names in its head what it will ask for, so that it is on its way while the scripts load
 (`early` in `src/hooks.server.ts`). The page of a meaning gets everything from `/concepts/<id>/words.bin`:
@@ -126,7 +129,7 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 Until the scripts and the words are there, it shows the head of the site, copied from a finished word page
 (`meanwhile` in `src/hooks.server.ts`).
 
-Every one of the 60,000 finished pages repeats `src/app.html`, where a line of 100 letters is 6 MB of the
+Every one of the 49,000 finished pages repeats `src/app.html`, where a line of 100 letters is 5 MB of the
 site. So it holds no remarks. Its script only sets the dark version before the first paint, for readers
 who chose it. A class such as `s31` in a finished page is the number of a component (`svelte.config.js`).
 What `load` returns in a `+page.server.ts` is stored twice more, in the page and in a `__data.json` beside
@@ -176,7 +179,8 @@ add up what something new takes on all pages of its kind.
 - Children of a node = `origin_lemma_id = ? AND relation IN ('reflex','borrowed')`.
 - Its page is a row of components that each show nothing if they have nothing: `WordHead`, `FamilyMap`,
   `Timeline`, `Derivation` (by the sound laws), `FamilyMeanings`, `FamilyWords`, `BuiltWords`, `WordNotes`,
-  `WordSources`. What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
+  `WordSources`. What scholars say (`WordNotes`) stands beside the map as far as there is room, and the longer
+  texts and the scans below (`besideMap` in `scholars.ts`). What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
   so that the letters of the headword, the map and the lists always agree.
 - **Page of a language.** `src/lib/server/languages.ts` collects it when the site is built. A small part is
   written into the page, and all words are one packed file (`words.bin`, 18 MB for all languages
@@ -215,21 +219,28 @@ add up what something new takes on all pages of its kind.
   a map of how often it occurs. A letter that is new in the data has to be added to the tables in
   `src/lib/transcription.ts`, or it stays out of the page without a word.
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
-  those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
+  those of a source (both through `AllWords.svelte`, see above), `/references` the sources. Each has a
   view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
   beside it and the counts below the map alike, and `addressedSearch` keeps that in the address and brings
   a reader back to the place they left.
 - What is found by a word comes in families: the old word with the most fitting words first, then the
   words that fit best and have no known origin (`byFamily` in `query.ts`, with the column `families` of the
-  site database). A typed word fits as in the search box (`src/lib/spelling.ts`); in a script other than
-  Latin it has to be spelled exactly.
+  site database). A typed word fits as in the search box (`src/lib/spelling.ts`), also in the scripts of
+  India, which `src/lib/scripts.ts` reads as they are spoken; in any other script, such as that of Urdu, it
+  has to be spelled exactly. Words, meanings and remarks are found by their beginning in an index
+  (`word_lex`, `gloss_lex`, `note_lex`), so a filter for anything else reads the text of every word.
 - A typed name of a language means that language, or else all of a branch or family (`namedLanguages` in
   `src/lib/branches.ts`). A few languages, such as ‘Dardic’, only hold words of which no more is known; their
   names mean the branch, and a link to one of them alone uses `languageAlone`.
 - `relation` is about older words, so a compound or a derived word that is only linked to the words that it is
   built from is `unlinked` there, like a word without any link. `FLAG_BUILT` tells the two apart. Only a word
   without it counts as “not linked yet” (`ANY_LINK` in `src/lib/dbCodec.ts`); the others are “Built from other
-  words”.
+  words”. They are headwords only if they are reconstructed or if another language has the word from there
+  (`relation_of` in `scripts/build_static_db.py`). The variants of a word that comes from nothing have no
+  older word either, so the lists put them beside it (`family_of` in `scripts/site_db.py`).
+- Several sources can have the same short name: eleven word lists are “Bailey 1908”. Where sources stand
+  without their titles, `tellApart` in `query.ts` says what tells one from the others, the end of its title
+  or its language. `SourceName.svelte` cuts a long name before its year and not after it.
 - A source shows the words that its list has (`ref_stats`). `lemma_count` in the table of references is
   higher: it also counts retired entries, and words of other sources that only have an article from it.
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,

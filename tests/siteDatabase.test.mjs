@@ -15,6 +15,7 @@ import { inflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { openEngine, openSite } from '../scripts/node_query.mjs';
+import { fromColumns } from '../src/lib/columns.ts';
 import { readsByColumn } from '../src/lib/pageCodec.ts';
 import { startsWord } from '../src/lib/match.ts';
 import { looseSpelling } from '../src/lib/spelling.ts';
@@ -51,6 +52,11 @@ link('4', '1', 'derived');
 word('5', 'Indo-Aryan', 'gr̥hā', '', { ...entry, Redirect: '1' }); // retired: points to 1
 word('d1', 'PDr', '*ghar-', 'hut', { Status: 'entry', Source: 'dedr[1]' });
 
+word('d2', 'PDr', '*paẓ-am', 'ripe fruit', { Status: 'entry', Source: 'dedr[2]' });
+word('t_fruit', 'Tamil', 'paṛ̆am', 'ripe fruit'); // pazham for most people
+link('t_fruit', 'd2', 'reflex');
+word('t_shield', 'Tamil', 'param', 'shield', { Status: 'unlinked' });
+
 word('h_house', 'H', 'ghar', 'house, home', { Native: 'घर', Phonemic: 'ɡʱər', Tags: 'm', Source: 'survey[p. 5];CDIAL', Description: 'also “family”' });
 link('h_house', '1', 'reflex');
 word('h_variant', 'H', 'ghara', 'house');
@@ -59,7 +65,7 @@ word('p_house', 'P', 'gharu', 'house', { Tags: 'm' });
 link('p_house', '1', 'reflex');
 word('p_variant', 'P', 'ghara', 'house');
 link('p_variant', 'p_house', 'variant');
-word('p_loan', 'P', 'makān-ghar', 'dwelling');
+word('p_loan', 'P', 'makān-ghar', 'dwelling', { Native: 'ਮਕਾਨ-ਘਰ' });
 link('p_loan', 'h_house', 'borrowed');
 word('t_hut', 'Tamil', 'kari', 'hut'); // Dravidian, but it has been compared with 1
 link('t_hut', 'd1', 'reflex');
@@ -74,6 +80,7 @@ link('h_lord', '1', 'component', 1);
 word('p_doubtful', 'P', 'garāṁ', 'village', { Status: 'unlinked' }); // only an alternative says it is formed from 1
 link('p_doubtful', '1', 'derived', '', 2);
 word('h_building', 'H', 'makān', 'house (building)', { Status: 'unlinked' });
+word('p_milk', 'P', 'ਦੁੱਧ', 'milk', { Status: 'unlinked' }); // its source has no other letters
 word('h_owner', 'H', 'makāndār', 'landlord', { Status: 'unlinked' }); // linked to no older word, but to that one
 link('h_owner', 'h_building', 'derived');
 word('h_owner2', 'H', 'makāndārin', 'landlady');
@@ -222,7 +229,7 @@ changes.prepare('INSERT INTO changes VALUES (?, ?)').run(
 );
 changes.close();
 
-const { queries } = await openSite(join(folder, 'pack'), { also: ['./wordPage'] });
+const { queries } = await openSite(join(folder, 'pack'), { also: ['./wordPage', './firstWords'] });
 const list = (mode, params = {}, more = {}) => queries.fetchLemmaList({ mode, params, ...more });
 /** Every row of a list, page by page. */
 async function wholeList(mode, params, more) {
@@ -244,7 +251,7 @@ const server = await (async () => {
 	const { outputFiles } = await build({
 		stdin: {
 			contents:
-				['db', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
+				['db', 'firstWords', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
 				"export { unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
@@ -517,6 +524,23 @@ test('the file with the words of a page says the same as the database', async ()
 	assert.equal(await queries.wordPage('no such word'), null);
 });
 
+test('the files with the first words of a list say the same as the database', async () => {
+	const inFile = (file) => fromColumns(JSON.parse(inflateRawSync(file)));
+	const same = (file, { rows }, name) => {
+		assert.ok(rows.length, name);
+		assert.deepEqual(inFile(file), fromColumns(queries.listFile(rows)), name);
+	};
+	const begins = { order: 'origin', offset: 0, limit: 100 };
+	for (const of of ['CDIAL', 'survey', 'dedr']) same(await server.listBegins({ of }), await queries.findWords(NO_SEARCH, { of, ...begins }), of);
+	const { start } = server.wordsPage();
+	same(await server.listBegins({ start }), await queries.findWords(NO_SEARCH, { start, ...begins }), 'all words');
+	for (const { text: textId } of server.allTextIds())
+		same(await server.textBegins(textId), await queries.fetchLemmaList({ mode: 'reflexes', textId, params: {}, withOrigin: true }), textId);
+	const house = inFile(await server.listBegins({ of: 'CDIAL' })).find(({ id }) => id === '1');
+	assert.deepEqual([house.word, house.language, house.references.map(({ id, short }) => [id, short])], ['gr̥há', { id: 'Indo-Aryan', name: 'Indo-Aryan' }, [['CDIAL', 'T1966']]]);
+	assert.deepEqual(inFile(await server.listBegins({ of: 'no such source' })), []);
+});
+
 test('the finished lists of headwords, words and sources have what the tables have', () => {
 	const { words: headwords, below } = server.unpackHeadwords(JSON.parse(inflateRawSync(server.headwordFile())));
 	const page = server.headwordsPage();
@@ -567,7 +591,8 @@ const heirs = Map.groupBy(current.filter((f) => parent.has(f.ID)), (f) => parent
 const heirsBelow = (id) => (heirs.get(id) ?? []).flatMap((f) => [f, ...heirsBelow(f.ID)]);
 const heirsAbroad = (f) => heirsBelow(f.ID).filter((heir) => heir.Language_ID !== f.Language_ID);
 const tagsOf = (f) => (f.Tags ?? '').split(' ');
-const isHeadword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
+// h_everyhouse is none: it is only built from 1, and no other language has it
+const isHeadword = (f) => (!parent.has(f.ID) && f.Status === 'entry') || ['s_run', 'i_run'].includes(f.ID);
 const isBuilt = (f) => edges.some((e) => e.Child_ID === f.ID && e.Rank === 1 && ['component', 'derived'].includes(e.Kind));
 const hasNoLink = (f) => f.Status === 'unlinked' && !isBuilt(f);
 const countBy = (list, key) => Object.fromEntries(Object.entries(Object.groupBy(list, key)).map(([name, rows]) => [name, rows.length]));
@@ -627,24 +652,19 @@ test('lists', async () => {
 });
 
 test('searches find what is there, with and without diacritics', async () => {
-	const lower = (text) => (text ?? '').toLowerCase();
 	const ways = [
-		[false, lower],
-		[true, (text) => unicodeSearchFold(text ?? '')]
+		['reflexes', false, (text) => (text ?? '').toLowerCase()],
+		['entries', true, (text) => unicodeSearchFold(text ?? '')]
 	];
-	for (const [relaxed, change] of ways) {
+	for (const [mode, relaxed, change] of ways) {
 		const has = (text, needle) => change(text).includes(change(needle));
+		const finds = async (search, test) =>
+			assert.deepEqual((await wholeList(mode, { ...search, relaxed })).sort(), idsWhere((f) => (!relaxed || isHeadword(f)) && test(f)), JSON.stringify(search));
 		// a word, its beginning, its middle, several words, across punctuation, and nothing at all
-		for (const gloss of ['water', 'WAT', 'ater', 'to water', 'water (pl', 'tree-t', 'arbol', 'árbol', ';', 'nowhere'])
-			assert.deepEqual((await wholeList('reflexes', { gloss, relaxed })).sort(), idsWhere((f) => has(f.Gloss, gloss)), `meaning ${gloss}`);
-		for (const notes of ['see fire', 'family”', 'ā', '“'])
-			assert.deepEqual((await wholeList('reflexes', { notes, relaxed })).sort(), idsWhere((f) => has(f.Description, notes)), `notes ${notes}`);
-		for (const form of ['ghar', 'gr̥', 'dha', 'dʰā', 'kʰ', '-12'])
-			assert.deepEqual((await wholeList('reflexes', { form, relaxed })).sort(), idsWhere((f) => has(f.Form, form)), `form ${form}`);
-		assert.deepEqual(
-			(await wholeList('reflexes', { origin: 'pā', relaxed })).sort(),
-			idsWhere((f) => parent.has(f.ID) && has(byId.get(parent.get(f.ID)).Form, 'pā'))
-		);
+		for (const gloss of ['water', 'WAT', 'ater', 'to water', 'water (pl', 'tree-t', 'arbol', 'árbol', ';', 'nowhere']) await finds({ gloss }, (f) => has(f.Gloss, gloss));
+		for (const notes of ['see fire', 'family”', 'ā', '“']) await finds({ notes }, (f) => has(f.Description, notes));
+		for (const form of ['ghar', 'gr̥', 'dha', 'dʰā', 'kʰ', '-12']) await finds({ form }, (f) => has(f.Form, form));
+		await finds({ origin: 'pā' }, (f) => parent.has(f.ID) && has(byId.get(parent.get(f.ID)).Form, 'pā'));
 	}
 	// the search box looks at everything a row shows
 	const found = await wholeList('entries', { word: 'householder' });
@@ -652,6 +672,12 @@ test('searches find what is there, with and without diacritics', async () => {
 	assert.ok((await wholeList('entries', { word: 'gharu', relaxed: true })).length === 0);
 	assert.ok((await wholeList('reflexes', { word: 'h_house' })).includes('h_house'), 'a public id');
 	assert.ok((await wholeList('reflexes', { word: 'Hindi' })).length >= idsWhere((f) => f.Language_ID === 'H').length, 'a language');
+	// the fields on the page of a text find the same as those of the list of all words
+	for (const [field, name, typed] of [['form', 'word', ['ghar', 'GRHA', 'घर']], ['gloss', 'meaning', ['wat', 'to water', 'tree-t', ';']], ['notes', 'note', ['see fire', 'ka']], ['origin', 'from', ['pa']]])
+		for (const text of typed) {
+			const { rows } = await queries.findWords({ ...NO_SEARCH, [name]: text }, { order: 'origin', offset: 0, limit: 20_000 });
+			assert.deepEqual((await wholeList('reflexes', { [field]: text, relaxed: true })).sort(), rows.map((row) => row.id).sort(), `${field} ${text}`);
+		}
 });
 
 test('words are found by the parts of their entries', async () => {
@@ -667,15 +693,20 @@ test('words are found by the parts of their entries', async () => {
 
 	for (const word of ['ghar', 'gaa', 'grha', 'makaa']) await finds({ word }, spelledLike(word));
 	// gaon, too, is a way to write gā̃o
+	await finds({ word: 'pazham' }, (f) => ['d2', 't_fruit'].includes(f.ID));
+	await finds({ word: 'param' }, spelledLike('param'));
 	await finds({ word: 'makaan' }, (f) => spelledLike('makaan')(f) || looseSpelling(f.Form) === looseSpelling('makaa'));
-	await finds({ word: 'घर' }, (f) => f.Native === 'घर');
+	// in another script, a word is also found by any part of what is written in that script
+	await finds({ word: 'घर' }, spelledLike('ghar'));
+	await finds({ word: 'ਘਰ' }, (f) => spelledLike('ghar')(f) || f.ID === 'p_loan');
+	await finds({ word: 'ਦੁੱਧ' }, (f) => f.ID === 'p_milk');
 	await finds({ word: '-12' }, (f) => f.Form.includes('-12'));
 	for (const meaning of ['water', 'wat', 'tree-t', 'arbol', 'house (b']) await finds({ meaning }, (f) => startsWord(meaning)(f.Gloss));
 	await finds({ language: 'punjabi' }, (f) => f.Language_ID === 'P');
 	await finds({ language: 'Sanskrit' }, (f) => f.Language_ID === 'Indo-Aryan');
 	await finds({ language: 'dravidian' }, (f) => ['PDr', 'Tamil'].includes(f.Language_ID));
 	await finds({ language: 'Ludhiana' }, (f) => tagsOf(f).includes('dialect:P:ludh:Ludhiana'));
-	await finds({ from: 'gr̥há [1]' }, (f) => parent.get(f.ID) === '1');
+	for (const from of ['gr̥há [1]', '1']) await finds({ from }, (f) => parent.get(f.ID) === '1');
 	await finds({ from: 'grha' }, (f) => parent.has(f.ID) && spelledLike('grha')(byId.get(parent.get(f.ID))));
 	await finds({ from: 'Proto-Dravidian' }, (f) => byId.get(parent.get(f.ID))?.Language_ID === 'PDr');
 	await finds({ kind: 'old' }, isHeadword);
@@ -691,8 +722,10 @@ test('words are found by the parts of their entries', async () => {
 	await finds({ meaning: 'fire', word: 'ka' }, (f) => cites(f, 'survey') && startsWord('fire')(f.Gloss) && spelledLike('ka')(f), { of: 'survey' });
 	await finds({}, (f) => cites(f, 'survey'), { of: 'survey' });
 	await finds({ word: 'icelandic' }, () => false);
-	const anywhere = (await find({ any: 'house' })).rows.map((row) => row.id);
-	for (const id of idsWhere((f) => startsWord('house')(f.Gloss))) assert.ok(anywhere.includes(id));
+	const anywhere = async (any) => (await find({ any })).rows.map((row) => row.id);
+	const [house, one] = await Promise.all(['house', '1'].map(anywhere));
+	for (const id of idsWhere((f) => startsWord('house')(f.Gloss))) assert.ok(house.includes(id));
+	for (const id of idsWhere((f) => f.ID === '1' || parent.get(f.ID) === '1')) assert.ok(one.includes(id), 'an entry by its number, and its words');
 	assert.equal((await find({ meaning: 'house' })).meaning.id, HOUSE, 'a meaning that has a page of its own');
 	assert.equal((await find({ meaning: 'householder' })).meaning, undefined);
 });
@@ -732,9 +765,24 @@ test('the found words come by their families, the closest first', async () => {
 	assert.deepEqual(counted(languages), countBy(found, (f) => f.Language_ID));
 	for (const { id, words } of sources) assert.equal(words, found.filter((f) => cites(f, id)).length);
 	assert.deepEqual(origins.map(({ words }) => words), sizes.slice(0, 8));
+	// a variant of a word that comes from nothing has no older word either
+	assert.deepEqual(ids(await find({ word: 'makandar' })), ['h_owner', 'h_owner2']);
+	assert.deepEqual((await queries.tallyWords({ ...NO_SEARCH, word: 'makandar' })).origins, []);
 	for (const { id, words, name } of origins) assert.deepEqual([families.filter((family) => family === id).length, byId.get(id).Form.normalize('NFC')], [words, name]);
 	const fromSurvey = await queries.tallyWords({ ...NO_SEARCH, meaning: 'water' }, 'survey');
 	assert.deepEqual(counted(fromSurvey.languages), countBy(found.filter((f) => cites(f, 'survey')), (f) => f.Language_ID));
+});
+
+test('sources of one name are told apart by the language of most of their words', async () => {
+	const book = { short: 'B1908', source: 'T\\. Grahame Bailey\\.\n*The Languages of the Northern Himalayas*\\.\nLondon, 1908\\.' };
+	const grammar = { ...book, id: 'dedr', source: 'George Grierson\\.\n*A Grammar*\\.\nLondon, 1908\\.' };
+	const apart = await queries.tellApart([{ ...book, id: 'CDIAL' }, grammar, { ...book, id: 'survey' }]);
+	const mostly = (source) => {
+		const [[most]] = Object.entries(countBy(current.filter((f) => cites(f, source)), (f) => f.Language_ID)).sort((a, b) => b[1] - a[1]);
+		return { H: 'Hindi', P: 'Punjabi' }[most] ?? most;
+	};
+	assert.deepEqual([...apart], [['CDIAL', mostly('CDIAL')], ['survey', mostly('survey')]]);
+	assert.equal(new Set(apart.values()).size, 2);
 });
 
 test('the search box finds headwords and their descendants, however they are typed', async () => {
@@ -743,9 +791,12 @@ test('the search box finds headwords and their descendants, however they are typ
 	assert.equal(headCount, 3, 'the retired gr̥hā is not among them');
 	assert.deepEqual(heads.map((h) => h.exact), [true, false, false]);
 
+	const fruit = await queries.suggestWords('pazham');
+	assert.deepEqual([fruit.heads.map((h) => h.old), fruit.later.map((h) => h.word)], [['*paẓ-am'], ['paṛ̆am']]);
+
 	// a headword and descendants of others can be spelled alike
 	const ghar = await queries.suggestWords('ghar');
-	assert.deepEqual(ghar.heads.map((h) => h.id), ['d1', 'h_everyhouse']);
+	assert.deepEqual(ghar.heads.map((h) => h.id), ['d1']);
 	const [first, second] = ghar.later;
 	assert.deepEqual(first, { id: '1', old: 'gr̥há', word: 'ghar', gloss: 'house', language: 'Hindi', languages: 1, loan: false, exact: true });
 	assert.deepEqual([second.word, second.languages], ['ghara', 2], 'then longer words, the most widespread first');
@@ -754,7 +805,17 @@ test('the search box finds headwords and their descendants, however they are typ
 	assert.deepEqual(await loans('makaan-ghar'), [['makān-ghar', true]]);
 	assert.deepEqual(await loans('gharpati'), [['gharpati', false]]);
 	assert.deepEqual((await queries.suggestWords('gh')).later, [], 'two letters are too few to guess the rest');
-	assert.deepEqual(await queries.suggestWords('घर'), { heads: [], headCount: 0, later: [], laterCount: 0 });
+	assert.deepEqual(await queries.suggestWords('گھر'), { heads: [], headCount: 0, later: [], laterCount: 0 });
+
+	assert.deepEqual((await queries.suggestWords('griha')).heads.map((h) => h.old), ['gr̥há', 'gr̥hapati', 'gr̥hagr̥ha']);
+	assert.deepEqual([await loans('gari'), await loans('கரி')], [[['kari', false]], [['kari', false]]], 'Tamil as it is spoken, and in its script');
+	const ownScript = await queries.suggestWords('घर');
+	assert.deepEqual([ownScript.headCount, ownScript.laterCount], [ghar.headCount, ghar.laterCount]);
+	assert.deepEqual(ownScript.later.slice(0, 2).map((h) => [h.word, h.exact]), [['ghara', true], ['ghar', true]], 'with or without the last vowel');
+	const numbered = async (typed) => (await queries.suggestNumbered(typed)).map((h) => [h.id, h.old, h.languages]);
+	assert.deepEqual(await numbered('1'), [['1', 'gr̥há', 2], ['d1', '*ghar-', 1]]);
+	assert.deepEqual([await numbered('D1 '), await numbered('7'), await numbered('ghar')], [[['d1', '*ghar-', 1]], [], []]);
+	assert.deepEqual(await numbered('5'), [['5', 'gr̥hā', 0]], 'the page of a retired entry leads on to the one that took its place');
 });
 
 test('the search box finds the headwords behind a meaning', async () => {

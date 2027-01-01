@@ -14,6 +14,10 @@ export function unicodeSearchFold(value: string): string {
 		.replaceAll('ı', 'i');
 }
 
+/** The words of a text, folded, each once. `gloss_lex` and `note_lex` list them for all meanings and notes:
+ *  scripts/site_db.py finds them in the same way, and scripts/verify_site_db.mjs compares the two. */
+export const foldedWords = (text: string): string[] => [...new Set(unicodeSearchFold(text).split(/[^\p{L}\p{N}]+/u))].filter(Boolean);
+
 export function unicodeSearchIncludes(value: string, query: string, relaxed = false): boolean {
 	return relaxed
 		? unicodeSearchFold(value).includes(unicodeSearchFold(query))

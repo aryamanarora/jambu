@@ -64,6 +64,16 @@ const escapeText = (value: string) =>
 		.replaceAll('"', '&quot;')
 		.replaceAll("'", '&#39;');
 
+/** An article as HTML, in which no line ends after the hyphen of a suffix (-u) or before the number of a word (pád-²). */
+export function article(content: string, format: 'html' | 'markdown' | 'text'): string {
+	const html = format === 'markdown' ? md(content) : format === 'text' ? escapeText(content) : safe(content);
+	// <b>muḍḍha-</b>¹, any other tag, which stays as it is, -<i>u</i> or -ā, and -²
+	return html.replace(
+		/<(\w+)>[^<\s]*-<\/\1>[¹²³⁴-⁹]+|<[^>]*>|(^|[\s(])(-(?:<(\w+)>[^<\s]+<\/\4>|\p{L}[^<\s]*))|-[¹²³⁴-⁹]+/gu,
+		(all, _, before: string = '', whole: string = all) => (/^<.*>$/.test(all) ? all : `${before}<span class="unbroken">${whole}</span>`)
+	);
+}
+
 export type HighlightQuery = string | Array<string | null | undefined> | null | undefined;
 
 function highlightValues(query: HighlightQuery): string[] {
@@ -208,11 +218,14 @@ export function referenceLabel(reference: {
 		return parts.at(-1) ?? '';
 	};
 	// An institution goes by its name and not by the last word of it, but without what it is for:
-	// "Living Tongues Institute for Endangered Languages" is "Living Tongues Institute".
+	// "Living Tongues Institute for Endangered Languages" is "Living Tongues Institute", and the
+	// "Office of the Registrar General" is the "Registrar General".
 	const name = single ? '' : authorLine.split(',')[0];
+	const office = name.match(/^Office of the (.+)/)?.[1];
 	const head = name.match(/^(.+?) (?:for|of) /)?.[1];
 	let authors = '';
-	if (head && !head.includes(' and ')) authors = head.includes(' ') ? head : name;
+	if (office) authors = office;
+	else if (head && !head.includes(' and ')) authors = head.includes(' ') ? head : name;
 	else if (/ (?:Foundation|Project|Garden|Editors)$/.test(name)) authors = name;
 	else if (people.length === 1) authors = surname(people[0]);
 	else if (people.length === 2) authors = `${surname(people[0])} & ${surname(people[1])}`;

@@ -11,7 +11,8 @@
 import Database from 'better-sqlite3';
 import * as compact from './compact_codec.ts';
 import * as site from '../src/lib/dbCodec.ts';
-import { looseSpelling } from '../src/lib/spelling.ts';
+import { wordKeys, wordSpellings } from '../src/lib/spelling.ts';
+import { foldedWords } from '../src/lib/unicodeSearch.ts';
 
 const [compactPath, sitePath] = process.argv.slice(2);
 if (!compactPath || !sitePath) {
@@ -70,6 +71,7 @@ const brief = new Array(count + 1); // rid → what links repeat of a word
 const redirected = new Set();
 const taggedLoans = new Set();
 const families = [];
+const variants = [];
 const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [value]);
 {
 	const rows = each(now, `SELECT ${site.LEM_COLUMNS} FROM lem ORDER BY rid`);
@@ -99,6 +101,7 @@ const append = (map, key, value) => map.get(key)?.push(value) ?? map.set(key, [v
 		if (link === null) for (const source of new Set(citations.map(([source]) => source))) append(wordsOfSource, source, rid);
 		if (flags & site.FLAG_ENTRY && link === null) listed.push(rid);
 		families.push(origin !== null ? ridOf[origin] : flags & site.FLAG_ENTRY ? rid : 0);
+		if ((flags & site.RELATION) === site.REL_VARIANT) variants.push(rid);
 		if (link !== null) redirected.add(rid);
 		if (tagset !== null && oldTagset.get(tagset).some((tag) => tag === 'loanword' || tag.startsWith('loan:'))) taggedLoans.add(rid);
 	}
@@ -347,13 +350,29 @@ report('cited texts');
 	compare(wordsOfLanguage, 'lang_lex', (rid) => rid);
 	compare(wordsOfSource, 'ref_lex', (rid) => newRef.get(rid));
 	compare(new Map([[0, listed]]), 'entry_lex', (owner) => owner);
+	for (const rid of variants) if ((brief[brief[rid][4]][6] & site.RELATION) === site.REL_UNLINKED) families[rid - 1] = 0;
 	same(families, all(now, 'SELECT data FROM families ORDER BY part').flatMap(([data]) => site.readFamilies(data)), () => 'families');
-	for (const [text, name] of [['gloss', 'gloss'], ['notes', 'note']]) {
-		const rows = new Map();
-		for (const [rid, value] of each(now, `SELECT rid, ${text} FROM lem_gloss WHERE ${text} != '' ORDER BY rid`))
-			for (const word of new Set(value.split(site.NOT_IN_WORDS))) if (word) append(rows, word, rid);
-		const words = mapOf(now, `SELECT rid, word FROM ${name}_words`);
-		compare(rows, `${name}_lex`, (rid) => words.get(rid));
+	const [flags, tagged] = [[], new Map()];
+	for (const [rid, flag, tags] of each(now, 'SELECT rid, flags, tags FROM lem_core ORDER BY rid')) {
+		flags.push(flag);
+		for (const tag of site.readVarints(tags)) append(tagged, tag, rid);
+	}
+	same(flags, all(now, 'SELECT data FROM flags ORDER BY part').flatMap(([data]) => site.readVarints(data)), () => 'flags');
+	compare(tagged, 'tag_lex', (tag) => tag);
+	// the keys by which searches find words
+	for (const [index, text, table, keysOf] of [
+		['word_lex', 'word', 'lem_word', wordKeys],
+		['gloss_lex', 'gloss', 'lem_gloss', foldedWords],
+		['note_lex', 'notes', 'lem_gloss', foldedWords]
+	]) {
+		const wanted = new Map();
+		for (const [rid, value] of each(now, `SELECT rid, ${text} FROM ${table} WHERE ${text} != '' ORDER BY rid`))
+			for (const key of keysOf(value)) append(wanted, key, rid);
+		const found = new Map();
+		for (const [key, data] of each(now, `SELECT word, data FROM ${index} ORDER BY word, part`))
+			for (const rid of site.readDeltas(data)) append(found, key, rid);
+		same(wanted.size, found.size, () => `keys in ${index}`);
+		for (const [key, rids] of wanted) same(rids, found.get(key), () => `${index} of ${key}`);
 	}
 	// the headword list repeats columns of its words
 	for (const table of ['heads', 'heads_more']) {
@@ -394,14 +413,16 @@ report('lists');
 		const head = word && lang && !redirected.has(rid) && headword(rid);
 		if (!head) continue;
 		if (rid !== head) append(descendants, head, rid);
-		const spelling = looseSpelling(word);
-		if (spelling) append(words, `${spelling} ${head}`, rid);
+		for (const spelling of wordSpellings(word)) append(words, `${spelling} ${head}`, rid);
 	}
 	for (const [spelling, head, word, lang, langs, loan, size, id, old] of each(now, 'SELECT * FROM spellings')) {
 		const rids = words.get(`${spelling} ${head}`) ?? [];
 		const later = rids.filter((rid) => rid !== head);
 		const at = (name) => () => `${name} of the spelling ${spelling} of ${idOf[head]}`;
-		same(true, (later.length ? later : rids).some((rid) => brief[rid][1] === word && brief[rid][3] === lang), at('word'));
+		const withWord = new Map();
+		for (const rid of later.length ? later : rids) append(withWord, brief[rid][1], rid);
+		same(true, !!withWord.get(word)?.some((rid) => brief[rid][3] === lang), at('word'));
+		same(Math.max(...[...withWord.values()].map(languages)), languages(withWord.get(word) ?? []), at('most widespread word'));
 		same([languages(later), Number(later.length > 0 && later.every(borrowed))], [langs, loan], at('languages and loans'));
 		same(rids.length === later.length ? null : languages(descendants.get(head) ?? []), size, at('size'));
 		if (id !== null) same([idOf[head], brief[head][1]], [id, old], at('headword'));

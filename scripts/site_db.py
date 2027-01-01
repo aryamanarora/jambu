@@ -41,14 +41,17 @@ differences between sorted values, zigzag marks a signed first value):
   id_lookup  hash bucket → (check bits, rid) pairs, to find a rid from a public id
   aliases    (prefix, first number) → (number deltas, rid deltas) for retired "<prefix>-<n>" ids
   aliases_misc  every other retired id
-  lang_lex, ref_lex, entry_lex   the rids of one language, of one source, and of the headword
-             list (owner 0) in display order, 4096 per row; key = owner * 4096 + part
+  lang_lex, ref_lex, tag_lex, entry_lex   the rids of one language, of one source, with one tag, and
+             of the headword list (owner 0) in display order, 4096 per row; key = owner * 4096 + part
+  flags      4096 consecutive rids → the flags of each, once more, for filters that only ask for them
   families   4096 consecutive rids → the family of each: the headword it comes from or, if it is a
-             headword without an origin, itself. 0 stands for none, and v > 0 for the last family in
-             this row plus the signed number zigzag(v - 1)
-  gloss_words, note_words   every word in the meanings and in the notes, in alphabetical order. A
-             word is whatever stands between ASCII spaces and punctuation, as written
-  gloss_lex, note_lex   the rids whose meaning or note has a word, like lang_lex (owner = the word)
+             headword without an origin, itself. A variant of a word that comes from nothing has none
+             either. 0 stands for none, and v > 0 for the last family in this row plus the signed
+             number zigzag(v - 1)
+  word_lex   loose spelling or, for a word in another script, what is written → the rids of the
+             words that are spelled so, 1000 per row
+  gloss_lex, note_lex   the same for the single words in the meanings and in the notes, without case
+             and accents. A word is whatever stands between characters that are no letters or digits
   lang_stats  per language: how many words it has and how many of them are linked to nothing, its tags,
              its sources and the languages its words come from (both with counts)
   ref_stats   per source: how many words cite it, and the languages they belong to
@@ -79,8 +82,8 @@ differences between sorted values, zigzag marks a signed first value):
   root_langs  per ancestor language, for each of its headwords that has no origin itself: how many
              languages have a reflex of it, then which
   spellings  (loose spelling, headword) → what a search box shows of the headword's descendants that
-             are spelled so: the usual spelling (`word`) in the best recorded of their languages
-             (`lang_rid`), how many languages have it (`langs`), and whether all of them borrowed it
+             are spelled so: how many languages have them (`langs`), the most widespread one (`word`),
+             the best recorded language that has it (`lang_rid`), and whether all of them are borrowed
              (`loan`). `size` is set where the headword itself is spelled so: how many languages have
              a descendant of it. The headword's id, the headword (`old`) and the meaning are here
              too, except for the many spellings that a single language has
@@ -122,6 +125,8 @@ from compact_db import (  # noqa: E402
 PAGE_SIZE = 16384
 ID_CHUNK = 256
 LIST_PART = 4096
+# So many rids take less than a quarter of a page, which SQLite needs to keep a row of an index in one piece.
+INDEX_PART = 1000
 SLOTS = 4096
 # Words at most this many rows apart are usually in the same block of every table, or in neighbours.
 NEAR = 200
@@ -130,7 +135,6 @@ CHECK_BITS = 14
 IDS_PER_BUCKET = 200
 SEP = "\x1f"
 GLOSS_LENGTH = 48
-NOT_IN_WORDS = re.compile(r"[\x00-/:-@\[-`{-\x7f]+")
 ADDENDUM = "<!--addendum-->"
 
 REL_REFLEX, REL_VARIANT, REL_BORROWED, REL_UNLINKED = 1, 2, 3, 4
@@ -286,6 +290,20 @@ SAME = [
 ]
 
 
+WRITTEN_ZH = re.compile("ṛ\u0306|ɻ")  # Tamil paṛ̆am is pazham for most people
+
+
+def word_spellings(word: str) -> set[str]:
+    """The spellings by which a word is found; mirrors wordSpellings in src/lib/spelling.ts."""
+    return {loose_spelling(word), loose_spelling(WRITTEN_ZH.sub("z", word))} - {""}
+
+
+def word_keys(word: str) -> set[str]:
+    """What `word_lex` lists a word under; mirrors wordKeys in src/lib/spelling.ts."""
+    written = {unicodedata.normalize("NFC", word).strip()} if any(map(str.isalpha, word)) else set()
+    return word_spellings(word) or written
+
+
 def loose_spelling(word: str) -> str:
     """A word as somebody may type it who has no special letters; mirrors looseSpelling in
     src/lib/spelling.ts, which explains it."""
@@ -294,8 +312,25 @@ def loose_spelling(word: str) -> str:
     for pattern, typed in SAME:
         plain_ = pattern.sub(typed, plain_)
     if len(plain_) > 3:
-        plain_ = re.sub("[nm](?=[b-df-hj-km-np-tv-z])", "", plain_)
+        plain_ = re.sub("[nm](?=[b-df-hj-km-np-qs-tv-z])", "", plain_)
     return plain_.strip()
+
+
+class InWords(dict):
+    """For str.translate: marks go, and whatever is neither a letter nor a digit becomes a space."""
+
+    def __missing__(self, code: int) -> int | str | None:
+        kind = unicodedata.category(chr(code))[0]
+        self[code] = None if kind == "M" else code if kind in "LN" else " "
+        return self[code]
+
+
+IN_WORDS = InWords({ord("ɡ"): "g", ord("ı"): "i"})
+
+
+def folded_words(text: str) -> set[str]:
+    """The words of a text without case and accents; mirrors foldedWords in src/lib/unicodeSearch.ts."""
+    return set(unicodedata.normalize("NFKD", text).lower().translate(IN_WORDS).split())
 
 
 def short_gloss(gloss: str | None) -> str:
@@ -349,12 +384,13 @@ CREATE TABLE aliases (
 CREATE TABLE aliases_misc (alias TEXT PRIMARY KEY, rid INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE lang_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE ref_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE tag_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE entry_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE families (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
-CREATE TABLE gloss_words (rid INTEGER PRIMARY KEY, word TEXT NOT NULL);
-CREATE TABLE gloss_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
-CREATE TABLE note_words (rid INTEGER PRIMARY KEY, word TEXT NOT NULL);
-CREATE TABLE note_lex (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE flags (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE word_lex (word TEXT, part INTEGER, data BLOB NOT NULL, PRIMARY KEY (word, part)) WITHOUT ROWID;
+CREATE TABLE gloss_lex (word TEXT, part INTEGER, data BLOB NOT NULL, PRIMARY KEY (word, part)) WITHOUT ROWID;
+CREATE TABLE note_lex (word TEXT, part INTEGER, data BLOB NOT NULL, PRIMARY KEY (word, part)) WITHOUT ROWID;
 CREATE TABLE lang_stats (
     lang_rid INTEGER PRIMARY KEY, forms INTEGER NOT NULL, unlinked INTEGER NOT NULL,
     tags BLOB NOT NULL, refs BLOB NOT NULL, origins BLOB NOT NULL
@@ -779,17 +815,35 @@ def build(source: str, target: str) -> None:
     many("INSERT INTO lang_lex VALUES (?,?)", (r for k in sorted(lex_of) for r in list_rows(k, lex_of[k])))
     entries = [r for r in range(1, n + 1) if flags_of[r] & FLAG_ENTRY and not redirect[r]]
     many("INSERT INTO entry_lex VALUES (?,?)", list_rows(0, entries))
+    tagged: dict[int, list[int]] = defaultdict(list)
+    for rid, tags in out.execute("SELECT rid, tags FROM lem_core WHERE tags IS NOT NULL ORDER BY rid"):
+        for tag in read_varints(tags):
+            tagged[tag].append(rid)
+    many("INSERT INTO tag_lex VALUES (?,?)", (r for k in sorted(tagged) for r in list_rows(k, tagged[k])))
+
+    def family_of(rid: int) -> int:
+        origin, relation = origin_of[rid], flags_of[rid] & 7
+        if not origin:
+            return rid if flags_of[rid] & FLAG_ENTRY else 0
+        return 0 if relation == REL_VARIANT and flags_of[origin] & 7 == REL_UNLINKED else origin
 
     def family_rows():
         for part, start in enumerate(range(1, n + 1, LIST_PART)):
             data, last = bytearray(), 0
             for rid in range(start, min(start + LIST_PART, n + 1)):
-                family = origin_of[rid] or (rid if flags_of[rid] & FLAG_ENTRY else 0)
+                family = family_of(rid)
                 put_varint(data, 1 + zigzag(family - last) if family else 0)
                 last = family or last
             yield part, bytes(data)
 
     many("INSERT INTO families VALUES (?,?)", family_rows())
+    many(
+        "INSERT INTO flags VALUES (?,?)",
+        (
+            (part, varints(flags_of[start : min(start + LIST_PART, n + 1)]))
+            for part, start in enumerate(range(1, n + 1, LIST_PART))
+        ),
+    )
     origin_langs: dict[int, Counter[int]] = defaultdict(Counter)
     for rid in range(1, n + 1):
         if lang_of[rid] and origin_of[rid] and flags_of[rid] & 7 in (REL_REFLEX, REL_BORROWED):
@@ -818,17 +872,26 @@ def build(source: str, target: str) -> None:
         ref_stats.append((ref_no[old], len(rids), ref_langs[old]))
     many("INSERT INTO ref_stats VALUES (?,?,?)", ref_stats)
 
-    # 10. The words that meanings and notes consist of, so that a search need not read all of them.
-    for column, name in ("gloss", "gloss"), ("notes", "note"):
+    # 10. Words by their spelling, and by the words in their meanings and notes, so that a search need
+    #     not read all of them.
+    for index, column, table, parts_of in (
+        ("word_lex", "word", "lem_word", word_keys),
+        ("gloss_lex", "gloss", "lem_gloss", folded_words),
+        ("note_lex", "notes", "lem_gloss", folded_words),
+    ):
         rows_with: dict[str, list[int]] = defaultdict(list)
-        for rid, text in out.execute(f"SELECT rid, {column} FROM lem_gloss WHERE {column} != '' ORDER BY rid"):
-            for word in set(NOT_IN_WORDS.split(text)):
-                if word:
-                    rows_with[word].append(rid)
-        words = sorted(rows_with)
-        many(f"INSERT INTO {name}_words VALUES (?,?)", enumerate(words, 1))
-        many(f"INSERT INTO {name}_lex VALUES (?,?)", (r for k, w in enumerate(words, 1) for r in list_rows(k, rows_with[w])))
-        log(f"{len(words):,} different words in {column}")
+        for rid, text in out.execute(f"SELECT rid, {column} FROM {table} WHERE {column} != '' ORDER BY rid"):
+            for word in parts_of(text):
+                rows_with[word].append(rid)
+        many(
+            f"INSERT INTO {index} VALUES (?,?,?)",
+            (
+                (word, part, deltas(rows_with[word][start : start + INDEX_PART]))
+                for word in sorted(rows_with)
+                for part, start in enumerate(range(0, len(rows_with[word]), INDEX_PART))
+            ),
+        )
+        log(f"{len(rows_with):,} keys in {index}")
 
     # 11. Texts, next to each other in word order. One that repeats an earlier text points to it.
     old_content = dict(src.execute("SELECT rowid, txt FROM text_contents"))
@@ -1010,11 +1073,7 @@ def build(source: str, target: str) -> None:
 
     # 15. How headwords and their descendants are spelled, for the search box.
     loan_tags = {no for old, no in tag_no.items() if tag_text[old - 1] == "loanword" or tag_text[old - 1].startswith("loan:")}
-    tagged_loan = {
-        rid
-        for rid, tags in out.execute("SELECT rid, tags FROM lem_core WHERE tags IS NOT NULL")
-        if not loan_tags.isdisjoint(read_varints(tags))
-    }
+    tagged_loan = {rid for no in loan_tags for rid in tagged[no]}
 
     def headword(rid: int) -> int:
         """The word itself if it is listed as a headword, or the nearest one that it comes from; 0 if none."""
@@ -1028,6 +1087,10 @@ def build(source: str, target: str) -> None:
             rid = origin_of[rid]
         return rid in tagged_loan or flags_of[rid] & 7 == REL_BORROWED
 
+    def recorded(lang: int) -> tuple[int, int]:
+        """How well a language is recorded, by its number of words."""
+        return len(lex_of[lang]), -lang
+
     gloss_of = dict(out.execute("SELECT rid, gloss FROM lem_gloss WHERE gloss IS NOT NULL"))
     descendant_langs: dict[int, set[int]] = defaultdict(set)
     spelled: dict[tuple[str, int], list[int]] = defaultdict(list)  # (spelling, headword) → words
@@ -1036,7 +1099,7 @@ def build(source: str, target: str) -> None:
             continue
         if rid != head:
             descendant_langs[head].add(lang_of[rid])
-        if spelling := loose_spelling(word_of[rid]):
+        for spelling in word_spellings(word_of[rid]):
             spelled[spelling, head].append(rid)
     spelling_rows = []
     for (spelling, head), rids in spelled.items():
@@ -1045,14 +1108,19 @@ def build(source: str, target: str) -> None:
         langs = {lang_of[rid] for rid in later}
         word, lang, loan = word_of[head], lang_of[head], 0
         if later:
-            lang = max(langs, key=lambda lang_: (len(lex_of[lang_]), -lang_))
-            word = Counter(word_of[rid] for rid in later if lang_of[rid] == lang).most_common(1)[0][0]
+            at: dict[str, set[int]] = defaultdict(set)
+            for rid in later:
+                at[word_of[rid]].add(lang_of[rid])
+            word = max(at, key=lambda word_: (len(at[word_]), max(map(recorded, at[word_])), word_))
+            lang = max(at[word], key=recorded)
             loan = int(all(map(borrowed, later)))
         about: tuple = (None, None, None)
         if size is not None or len(langs) > 1:
             own = size is not None and gloss_of.get(head)
             meanings = Counter(short_gloss(gloss_of.get(rid)) for rid in ([head] if own else rids))
-            meaning = max(meanings, key=lambda g: (g != "", meanings[g], -len(g), g))
+            # Tamil vīṭu is a house, although most words that are spelled like it mean ‘to leave’
+            of_word = {short_gloss(gloss_of.get(rid)) for rid in rids if word_of[rid] == word} - {""}
+            meaning = max(of_word & meanings.keys() or meanings, key=lambda g: (g != "", meanings[g], -len(g), g))
             about = (id_of[head], word_of[head], meaning)
         spelling_rows.append((spelling, head, word, lang, len(langs), loan, size, *about))
     many("INSERT INTO spellings VALUES (?,?,?,?,?,?,?,?,?,?)", sorted(spelling_rows, key=lambda row: row[:2]))

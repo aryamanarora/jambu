@@ -1,8 +1,8 @@
 # Jambu (static)
 
 A static, **GitHub Pages–hostable** rebuild of the [Jambu](https://arxiv.org/abs/2306.02514)
-etymological dictionary of South Asian languages (40,233 entries / 430,038 reflexes / 1,458,447
-words / 607 languages / 916 references in version 47). No server, no Heroku — the browser runs
+etymological dictionary of South Asian languages (32,480 entries / 430,038 reflexes / 1,458,447
+words / 607 languages / 916 references in version 48). No server, no Heroku — the browser runs
 SQLite itself and fetches only the parts of the database that a page needs.
 
 ## How it works
@@ -13,8 +13,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
   (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a page would
   otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
-  cuts them into about 16,500 compressed blocks (115 MB in all for version 47), served as a few static
-  files that the browser reads in small ranges. The first question fetches 153 KB of it and the engine
+  cuts them into about 17,000 compressed blocks (120 MB in all for version 48), served as a few static
+  files that the browser reads in small ranges. The first question fetches 155 KB of it and the engine
   (0.5 MB); a word without a finished page usually needs 150 to 250 KB more.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
   from those blocks. When a query touches one that is missing, it is fetched and the query runs
@@ -28,18 +28,20 @@ SQLite itself and fetches only the parts of the database that a page needs.
   it does. The changes stay in that browser, and the page can copy them in the form of those files.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
-    `/entries/[id]` (49k), `/languages/[id]` (3,122 with dialects), `/references/[id]` (916),
+    `/entries/[id]` (40k), `/languages/[id]` (3,122 with dialects), `/references/[id]` (916),
     `/concepts/[id]` (3,431) and `/texts/[id]` (1,519) — each carries its headword, gloss, `<title>`,
     and meta so crawlers see content without JS. The page of a word gets the words that come from it
-    from a packed file that it shares with some 25 others (`/entries/words/[n].bin`, 25 KB on average),
+    from a packed file that it shares with some 20 others (`/entries/words/[n].bin`, 25 KB on average),
     and the page of a meaning its words from one of its own (`/concepts/[id]/words.bin`, 3.5 KB).
     The page of a language reads all its words from one packed file as well,
     `/languages/[id]/words.bin`, and searches them without the database. So
     does the list of the headwords (`/entries/words.bin`, 0.9 MB), and the page of the isoglosses fetches
-    one file for each way to compare the languages (`/isoglosses/Indo-Aryan.bin`, 0.14 MB).
+    one file for each way to compare the languages (`/isoglosses/Indo-Aryan.bin`, 0.14 MB). The lists of all
+    words, of a source and of a text have the words with which they begin in a small file
+    (`/references/[id]/first.bin`, 3 KB), and take everything else from SQLite.
   - **Client-rendered**, served the `404.html` SPA fallback: the 1.4 million other `/entries/[id]`, from
     SQLite, and `/languages/[one]/[other]`, which compares any two languages from the packed files of
-    both. The words in the lists of all words (`/reflexes`) and of a source come from SQLite as well.
+    both.
 
 ## Develop
 
@@ -207,6 +209,8 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   Earth by `scripts/coast.py`.
 - `src/lib/areas.ts` — the land that each language gets on a map, where its word stands, and which
   neighbours form a region. `mapPaint.ts` draws it, for the large maps and for the small ones.
+- `src/lib/spelling.ts` — what counts as the same word when somebody types it without Jambu’s letters, in all
+  searches; `scripts/site_db.py` lists the words by the same rules. `scripts.ts` reads the scripts of India.
 - `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
   what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
   timeline that no dictionary cites from a text, and the languages on the timeline of `/languages`.
@@ -232,12 +236,14 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 ## Notes
 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
-  words of db-v40, pages opened just as fast. The first search in the list of all words reads the text
-  of every one, so it does grow with the corpus: at 50 Mbit/s it takes 3.9 seconds with version 47 of
-  the data and took 3.1 with version 46.
-- The finished site is 0.70 GB with 1.65 million words. Half of that are the word pages and the files
-  with their words, a fifth the database, and a seventh the pages of the meanings. There are 60,000 pages,
-  so what all of them repeat adds up: 0.39 GB, if they named forty small scripts and style sheets each,
+  words of db-v40, pages opened just as fast. A search in the list of all words looks up what was typed
+  in an index of the words, their meanings or their remarks (`word_lex`, `gloss_lex` and `note_lex`), and
+  reads 0.4 to 1 MB the first time. Only a word in a script that is not read here, such as that of Urdu, is
+  looked for in all that is written beside the words (3 MB), and so is one in a script of India that is found
+  fewer than ten times.
+- The finished site is 0.61 GB with 1.46 million words. Nearly half of that are the word pages and the
+  files with their words, a fifth the database, and a sixth the pages of the meanings. There are 49,000
+  pages, so what all of them repeat adds up: 0.3 GB, if they named forty small scripts and style sheets each,
   held the rows of the “More” menu, kept their indentation and had Svelte’s long names for components.
   What a word page needs is therefore one script and one style sheet (`vite.config.ts`), the menu gets
   its rows once the page runs (`SiteNav.svelte`), the indentation is taken out (`src/hooks.server.ts`),

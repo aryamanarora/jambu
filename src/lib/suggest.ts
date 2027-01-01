@@ -9,7 +9,9 @@ import {
 	getConceptList,
 	getFilterReferences,
 	suggestHeadsOfConcept,
+	suggestNumbered,
 	suggestWords,
+	tellApart,
 	type ConceptPick,
 	type WordHit
 } from './query';
@@ -35,6 +37,8 @@ export interface Group<T> {
 export interface Suggestions {
 	/** headwords whose descendants mean what was typed, if that is the name of a meaning */
 	meant: Group<WordHit>;
+	/** entries with this number */
+	numbered: Group<WordHit>;
 	/** headwords, and descendants in later languages, that are spelled like the typed text */
 	heads: Group<WordHit>;
 	later: Group<WordHit>;
@@ -106,13 +110,16 @@ const languages = once(async (): Promise<Named[]> => {
 		}))
 	];
 });
-const sources = once(async (): Promise<Named[]> =>
-	(await getFilterReferences()).map((r: Reference) => {
-		const [name, detail] = [referenceLabel(r), referenceTitle(r)];
+const sources = once(async (): Promise<Named[]> => {
+	const all = await getFilterReferences();
+	const apart = await tellApart(all);
+	return all.map((r: Reference) => {
+		const [name, title, own = ''] = [referenceLabel(r), referenceTitle(r), apart.get(r.id)];
+		const detail = title.includes(own) ? title : `${own}. ${title}`;
 		const text = unicodeSearchFold(`${name} ${detail}`);
 		return { text, href: `/references/${r.id}`, name, detail, count: r.lemma_count, weight: byCount(r.lemma_count) };
-	})
-);
+	});
+});
 
 /** Titles are typed in as many ways as words are, and an author leads to the texts. */
 const texts = once(async () =>
@@ -137,12 +144,13 @@ export async function suggest(typed: string, show: (found: Suggestions) => void)
 	const folded = unicodeSearchFold(text);
 	const rest = Promise.all([languages(), sources(), texts()]);
 	rest.catch(() => {}); // reported when its turn comes
-	const [words, list] = await Promise.all([suggestWords(text), meanings()]);
+	const [words, numbered, list] = await Promise.all([suggestWords(text), suggestNumbered(text), meanings()]);
 	const meaning = list.find((m) => m.text === text);
 	const meant = meaning ? await suggestHeadsOfConcept(meaning.id) : [];
 	const [head, later] = [words.heads[0], words.later[0]];
 	const found: Suggestions = {
 		meant: { rows: meant, count: meaning?.etyma ?? 0 },
+		numbered: { rows: numbered, count: numbered.length },
 		heads: { rows: words.heads, count: words.headCount },
 		later: { rows: words.later, count: words.laterCount },
 		laterFirst: !!later?.exact && (!head?.exact || later.languages > head.languages),

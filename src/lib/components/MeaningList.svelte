@@ -47,15 +47,16 @@
 		const show = (found: Map<number, number> | null) => current && (meant = found);
 		const wordsLike = (spelling: string) =>
 			file<MeaningsBySpelling>(`words/${spellingStart(spelling)}.json`).catch((): MeaningsBySpelling => ({}));
-		if (!spellings.length) show(null);
-		else Promise.all(spellings.map(wordsLike)).then((files) => show(meaningsOf(files, spellings)));
+		if (!spellings.whole.length) show(null);
+		else Promise.all(spellings.whole.map(wordsLike)).then((files) => show(meaningsOf(files, spellings)));
 		return () => (current = false);
 	});
-	function meaningsOf(files: MeaningsBySpelling[], spellings: string[]) {
+	function meaningsOf(files: MeaningsBySpelling[], { start, whole }: ReturnType<typeof typedSpellings>) {
 		const found = new Map<number, number>();
-		spellings.forEach((spelling, i) => {
+		whole.forEach((spelling, i) => {
+			const longer = spelling.length > 2 && start.includes(spelling);
 			for (const [other, meanings] of Object.entries(files[i])) {
-				if (other !== spelling && (spelling.length < 3 || !other.startsWith(spelling))) continue;
+				if (other !== spelling && !(longer && other.startsWith(spelling))) continue;
 				for (let j = 0; j < meanings.length; j += 2)
 					found.set(meanings[j], (found.get(meanings[j]) ?? 0) + meanings[j + 1] * (other === spelling ? 100 : 1));
 			}
@@ -81,6 +82,8 @@
 	$effect(() => {
 		first = rows[0]?.id;
 	});
+	/** The open meaning stays in sight, until something is searched for: what fits best stands on top. */
+	const at = $derived(Object.values(search).some((typed) => typed.trim()) ? -1 : rows.findIndex((row) => row.id === current));
 	const count = (n: number) => n.toLocaleString('en');
 </script>
 
@@ -91,7 +94,7 @@
 	<button aria-pressed={sorted === 'languages'} onclick={() => (sorted = 'languages')}>Most languages</button>
 	<button aria-pressed={sorted === 'name'} onclick={() => (sorted = 'name')}>A to Z</button>
 </p>
-<Rows {rows} at={rows.findIndex((row) => row.id === current)}>
+<Rows {rows} {at}>
 	{#snippet children(row)}
 		<a href="{base}/concepts/{row.id}" aria-current={row.id === current ? 'page' : undefined}>
 			<span>{row.name}</span><span class="n">{row.languages}</span>

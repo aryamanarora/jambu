@@ -8,12 +8,17 @@ import { goto } from '$app/navigation';
 import { base } from '$app/paths';
 import { browser } from '$app/environment';
 import { paramsFromUrl, buildQuery } from './urlParams';
-import { fetchLemmaList, type ListResult } from './query';
-import type { ListParams } from './types';
+import { fetchLemmaList } from './query';
+import type { Lemma, ListParams } from './types';
 
-export interface ListState {
+interface Listed<Row> {
+	rows: Row[];
+	count: number;
+	page: number;
+}
+export interface ListState<Row = Lemma> {
 	readonly params: ListParams;
-	readonly result: ListResult | null;
+	readonly result: Listed<Row> | null;
 	readonly loading: boolean;
 	readonly error: string | null;
 	setFilter: (key: string, value: string) => void;
@@ -21,7 +26,7 @@ export interface ListState {
 	setPage: (n: number) => void;
 }
 
-export function createListState(
+export function createListState<Row = Lemma>(
 	mode: 'reflexes' | 'entries' | 'lexicon',
 	opts: {
 		languageId?: string;
@@ -31,9 +36,11 @@ export function createListState(
 		withOrigin?: boolean;
 		/** searches always ignore accents, not only when the address says so */
 		relaxed?: boolean;
+		/** the beginning of the list from somewhere else than the database, for an address that asks for nothing */
+		begins?: () => Promise<Listed<Row>>;
 	} = {}
-): ListState {
-	let result = $state<ListResult | null>(null);
+): ListState<Row> {
+	let result = $state.raw<Listed<Row> | null>(null);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
@@ -50,15 +57,9 @@ export function createListState(
 		let cancelled = false;
 		loading = true;
 		error = null;
-		fetchLemmaList({
-			mode,
-			languageId: opts.languageId,
-			referenceId: opts.referenceId,
-			textId: opts.textId,
-			conceptId: opts.conceptId,
-			params: p,
-			withOrigin: opts.withOrigin
-		})
+		const { begins, relaxed, ...asked } = opts;
+		const ask = () => fetchLemmaList({ mode, params: p, ...asked }) as unknown as Promise<Listed<Row>>;
+		(begins && !page.url.search ? begins().catch(ask) : ask())
 			.then((r) => {
 				if (!cancelled) {
 					result = r;

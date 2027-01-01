@@ -15,16 +15,17 @@ export interface EarlyFiles {
 	worker: string;
 	wasm: string;
 	info: PackInfo;
-	/** In 404.html, which also opens pages that do without the database: only the address of a word starts it. */
-	words: boolean;
+	/** it is started only if this pattern fits the address, which is without the base */
+	only: string;
 }
 
 /** Copied into pages as text, so it may only use what it is given and what every browser has. */
-function start({ base, worker, wasm, info, words }: EarlyFiles): void {
+function start({ base, worker, wasm, info, only }: EarlyFiles): void {
 	try {
 		const root = location.origin + base + '/db';
-		const entry = /^\/entries\/([^/]+)/.exec(location.pathname.slice(base.length))?.[1];
-		if (words && !entry) return;
+		const address = location.pathname.slice(base.length) + location.search;
+		if (!RegExp(only).test(address)) return;
+		const entry = /^\/entries\/([^/?]+)/.exec(address)?.[1];
 		const thread = new Worker(base + worker, { type: 'module' });
 		thread.onerror = () => (window.jambuDatabase = null);
 		const message: Start = { root, info, early: true, entry: entry && decodeURIComponent(entry) };
