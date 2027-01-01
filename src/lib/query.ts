@@ -29,7 +29,7 @@ import { plainText, referenceLabel, referenceTitle } from './render';
 import { apartFrom } from './sourceNames';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
-import { inOwnScript, typedSpellings } from './spelling';
+import { asInTamil, closelySpelled, inOwnScript, looseSpelling, typedSpellings } from './spelling';
 import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
 import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
 import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
@@ -795,28 +795,42 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 
 // ---- words by the parts of their entries -----------------------------------
 
-/** Words that are spelled like the typed one or begin like it, however it is typed, and among them
- *  those that are spelled like the whole of it. */
-function spelled(typed: string): { like: Filter; same?: Filter } {
+/** Words that are spelled like the typed one or begin like it, however it is typed, and among them those that
+ *  are spelled like the whole of it. A thorough search for a text in another script also goes through all that
+ *  is written beside the words, which takes long, but is the only one for a script that cannot be read. */
+function spelled(typed: string, thorough = false): { like: Filter; same?: Filter } {
 	const under = (spellings: string[], whole: boolean): Filter[] => spellings.map((spelling) => ({ spelled: spelling, whole }));
 	const { start, whole } = typedSpellings(typed);
-	if (whole.length) return { like: { any: [...under(start, false), ...under(whole, true)] }, same: { any: under(whole, true) } };
+	const [like, same] = [[...under(start, false), ...under(whole, true)], under(whole, true)];
 	if (inOwnScript(typed)) {
-		// of which no mark may be left out; most words in such a script stand beside one in Latin letters
+		// written so, with every mark: a few words have no Latin letters at all
 		const written = typed.normalize('NFC');
-		const native = (at?: 'whole'): Filter => ({ text: 'native', contains: written, fold: false, at });
-		return { like: { any: [...under([written], false), native()] }, same: { any: [...under([written], true), native('whole')] } };
+		like.push(...under([written], false));
+		same.push(...under([written], true));
+		const beside = (at?: 'whole'): Filter => ({ text: 'native', contains: written, fold: false, at });
+		if (thorough || !whole.length) like.push(beside()), same.push(beside('whole'));
 	}
 	// digits, or a sign that no spelling has, such as ʔ
-	return { like: contains('word', typed, true) };
+	return like.length ? { like: { any: like }, same: { any: same } } : { like: contains('word', typed, true) };
 }
 
-/** The same, where gaon, too, is a way to write gā̃o unless there are enough words like gaon. */
-async function spelledOrNasal(typed: string): Promise<ReturnType<typeof spelled>> {
+/** The same and, unless enough words are spelled so, a thorough search, or gā̃o for gaon and Tamil tampi
+ *  for thambi. */
+async function spelledSomehow(typed: string): Promise<ReturnType<typeof spelled>> {
 	const { like, same } = spelled(typed);
-	const nasal = /^(.*[aeiou])n$/i.exec(typed)?.[1];
-	const other = same && nasal && (await select({ from: 'lem', where: same, limit: 0 })).count < 10 && spelled(nasal).same;
-	return other ? { like: { any: [like, other] }, same: { any: [same, other] } } : { like, same };
+	if (!same || (await select({ from: 'lem', where: same, limit: 0 })).count >= 10) return { like, same };
+	if (inOwnScript(typed)) return spelled(typed, true);
+	const [, nasal = ''] = /^(.*[aeiou])n$/i.exec(typed) ?? [];
+	const tamil = looseSpelling(asInTamil(typed) ?? '');
+	const others: Filter[] = [spelled(nasal).same ?? [], tamil ? { rows: await dravidian({ spelled: tamil, whole: true }) } : []].flat();
+	return { like: { any: [like, ...others] }, same: { any: [same, ...others] } };
+}
+
+/** The words that a narrow search finds in the Dravidian languages. */
+async function dravidian(where: Filter): Promise<number[]> {
+	const [{ rids }, languages] = await Promise.all([select({ from: 'lem', where }), loadLanguages()]);
+	const among = new Set(namedLanguages('Dravidian', languages).map(({ rid }) => rid));
+	return [...(await columnsOf(rids, ['lang_rid'])).values()].filter(({ lang_rid }) => among.has(lang_rid!)).map(({ rid }) => rid);
 }
 
 /** The meaning of this name, among those that have a page of their own, and all words that have it. */
@@ -902,7 +916,7 @@ const trimmed = (search: WordSearch) =>
  *  best have besides. */
 async function asked(typed: WordSearch, of?: string): Promise<{ where: Filter; best: Filter[]; meaning?: ConceptPick }> {
 	const [word, { meaning, words }, owners, ...others] = await Promise.all([
-		typed.word ? spelledOrNasal(typed.word) : null,
+		typed.word ? spelledSomehow(typed.word) : null,
 		meaningNamed(typed.meaning || typed.any),
 		of ? referencesWhere(({ id }) => id === of) : null,
 		typed.any ? anywhere(typed.any) : null,
@@ -2205,21 +2219,29 @@ type SpellingRow = {
 	lang_rid: number;
 	langs: number;
 	loan: number;
-	size: number | null;
 	/** these are null where they have to be read from the headword */
 	id: string | null;
 	old: string | null;
 	gloss: string | null;
 };
 
-/** The best rows between two spellings: headwords, then descendants. */
-const SPELLED = (['size', 'langs'] as const)
+/** Spellings from one to another, of which the first and perhaps one more are just like the typed text, in
+ *  all languages or only in those of some clades. */
+type Range = [from: string, to: string, same: string, clades: string | null];
+const IN_RANGE = `spelling >= ?1 AND spelling < ?2
+	AND (?4 IS NULL OR lang_rid IN (SELECT rowid FROM languages WHERE clade LIKE ?4))`;
+
+/** The best rows in such a range: headwords, then descendants. */
+const SPELLED = [
+	['COALESCE(old, word)', 'size'],
+	['word', 'langs']
+]
 	.map(
-		(weight, later) => `SELECT * FROM (
-			SELECT ${later} AS later, spelling = ?1 AS exact, COUNT(*) OVER () AS total,
-			       rid, word, lang_rid, langs, loan, size, id, old, gloss
-			  FROM spellings WHERE spelling >= ?1 AND spelling < ?2 AND ${later ? 'langs > 0' : 'size IS NOT NULL'}
-			 ORDER BY exact DESC, ${later ? 'word' : 'old'} = ?3 DESC, ${weight} DESC, rid LIMIT ?4)`
+		([word, weight], later) => `SELECT * FROM (
+			SELECT ${later} AS later, spelling IN (?1, ?3) AS exact, COUNT(*) OVER () AS total,
+			       rid, ${word} AS word, lang_rid, ${weight} AS langs, loan, id, old, gloss
+			  FROM spellings WHERE ${IN_RANGE} AND ${later ? 'langs > 0' : 'size IS NOT NULL'}
+			 ORDER BY exact DESC, ${word} = ?5 DESC, ${weight} DESC, rid LIMIT ?6)`
 	)
 	.join(' UNION ALL ');
 
@@ -2241,36 +2263,63 @@ async function headwordsShown(rids: number[]) {
 	return new Map(rows.map((row) => [row.rid, { ...row, id: idOf(row.rid), gloss: plainText(row.gloss) }]));
 }
 
-/** Looks for all spellings that a typed text can stand for, or begin with it. Those answers come first
- *  that have a word spelled just like it. */
-async function byTypedSpelling<Row extends { exact: number }>(typed: string, find: (from: string, to: string) => Promise<Row[]>): Promise<Row[][]> {
-	// a space is the first and { the next character after those that a spelling can have
-	const ask = (spelling: string, longer: boolean) => find(spelling, spelling + (longer ? '{' : ' '));
+/** How much more widespread another word has to be to come before one with the same long vowels and consonants. */
+const CLOSE = 4;
+
+/** Looks for all spellings that a typed text can stand for, or begin with it: the answer for each, and all
+ *  rows, the best first. */
+async function byTypedSpelling<Row extends { exact: number; word: string; langs: number }>(
+	typed: string,
+	find: (range: Range) => Promise<Row[]>
+): Promise<{ answers: Row[][]; rows: Row[] }> {
 	const { start, whole } = typedSpellings(typed);
-	const answers = await Promise.all(whole.map((spelling) => ask(spelling, spelling.length > 2 && start.includes(spelling))));
-	const exact = (rows: Row[]) => rows.some((row) => row.exact);
-	answers.sort((a, b) => Number(exact(b)) - Number(exact(a)));
+	const longer = start.filter((spelling) => spelling.length > 2);
+	/** ghara is among the words that begin with ghar */
+	const within = (spelling: string) => longer.find((other) => other !== spelling && spelling.startsWith(other));
+	// a space is the first and { the next character after those that a spelling can have
+	const only = (spelling: string, clades: string | null = null) => find([spelling, `${spelling} `, spelling, clades]);
+	const ask = (spelling: string) =>
+		longer.includes(spelling)
+			? find([spelling, `${spelling}{`, whole.find((other) => within(other) === spelling) ?? spelling, null])
+			: only(spelling);
+	const tamil = looseSpelling(asInTamil(typed) ?? '');
+	const [answers, inTamil] = await Promise.all([
+		Promise.all(whole.filter((spelling) => !within(spelling)).map(ask)),
+		tamil && !whole.includes(tamil) ? only(tamil, '%Dravidian%') : []
+	]);
 	// gaon, too, is a way to write gā̃o
 	const [own = ''] = start;
-	if (/[aeiou]n$/.test(own) && !answers.some(exact)) answers.unshift(await ask(own.slice(0, -1), false));
-	return answers;
+	if (/[aeiou]n$/.test(own) && !answers.flat().some((row) => row.exact)) answers.push(await only(own.slice(0, -1)));
+
+	const [close, written] = [closelySpelled(typed), typed.trim().normalize('NFC')];
+	const withCare = /[^ -~]/.test(written);
+	const rank = (row: Row, tamil = false) => {
+		const near = close(row.word);
+		return {
+			row,
+			// a word that may be meant if this is Tamil comes after the others, and before those that are longer
+			order: withCare && row.word === written ? 3 : !row.exact ? 0 : tamil && !near ? 1 : 2,
+			weight: row.langs * (near ? CLOSE : 1)
+		};
+	};
+	const ranked = [...answers.flat().map((row) => rank(row)), ...inTamil.map((row) => rank(row, true))];
+	ranked.sort((a, b) => b.order - a.order || b.weight - a.weight);
+	return { answers: [...answers, inTamil], rows: ranked.map(({ row }) => row) };
 }
-const exactFirst = <Row extends { exact: number }>(answers: Row[][]): Row[] => answers.flat().sort((a, b) => b.exact - a.exact);
 
 /** Words with a known origin that are spelled like the typed text or start like it, however it
  *  was typed (see spelling.ts). */
 export async function suggestWords(typed: string, limit = 9): Promise<WordHits> {
-	const find = (from: string, to: string) => query<SpellingRow>(SPELLED, [from, to, typed.trim().normalize('NFC'), limit]);
-	const [answers] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
-	const group = (later: number) => answers.map((answer) => answer.filter((row) => row.later === later));
-	const count = (later: number) => group(later).reduce((sum, [first]) => sum + (first?.total ?? 0), 0);
-	const [heads, later] = [0, 1].map((kind) => exactFirst(group(kind)).slice(0, limit));
+	// more than are shown, since the closest spellings are only found among them
+	const find = (range: Range) => query<SpellingRow>(SPELLED, [...range, typed.trim().normalize('NFC'), limit * 5]);
+	const [{ answers, rows }] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
+	const count = (later: number) => answers.reduce((sum, answer) => sum + (answer.find((row) => row.later === later)?.total ?? 0), 0);
+	const [heads, later] = [0, 1].map((kind) => rows.filter((row) => row.later === kind).slice(0, limit));
 	const known = await headwordsShown([...heads, ...later].filter((row) => row.id === null).map((row) => row.rid));
 	const hit = (row: SpellingRow): WordHit => {
-		const { id, old, gloss } = known.get(row.rid) ?? row;
+		const { id, old, gloss } = row.id === null ? known.get(row.rid)! : row;
 		const language = languagesByRid.get(row.lang_rid)?.name ?? '';
-		const languages = row.later ? row.langs : row.size;
-		return { id: id!, old: old!, word: row.word, gloss: gloss!, language, languages: languages!, loan: !!row.loan, exact: !!row.exact };
+		return { id: id!, old: old!, word: row.word, gloss: gloss!, language, languages: row.langs, loan: !!row.loan, exact: !!row.exact };
 	};
 	return { heads: heads.map(hit), headCount: count(0), later: later.map(hit), laterCount: count(1) };
 }
@@ -2297,16 +2346,16 @@ export interface LaterWord {
 }
 /** The rows of the headwords that have such a descendant, each with the most widespread one. */
 export async function headwordsOf(typed: string, limit = 3000): Promise<Map<number, LaterWord>> {
-	type Row = { rid: number; word: string; lang_rid: number; exact: number };
-	const find = (from: string, to: string) =>
+	type Row = { rid: number; word: string; lang_rid: number; langs: number; exact: number };
+	const find = (range: Range) =>
 		query<Row>(
-			`SELECT rid, word, lang_rid, spelling = ?1 AS exact FROM spellings
-			  WHERE spelling >= ?1 AND spelling < ?2 AND langs > 0 ORDER BY exact DESC, langs DESC LIMIT ?3`,
-			[from, to, limit]
+			`SELECT rid, word, lang_rid, langs, spelling IN (?1, ?3) AS exact FROM spellings
+			  WHERE ${IN_RANGE} AND langs > 0 ORDER BY exact DESC, langs DESC LIMIT ?5`,
+			[...range, limit]
 		);
-	const [answers] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
+	const [{ rows }] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
 	const found = new Map<number, LaterWord>();
-	for (const { rid, word, lang_rid, exact } of exactFirst(answers))
+	for (const { rid, word, lang_rid, exact } of rows)
 		if (!found.has(rid)) found.set(rid, { word, language: languagesByRid.get(lang_rid)?.name ?? '', exact: !!exact });
 	return found;
 }

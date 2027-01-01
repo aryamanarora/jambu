@@ -5,7 +5,7 @@ import { devanagari } from '../src/lib/devanagari.ts';
 import { around, bestFirst, cutWord, familyFrom, liveliest, outcome, sensesOf, variantsOf } from '../src/lib/family.ts';
 import { spelledLike } from '../src/lib/match.ts';
 import { dated } from '../src/lib/periods.ts';
-import { typedSpellings } from '../src/lib/spelling.ts';
+import { asInTamil, closelySpelled, looseSpelling, typedSpellings } from '../src/lib/spelling.ts';
 
 const EAT = { id: 1, name: 'EAT' };
 const BITE = { id: 2, name: 'BITE' };
@@ -124,4 +124,33 @@ test('ri and ru are also the vowel r̩, unless another vowel stands beside them'
 	assert.deepEqual(like('pitri', 'pitŕ̩', 'pítriya', 'pitrá', 'pitra-dʰāra'), [2, 1, 0, 0], 'at the end only for a whole word');
 	assert.deepEqual(typedSpellings('tri'), { start: ['tri'], whole: ['tri', 'tr'] });
 	assert.deepEqual(typedSpellings('marichi').whole, ['marici'], 'after a vowel it is none');
+});
+
+test('words in the scripts of India are found like words in Latin letters', () => {
+	const words = { घर: 'ghar', गाँव: 'gā̃v', कमरा: 'kamrā', ज़मीन: 'zamīn', वृक्ष: 'vr̩kṣá', ਘਰ: 'kàr', ছেলে: 'cʰele', ઘોડો: 'gʰoḍo', ମାଛ: 'māca', மரம்: 'maram', పండు: 'paṇḍu', ಮರ: 'mara', പഴം: 'paṛ̆am', ගස: 'gasa' }; // prettier-ignore
+	const found = Object.entries(words).filter(([typed, word]) => spelledLike(typed)(word) === 2);
+	assert.deepEqual(found.map(([typed]) => typed), Object.keys(words).filter((typed) => typed !== 'ਘਰ'), 'kàr is the sound of ਘਰ');
+	assert.equal(spelledLike('घर')('gʰara'), 2, 'and in Sanskrit the last vowel is not silent');
+	assert.equal(spelledLike('ಮರ')('mar'), 0);
+	assert.deepEqual(typedSpellings('گھر'), { start: [], whole: [] }, 'which has no vowels');
+});
+
+test('long vowels, doubled consonants and nasals tell words apart that are typed with them', () => {
+	const closest = (typed, ...words) => words.filter(closelySpelled(typed));
+	assert.deepEqual(closest('kaam', 'kām', 'kam', 'kāma'), ['kām']);
+	assert.deepEqual(closest('patta', 'paṭṭā', 'pāṭṭa', 'patā'), ['paṭṭā']);
+	assert.deepEqual(closest('kam', 'kām', 'kam'), [], 'many people write kam for both');
+	assert.deepEqual(closest('paani', 'pānī', 'pāni', 'panī'), ['pānī', 'pāni'], 'and hardly anyone paanee');
+	assert.deepEqual(closest('chaand', 'cā̃d', 'cānd', 'cand', 'cāḍ'), ['cā̃d', 'cānd']);
+	assert.deepEqual(closest('chand', 'cā̃d', 'cānd', 'cand', 'cāḍ'), ['cā̃d', 'cānd', 'cand']);
+	assert.deepEqual(closest('thambi', 'tampi', 'tappi'), ['tampi']);
+	assert.deepEqual(closest('गाँव', 'gā̃v', 'gāv', 'gā̃va'), ['gā̃v', 'gā̃va']);
+	assert.deepEqual(closest('घर', 'gʰar', 'gʰara', 'gʰāṛ'), ['gʰar', 'gʰara']);
+	assert.deepEqual(closest('veedu', 'vīṭu', 'vīḍu', 'viṭu'), ['vīṭu', 'vīḍu']);
+});
+
+test('words of Tamil are typed as they are spoken', () => {
+	const typed = { thambi: 'tampi', veedu: 'vīṭu', kudhirai: 'kutirai', saapaadu: 'cāppāṭu', naai: 'nāy', yaanai: 'yāṉai', pazham: 'paẓam', pasi: 'paci' };
+	assert.deepEqual(Object.keys(typed).map((word) => looseSpelling(asInTamil(word))), Object.values(typed).map(looseSpelling));
+	assert.deepEqual(['ghar', 'bhai', 'घर', 'd12', ''].map(asInTamil), Array(5).fill(undefined));
 });

@@ -205,6 +205,8 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   Earth by `scripts/coast.py`.
 - `src/lib/areas.ts` — the land that each language gets on a map, where its word stands, and which
   neighbours form a region. `mapPaint.ts` draws it, for the large maps and for the small ones.
+- `src/lib/spelling.ts` — what counts as the same word when somebody types it without Jambu’s letters, in all
+  searches; `scripts/site_db.py` lists the words by the same rules. `scripts.ts` reads the scripts of India.
 - `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
   what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
   timeline that no dictionary cites from a text, and the languages on the timeline of `/languages`.
@@ -232,8 +234,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
   words of db-v40, pages opened just as fast. A search in the list of all words looks up what was typed
   in an index of the words, their meanings or their remarks (`word_lex`, `gloss_lex` and `note_lex`), and
-  reads 0.4 to 0.8 MB the first time. Only a part of a word in another script, such as घर, is looked for in the
-  spellings of all words (3 MB).
+  reads 0.4 to 1 MB the first time. Only a word in a script that is not read here, such as that of Urdu, is
+  looked for in all that is written beside the words (3 MB), and so is one in a script of India that is found
+  fewer than ten times.
 - The finished site is 0.84 GB with 1.65 million words. Two fifths of that are the word pages and the
   files with their words, and a fifth the pages of the meanings, each of which carries its words as one
   packed string (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.37 GB, if they

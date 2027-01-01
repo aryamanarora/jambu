@@ -65,7 +65,7 @@ word('p_house', 'P', 'gharu', 'house', { Tags: 'm' });
 link('p_house', '1', 'reflex');
 word('p_variant', 'P', 'ghara', 'house');
 link('p_variant', 'p_house', 'variant');
-word('p_loan', 'P', 'makān-ghar', 'dwelling');
+word('p_loan', 'P', 'makān-ghar', 'dwelling', { Native: 'ਮਕਾਨ-ਘਰ' });
 link('p_loan', 'h_house', 'borrowed');
 word('t_hut', 'Tamil', 'kari', 'hut'); // Dravidian, but it has been compared with 1
 link('t_hut', 'd1', 'reflex');
@@ -696,7 +696,9 @@ test('words are found by the parts of their entries', async () => {
 	await finds({ word: 'pazham' }, (f) => ['d2', 't_fruit'].includes(f.ID));
 	await finds({ word: 'param' }, spelledLike('param'));
 	await finds({ word: 'makaan' }, (f) => spelledLike('makaan')(f) || looseSpelling(f.Form) === looseSpelling('makaa'));
-	await finds({ word: 'घर' }, (f) => f.Native === 'घर');
+	// in another script, a word is also found by any part of what is written in that script
+	await finds({ word: 'घर' }, spelledLike('ghar'));
+	await finds({ word: 'ਘਰ' }, (f) => spelledLike('ghar')(f) || f.ID === 'p_loan');
 	await finds({ word: 'ਦੁੱਧ' }, (f) => f.ID === 'p_milk');
 	await finds({ word: '-12' }, (f) => f.Form.includes('-12'));
 	for (const meaning of ['water', 'wat', 'tree-t', 'arbol', 'house (b']) await finds({ meaning }, (f) => startsWord(meaning)(f.Gloss));
@@ -803,9 +805,13 @@ test('the search box finds headwords and their descendants, however they are typ
 	assert.deepEqual(await loans('makaan-ghar'), [['makān-ghar', true]]);
 	assert.deepEqual(await loans('gharpati'), [['gharpati', false]]);
 	assert.deepEqual((await queries.suggestWords('gh')).later, [], 'two letters are too few to guess the rest');
-	assert.deepEqual(await queries.suggestWords('घर'), { heads: [], headCount: 0, later: [], laterCount: 0 });
+	assert.deepEqual(await queries.suggestWords('گھر'), { heads: [], headCount: 0, later: [], laterCount: 0 });
 
 	assert.deepEqual((await queries.suggestWords('griha')).heads.map((h) => h.old), ['gr̥há', 'gr̥hapati', 'gr̥hagr̥ha']);
+	assert.deepEqual([await loans('gari'), await loans('கரி')], [[['kari', false]], [['kari', false]]], 'Tamil as it is spoken, and in its script');
+	const ownScript = await queries.suggestWords('घर');
+	assert.deepEqual([ownScript.headCount, ownScript.laterCount], [ghar.headCount, ghar.laterCount]);
+	assert.deepEqual(ownScript.later.slice(0, 2).map((h) => [h.word, h.exact]), [['ghara', true], ['ghar', true]], 'with or without the last vowel');
 	const numbered = async (typed) => (await queries.suggestNumbered(typed)).map((h) => [h.id, h.old, h.languages]);
 	assert.deepEqual(await numbered('1'), [['1', 'gr̥há', 2], ['d1', '*ghar-', 1]]);
 	assert.deepEqual([await numbered('D1 '), await numbered('7'), await numbered('ghar')], [[['d1', '*ghar-', 1]], [], []]);

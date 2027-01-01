@@ -211,8 +211,9 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
   a reader back to the place they left.
 - What is found by a word comes in families: the old word with the most fitting words first, then the
   words that fit best and have no known origin (`byFamily` in `query.ts`, with the column `families` of the
-  site database). A typed word fits as in the search box (`src/lib/spelling.ts`); in a script other than
-  Latin it has to be spelled exactly. Words, meanings and remarks are found by their beginning in an index
+  site database). A typed word fits as in the search box (`src/lib/spelling.ts`), also in the scripts of
+  India, which `src/lib/scripts.ts` reads as they are spoken; in any other script, such as that of Urdu, it
+  has to be spelled exactly. Words, meanings and remarks are found by their beginning in an index
   (`word_lex`, `gloss_lex`, `note_lex`), so a filter for anything else reads the text of every word.
 - A typed name of a language means that language, or else all of a branch or family (`namedLanguages` in
   `src/lib/branches.ts`). A few languages, such as ‘Dardic’, only hold words of which no more is known; their

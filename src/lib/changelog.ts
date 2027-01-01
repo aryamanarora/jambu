@@ -25,7 +25,9 @@ export const changelog: ChangelogEntry[] = [
 			"The pages of the sources and texts and the list of all words show their first words after about 3 seconds on a slow connection, where they took 11 to 15.",
 			"The list of headwords is for words that others come from. 7,753 compounds and derived words that no other language has, such as Old Hindi jaga-jīvana ‘life of the world’, have left it, so that it has 32,480 words now. They are still in the list of all words, and on the pages of the words that they are built from.",
 			"A search in the list of all words loads much less. The first one for ghar took 6.5 MB and takes 0.4 MB now, and one in all fields 0.5 MB instead of 15, which on a slow connection makes a difference of a minute.",
-			"Sanskrit words are found when they are typed with ri or ru, as most people write them: vriksha finds vr̩kṣá ‘tree’, and hridaya, amrita and bhratri the words for heart, nectar and brother. Tamil words are found with zh: pazham finds paṛ̆am ‘fruit’, and mazhai and kozhi the words for rain and chicken.",
+			"Words can be typed in the scripts of India: घर, ঘর and ઘર find the words for ‘house’ just as ghar does, and வீடு finds Tamil vīṭu. The search box did not know these scripts before.",
+			"Words are found as most people write them in Latin letters. Sanskrit ones may have ri or ru: vriksha finds vr̩kṣá ‘tree’, and hridaya, amrita and bhratri the words for heart, nectar and brother. Tamil ones may be written as they are spoken: veedu finds vīṭu ‘house’, thambi tampi ‘younger brother’ and pazham paṛ̆am ‘fruit’.",
+			"The search box puts the closest words first. Who types kaam gets kām ‘work’ before kam ‘less’, and each word stands there in its most widespread form.",
 			"The search box knows the numbers of the entries in Turner’s dictionary and the DEDR: 4516 leads to gʰōṭa ‘horse’. They also work in the field “Comes from” of the list of all words.",
 			"Sources with the same short name can be told apart. The eleven word lists “Bailey 1908” have their language below the name, and the volumes of the census their state. A name that is too long for its column keeps its year.",
 		]

@@ -82,8 +82,8 @@ differences between sorted values, zigzag marks a signed first value):
   root_langs  per ancestor language, for each of its headwords that has no origin itself: how many
              languages have a reflex of it, then which
   spellings  (loose spelling, headword) → what a search box shows of the headword's descendants that
-             are spelled so: the usual spelling (`word`) in the best recorded of their languages
-             (`lang_rid`), how many languages have it (`langs`), and whether all of them borrowed it
+             are spelled so: how many languages have them (`langs`), the most widespread one (`word`),
+             the best recorded language that has it (`lang_rid`), and whether all of them are borrowed
              (`loan`). `size` is set where the headword itself is spelled so: how many languages have
              a descendant of it. The headword's id, the headword (`old`) and the meaning are here
              too, except for the many spellings that a single language has
@@ -312,7 +312,7 @@ def loose_spelling(word: str) -> str:
     for pattern, typed in SAME:
         plain_ = pattern.sub(typed, plain_)
     if len(plain_) > 3:
-        plain_ = re.sub("[nm](?=[b-df-hj-km-np-tv-z])", "", plain_)
+        plain_ = re.sub("[nm](?=[b-df-hj-km-np-qs-tv-z])", "", plain_)
     return plain_.strip()
 
 
@@ -1087,6 +1087,10 @@ def build(source: str, target: str) -> None:
             rid = origin_of[rid]
         return rid in tagged_loan or flags_of[rid] & 7 == REL_BORROWED
 
+    def recorded(lang: int) -> tuple[int, int]:
+        """How well a language is recorded, by its number of words."""
+        return len(lex_of[lang]), -lang
+
     gloss_of = dict(out.execute("SELECT rid, gloss FROM lem_gloss WHERE gloss IS NOT NULL"))
     descendant_langs: dict[int, set[int]] = defaultdict(set)
     spelled: dict[tuple[str, int], list[int]] = defaultdict(list)  # (spelling, headword) → words
@@ -1104,14 +1108,19 @@ def build(source: str, target: str) -> None:
         langs = {lang_of[rid] for rid in later}
         word, lang, loan = word_of[head], lang_of[head], 0
         if later:
-            lang = max(langs, key=lambda lang_: (len(lex_of[lang_]), -lang_))
-            word = Counter(word_of[rid] for rid in later if lang_of[rid] == lang).most_common(1)[0][0]
+            at: dict[str, set[int]] = defaultdict(set)
+            for rid in later:
+                at[word_of[rid]].add(lang_of[rid])
+            word = max(at, key=lambda word_: (len(at[word_]), max(map(recorded, at[word_])), word_))
+            lang = max(at[word], key=recorded)
             loan = int(all(map(borrowed, later)))
         about: tuple = (None, None, None)
         if size is not None or len(langs) > 1:
             own = size is not None and gloss_of.get(head)
             meanings = Counter(short_gloss(gloss_of.get(rid)) for rid in ([head] if own else rids))
-            meaning = max(meanings, key=lambda g: (g != "", meanings[g], -len(g), g))
+            # Tamil vīṭu is a house, although most words that are spelled like it mean ‘to leave’
+            of_word = {short_gloss(gloss_of.get(rid)) for rid in rids if word_of[rid] == word} - {""}
+            meaning = max(of_word & meanings.keys() or meanings, key=lambda g: (g != "", meanings[g], -len(g), g))
             about = (id_of[head], word_of[head], meaning)
         spelling_rows.append((spelling, head, word, lang, len(langs), loan, size, *about))
     many("INSERT INTO spellings VALUES (?,?,?,?,?,?,?,?,?,?)", sorted(spelling_rows, key=lambda row: row[:2]))
