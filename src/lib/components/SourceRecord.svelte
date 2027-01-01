@@ -37,7 +37,7 @@
 		} as Record<string, string>)[total ? (source.etymology_provenance ?? '') : '']
 	);
 	/** the files of the data that its words are in, or where else they are from */
-	const files = $derived((source.provenance?.split(';') ?? []).flatMap((file) => (file.trim() ? [{ name: file.trim(), url: provenanceUrl(file.trim()) }] : [])));
+	const files = $derived((source.provenance?.replaceAll('\\_', '_').split(';') ?? []).flatMap((file) => (file.trim() ? [{ name: file.trim(), url: provenanceUrl(file.trim()) }] : [])));
 
 	type Part = 'how' | 'bibtex' | 'texts';
 	let open = $state<Part | null>(null);

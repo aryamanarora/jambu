@@ -630,15 +630,7 @@ def load_lemmas(
         # assigned ``f_…`` IDs). Resolve the public alias table here, before validating the prose
         # owner, and then apply any same-build dialect-collapse alias. The normal alias loader runs
         # after this function, too late to make the sidecar ownership check safe on its own.
-        durable_aliases: dict[str, str] = {}
-        durable_alias_path = forms_csv.parent / "form-id-aliases.csv"
-        if durable_alias_path.exists():
-            with durable_alias_path.open(encoding="utf-8") as handle:
-                durable_aliases = {
-                    row["Legacy_ID"]: row["Form_ID"]
-                    for row in csv.DictReader(handle)
-                    if row.get("Legacy_ID") and row.get("Form_ID")
-                }
+        durable_aliases = old_addresses(forms_csv.parent)
 
         def resolve_text_owner(form_id: str) -> str:
             original = form_id
@@ -807,20 +799,30 @@ def load_lemmas(
     return aliases
 
 
+def old_addresses(cldf: Path) -> dict[str, str]:
+    """Addresses that lead to a word which has another ID today.
+
+    Until January 2027 the tables had them in form-id-aliases.csv, among two million positions that
+    words had in single builds.
+    """
+    path = cldf / "old-addresses.csv"
+    if not path.exists():
+        path = cldf / "form-id-aliases.csv"
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as handle:
+        return {
+            row["Legacy_ID"]: row["Form_ID"]
+            for row in csv.DictReader(handle)
+            if row.get("Legacy_ID") and row.get("Form_ID")
+        }
+
+
 def load_lemma_aliases(
     con: sqlite3.Connection, cldf: Path, build_aliases: dict[str, str]
 ) -> dict[str, str]:
     """Merge durable migration aliases with aliases created by dialect deduplication."""
-    aliases: dict[str, str] = {}
-    path = cldf / "form-id-aliases.csv"
-    if path.exists():
-        with path.open(encoding="utf-8") as handle:
-            aliases.update(
-                (row["Legacy_ID"], row["Form_ID"])
-                for row in csv.DictReader(handle)
-                if row.get("Legacy_ID") and row.get("Form_ID")
-            )
-    aliases.update(build_aliases)
+    aliases = {**old_addresses(cldf), **build_aliases}
     lemma_rowids = {row[0]: row[1] for row in con.execute("SELECT id,rowid FROM lemmas")}
     resolved: list[tuple[str, str]] = []
     for alias, target in aliases.items():

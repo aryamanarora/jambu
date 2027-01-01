@@ -33,7 +33,9 @@ export function md(text: string | null | undefined): string {
 	const normalized = text
 		.replace(/\\+textasciitilde\s*/g, '~')
 		.replace(/(?:\\\\)+(?=\\?[_&%#])/g, '')
-		.replace(/\shttps?:\/\/\S+/g, (url) => url.replace(/\\(?=[^\w\s])/g, ''));
+		.replace(/(?:\s|\\\()https?:\/\/\S+/g, (url) => url.replace(/\\(?=[^\w\s])/g, ''))
+		// the address that an entry had on the first Jambu site
+		.replaceAll('](/parameters/', `](${base}/entries/`);
 	return linkEntries(marked.parse(normalized.replace(/\\n/g, '\n\n'), { async: false }) as string);
 }
 

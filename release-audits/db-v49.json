@@ -1,0 +1,29 @@
+{
+  "release": "version 49",
+  "status": "goes live when the pull request with this file is merged",
+  "baseline": {
+    "release": "version 48",
+    "data_commit": "8731951dcafe7f935b1ab1884f10eabb005ee8dc",
+    "frontend_commit": "f8f990707cae0260ebacd64db274aa15007d4486"
+  },
+  "data_commit": "b72122b42e87bc78960eae4f5c524e470031e62d",
+  "gates": {
+    "inputs": "Passed: the workflow 'Rebuild the tables' of moli-mandala/data (run 53095734709) compiled the sources of its main at c18db8ec, and a rebuild of the same commit on another computer gave the same files. The result is pull request 113 of that repository, and the commit named here is its merge.",
+    "data_tests": "Passed: 5,663 tests of moli-mandala/data pass on these tables, 30 are skipped, none fails.",
+    "database": "Passed: SQLite integrity ok; no language is lost since version 48, and of the sources only 'Burrow Shwa', whose one citation stood in a remark that is no part of a word. Fewer words than before on purpose, because their sources were read or joined again: Badaga 6,459, Proto-Dravidian 3,370, Gorum 2,580, Kharia 1,394, Toda 682, Korku 609, Gtaʔ 520, Kholosi 291.",
+    "word_ids": "18,425 of the 1,602,718 word IDs in the tables of version 48 are gone. 15,808 lead to their successor; 2,617 belonged to rows that were no words of their entry, such as forms that Turner only mentions.",
+    "counts": {
+      "lemmas": 1795021,
+      "lemmas_version_48": 1458447,
+      "reflexes": 462197,
+      "entries": 31058,
+      "languages": 619,
+      "references": 933,
+      "entries_note": "Compounds and derived words that no other language has are no entries any more (pull request 36). Counted in the same way, version 48 has 32,480; it showed 40,233."
+    },
+    "changelog": "Every linked language and source ID resolves in the tables; every count comes from the databases of the two versions or was counted in the tables.",
+    "site_database": "Passed: site.db holds everything that jambu.db holds (scripts/verify_site_db.mjs, 41,133,657 comparisons, 0 wrong). Packed: 161.54 MB.",
+    "site": "Passed: the complete build (0.69 GB, 67,604 files) on top of pull requests 34, 35 and 36. 74 pages of all kinds opened in Chromium without an error, and npm run check and all 225 tests pass.",
+    "live_verification": "pending"
+  }
+}
