@@ -29,7 +29,7 @@ import { plainText, referenceLabel, referenceTitle } from './render';
 import { apartFrom } from './sourceNames';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
-import { typedSpellings, WRITTEN_ZH } from './spelling';
+import { inOwnScript, typedSpellings } from './spelling';
 import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
 import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
 import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
@@ -230,7 +230,7 @@ const citedTexts = sharedRows<CitedText & { words: number; firsts: number }>(
 const tagsOf = (blob: Uint8Array | null): string[] => readVarints(blob).map((rid) => tags.get(rid)?.txt ?? '');
 /** Words with a tag that passes the test. */
 async function tagsWhere(test: (tag: string) => boolean): Promise<Filter> {
-	return { list: 'tags', has: (await tags.all()).filter((tag) => test(tag.txt)).map((tag) => tag.rid) };
+	return { listed: 'tag_lex', owners: (await tags.all()).filter((tag) => test(tag.txt)).map((tag) => tag.rid) };
 }
 async function referencesWhere(test: (reference: Reference) => boolean): Promise<number[]> {
 	return (await references.all()).filter(test).map((r) => r.rid);
@@ -637,10 +637,12 @@ async function filtersOf(p: ListParams, mode: Mode): Promise<Filter[]> {
 
 	const global = typed(p.word);
 	if (global) filters.push(await globalSearch(global, mode, relaxed));
+	// The fields on the page of a text find the same as those of the list of all words.
+	const own = relaxed && mode !== 'entries';
 	// Unlike the toolbar's broad `word` search, this filter is scoped to the row's own form.
 	for (const [value, column] of [[p.form, 'word'], [p.gloss, 'gloss'], [p.notes, 'notes']] as const) {
 		const needle = typed(value);
-		if (needle) filters.push(contains(column, needle, relaxed));
+		if (needle) filters.push(!own ? contains(column, needle, relaxed) : column === 'word' ? spelled(needle).like : hasWord(column, needle));
 	}
 	const etymology = mode === 'entries' ? typed(p.etymology) : null;
 	if (etymology) {
@@ -663,7 +665,7 @@ async function filtersOf(p: ListParams, mode: Mode): Promise<Filter[]> {
 	if (p.unetymologised) filters.push(LINKED_TO_NOTHING);
 	if (p.dialect?.trim()) filters.push(await tagged(p.dialect.trim()));
 	const origin = typed(p.origin);
-	if (origin) filters.push(originIs(contains('word', origin, relaxed)));
+	if (origin) filters.push(own ? { familyOf: spelled(origin).like } : originIs(contains('word', origin, relaxed)));
 	if (p.source?.trim()) {
 		const needle = p.source.trim();
 		filters.push(
@@ -796,29 +798,33 @@ export async function fetchLemmaList(opts: ListOpts): Promise<ListResult> {
 /** Words that are spelled like the typed one or begin like it, however it is typed, and among them
  *  those that are spelled like the whole of it. */
 function spelled(typed: string): { like: Filter; same?: Filter } {
-	const spellings = typedSpellings(typed);
-	if (!spellings.length) {
-		// digits, a sign such as ə, or the script of a language, in which no mark may be left out
-		const own = (at?: 'whole'): Filter => ({ text: 'native', contains: typed.normalize('NFC'), fold: false, at });
-		return /\p{L}/u.test(typed) ? { like: { any: [contains('word', typed, true), own()] }, same: own('whole') } : { like: contains('word', typed, true) };
+	const under = (spellings: string[], whole: boolean): Filter[] => spellings.map((spelling) => ({ spelled: spelling, whole }));
+	const { start, whole } = typedSpellings(typed);
+	if (whole.length) return { like: { any: [...under(start, false), ...under(whole, true)] }, same: { any: under(whole, true) } };
+	if (inOwnScript(typed)) {
+		// of which no mark may be left out; most words in such a script stand beside one in Latin letters
+		const written = typed.normalize('NFC');
+		const native = (at?: 'whole'): Filter => ({ text: 'native', contains: written, fold: false, at });
+		return { like: { any: [...under([written], false), native()] }, same: { any: [...under([written], true), native('whole')] } };
 	}
-	const spelt = (at: 'start' | 'whole') => {
-		const as = (spelling: string): Filter => ({ text: 'word', contains: spelling, fold: 'loose', at });
-		const any = spellings.map(as);
-		// the letters for zh count as r here, so a word has to have one of them
-		if (spellings[0].includes('zh'))
-			any.push({
-				all: [as(spellings[0].replace(/zh/g, 'r')), { any: WRITTEN_ZH.map((letter) => ({ text: 'word', contains: letter, fold: false })) }]
-			});
-		return { any };
-	};
-	return { like: spelt('start'), same: spelt('whole') };
+	// digits, or a sign that no spelling has, such as ʔ
+	return { like: contains('word', typed, true) };
 }
 
-/** The meaning of this name, among those that have a page of their own. */
-async function meaningNamed(typed: string): Promise<ConceptPick | undefined> {
+/** The same, where gaon, too, is a way to write gā̃o unless there are enough words like gaon. */
+async function spelledOrNasal(typed: string): Promise<ReturnType<typeof spelled>> {
+	const { like, same } = spelled(typed);
+	const nasal = /^(.*[aeiou])n$/i.exec(typed)?.[1];
+	const other = same && nasal && (await select({ from: 'lem', where: same, limit: 0 })).count < 10 && spelled(nasal).same;
+	return other ? { like: { any: [like, other] }, same: { any: [same, other] } } : { like, same };
+}
+
+/** The meaning of this name, among those that have a page of their own, and all words that have it. */
+async function meaningNamed(typed: string): Promise<{ meaning?: ConceptPick; words: number[] }> {
 	const wanted = typed.toLowerCase().replace(/^(to|an?|the) /, '');
-	return (await concepts.all()).find(({ name }) => name.toLowerCase() === wanted);
+	const meaning = wanted ? (await concepts.all()).find(({ name }) => name.toLowerCase() === wanted) : undefined;
+	const forms = meaning && (await queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [meaning.id]));
+	return { meaning, words: readDeltas(forms?.data) };
 }
 
 /** One entry, source or language can be named by its id, as in ‘ghōṭa [4516]’. */
@@ -831,31 +837,52 @@ async function spokenIn(typed: string): Promise<Filter> {
 	const languages = id ? all.filter((language) => language.id === id) : namedLanguages(typed, all);
 	if (languages.length) return { listed: 'lang_lex', owners: languages.map(({ rid }) => rid) };
 	const fits = startsWord(typed);
-	const dialects = new Set((await getAllDialects()).filter(({ name }) => fits(name)).map(({ token }) => token));
-	return tagsWhere((tag) => dialects.has(tag));
+	return tagsWhere((tag) => tag.startsWith('dialect:') && fits(tagLabel(tag)));
 }
 
-/** Words whose origin is spelled like this, or is a word of a language of this name. */
+/** The word with this number or other id. */
+async function withNumber(id: string): Promise<Filter> {
+	const rid = /[\d_]/.test(id) ? ((await currentRid(id)) ?? (await currentRid(id.toLowerCase()))) : null;
+	return { rows: unique([rid]) };
+}
+
+/** Words whose origin has this number, is spelled like this, or is a word of a language of this name. */
 async function comesFrom(typed: string): Promise<Filter> {
 	const id = idNamed(typed);
-	if (id) return originIs({ rows: unique([await currentRid(id)]) });
+	const origin = await withNumber(id ?? typed);
+	if (id || !/\p{L}/u.test(typed)) return { familyOf: origin };
 	const languages = namedLanguages(typed, await loadLanguages());
-	return originIs({ any: [spelled(typed).like, inLanguages(languages.map(({ rid }) => rid))] });
+	return { familyOf: { any: [origin, spelled(typed).like, { listed: 'lang_lex', owners: languages.map(({ rid }) => rid) }] } };
+}
+
+/** Words with this in their meaning or in a remark, as a word or the beginning of one. */
+const hasWord = (column: 'gloss' | 'notes', typed: string): Filter => ({ text: column, contains: typed, fold: true, at: 'word' });
+
+/** Words that have a remark or a label with this in it. */
+async function noted(typed: string): Promise<Filter> {
+	const fits = startsWord(typed);
+	return { any: [hasWord('notes', typed), await tagsWhere((tag) => fits(tagLabel(tag)))] };
 }
 
 /** Words that these sources have: one of exactly this name, or else all whose name or, if there is
- *  none, whose title has it. */
-async function recordedBy(typed: string): Promise<Filter> {
+ *  none, whose title has it. A title also names places and people, so not every search asks for it. */
+async function recordedBy(typed: string, titles = true): Promise<Filter> {
 	const id = idNamed(typed);
 	const fits = startsWord(typed);
 	const all = (await references.all()).map((reference) => ({ ...reference, name: referenceLabel(reference) }));
 	const tests: ((source: (typeof all)[number]) => boolean)[] = [
 		(source) => (id ? source.id === id : source.name.toLowerCase() === typed.toLowerCase()),
 		(source) => fits(`${source.name} ${source.id}`),
-		(source) => fits(plainText(source.source ?? ''))
+		(source) => titles && fits(plainText(source.source ?? ''))
 	];
 	const found = tests.reduce<typeof all>((found, test) => (found.length ? found : all.filter(test)), []);
 	return { listed: 'ref_lex', owners: found.map(({ rid }) => rid) };
+}
+
+/** Words that any of the fields finds by this, and the word with this number. */
+async function anywhere(typed: string): Promise<Filter> {
+	const any = await Promise.all([withNumber(typed), comesFrom(typed), noted(typed), spokenIn(typed), recordedBy(typed, false)]);
+	return { any: [...any, hasWord('gloss', typed), ...(/\p{L}/u.test(typed) ? [spelled(typed).like] : [])] };
 }
 
 async function linkedAs(link: Link): Promise<Filter> {
@@ -874,40 +901,25 @@ const trimmed = (search: WordSearch) =>
 /** What a search asks of the words, of all or of those from one source, and what those that fit it
  *  best have besides. */
 async function asked(typed: WordSearch, of?: string): Promise<{ where: Filter; best: Filter[]; meaning?: ConceptPick }> {
-	const all: Filter[] = [NOT_REDIRECT];
+	const [word, { meaning, words }, owners, ...others] = await Promise.all([
+		typed.word ? spelledOrNasal(typed.word) : null,
+		meaningNamed(typed.meaning || typed.any),
+		of ? referencesWhere(({ id }) => id === of) : null,
+		typed.any ? anywhere(typed.any) : null,
+		typed.language ? spokenIn(typed.language) : null,
+		typed.from ? comesFrom(typed.from) : null,
+		typed.kind ? linkedAs(typed.kind as Link) : null,
+		typed.source ? recordedBy(typed.source) : null,
+		typed.note ? noted(typed.note) : null
+	]);
+	const all = [NOT_REDIRECT, ...others.filter((filter) => filter !== null)];
 	const best: Filter[] = [];
-	if (of) all.push({ listed: 'ref_lex', owners: await referencesWhere(({ id }) => id === of) });
-	if (typed.word) {
-		const { like, same } = spelled(typed.word);
-		// gaon, too, is a way to write gā̃o
-		const nasal = /^(.*[aeiou])n$/i.exec(typed.word)?.[1];
-		const other = same && nasal && (await select({ from: 'lem', where: same, limit: 0 })).count < 10 && spelled(nasal).same;
-		all.push(other ? { any: [like, other] } : like);
-		if (same) best.push(other ? { any: [same, other] } : same);
-	}
-	const meaning = typed.meaning || typed.any ? await meaningNamed(typed.meaning || typed.any) : undefined;
-	const meant = meaning && (await queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [meaning.id]));
-	if (typed.meaning) {
-		all.push({ text: 'gloss', contains: typed.meaning, fold: true, at: 'word' });
-		if (meant) best.push({ rows: readDeltas(meant.data) });
-	}
-	if (typed.any) {
-		const { like, same } = spelled(typed.any);
-		all.push({ any: [like, await globalSearch(typed.any, 'reflexes', true)] });
-		best.push({ any: [...(same ? [same] : []), { rows: readDeltas(meant?.data) }] });
-	}
-	all.push(
-		...(await Promise.all([
-			typed.language ? spokenIn(typed.language) : null,
-			typed.from ? comesFrom(typed.from) : null,
-			typed.kind ? linkedAs(typed.kind as Link) : null,
-			typed.source ? recordedBy(typed.source) : null
-		])).filter((filter) => filter !== null)
-	);
-	if (typed.note) {
-		const fits = startsWord(typed.note);
-		all.push({ any: [{ text: 'notes', contains: typed.note, fold: true, at: 'word' }, await tagsWhere((tag) => fits(tagLabel(tag)))] });
-	}
+	if (owners) all.push({ listed: 'ref_lex', owners });
+	if (word) all.push(word.like);
+	if (word?.same) best.push(word.same);
+	if (typed.meaning) all.push(hasWord('gloss', typed.meaning));
+	if (typed.meaning && meaning) best.push({ rows: words });
+	if (typed.any) best.push({ any: [spelled(typed.any).same ?? [], { rows: words }].flat() });
 	return { where: { all }, best, meaning };
 }
 
@@ -953,15 +965,14 @@ export async function findWords(
 		const { where, best, ...more } = await asked(typed, of);
 		meaning = more.meaning;
 		const sort = { word: 'asc-word', meaning: 'asc-gloss', language: 'asc-lang', origin: '' }[order];
-		const found = await select({ from: 'lem', where, order: sortOrder({ sort }), offset, limit });
+		const inFamilies = order === 'origin' && (typed.word || typed.meaning || typed.from || typed.any);
+		const [found, words, fitBest] = await Promise.all([
+			select({ from: 'lem', where, order: sortOrder({ sort }), offset, limit }),
+			inFamilies ? pluck('lem', where, ['family']) : null,
+			inFamilies && best.length ? select({ from: 'lem', where: { all: best } }) : null
+		]);
 		[count, rids] = [found.count, [...found.rids]];
-		if (order === 'origin' && (typed.word || typed.meaning || typed.from || typed.any) && count <= MOST_IN_FAMILIES) {
-			const [words, fitBest] = await Promise.all([
-				pluck('lem', where, ['family']),
-				best.length ? select({ from: 'lem', where: { all: [where, ...best] } }) : null
-			]);
-			rids = byFamily(words, new Set(fitBest?.rids)).slice(offset, offset + limit);
-		}
+		if (words && count <= MOST_IN_FAMILIES) rids = byFamily(words, new Set(fitBest?.rids)).slice(offset, offset + limit);
 	} else if (of) {
 		const [table, owner, total] = await storedList({ mode: 'reflexes', referenceId: of, params: {} });
 		[count, rids] = [total, await listPage(table, owner, offset, limit)];
@@ -2214,11 +2225,11 @@ const SPELLED = (['size', 'langs'] as const)
 
 /** Id, word and meaning of these headwords. */
 async function headwordsShown(rids: number[]) {
-	type Shown = { rid: number; id: string; old: string; gloss: string; lang_rid: number };
+	type Shown = { rid: number; id: string; old: string; gloss: string; lang_rid: number; counts: number | null };
 	const [rows] = await Promise.all([
 		rids.length
 			? query<Shown>(
-					`SELECT rid, COALESCE(word, '') AS old, COALESCE(gloss, '') AS gloss, lang_rid
+					`SELECT rid, COALESCE(word, '') AS old, COALESCE(gloss, '') AS gloss, lang_rid, counts
 					   FROM heads WHERE rid IN ${IN_JSON}`,
 					[jsonList(rids)],
 					rids
@@ -2235,15 +2246,16 @@ async function headwordsShown(rids: number[]) {
 async function byTypedSpelling<Row extends { exact: number }>(typed: string, find: (from: string, to: string) => Promise<Row[]>): Promise<Row[][]> {
 	// a space is the first and { the next character after those that a spelling can have
 	const ask = (spelling: string, longer: boolean) => find(spelling, spelling + (longer ? '{' : ' '));
-	const spellings = typedSpellings(typed);
-	const answers = await Promise.all(spellings.map((spelling) => ask(spelling, spelling.length > 2)));
+	const { start, whole } = typedSpellings(typed);
+	const answers = await Promise.all(whole.map((spelling) => ask(spelling, spelling.length > 2 && start.includes(spelling))));
 	const exact = (rows: Row[]) => rows.some((row) => row.exact);
 	answers.sort((a, b) => Number(exact(b)) - Number(exact(a)));
 	// gaon, too, is a way to write gā̃o
-	const [own = ''] = spellings;
+	const [own = ''] = start;
 	if (/[aeiou]n$/.test(own) && !answers.some(exact)) answers.unshift(await ask(own.slice(0, -1), false));
 	return answers;
 }
+const exactFirst = <Row extends { exact: number }>(answers: Row[][]): Row[] => answers.flat().sort((a, b) => b.exact - a.exact);
 
 /** Words with a known origin that are spelled like the typed text or start like it, however it
  *  was typed (see spelling.ts). */
@@ -2252,7 +2264,7 @@ export async function suggestWords(typed: string, limit = 9): Promise<WordHits> 
 	const [answers] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
 	const group = (later: number) => answers.map((answer) => answer.filter((row) => row.later === later));
 	const count = (later: number) => group(later).reduce((sum, [first]) => sum + (first?.total ?? 0), 0);
-	const [heads, later] = [0, 1].map((kind) => group(kind).flat().slice(0, limit));
+	const [heads, later] = [0, 1].map((kind) => exactFirst(group(kind)).slice(0, limit));
 	const known = await headwordsShown([...heads, ...later].filter((row) => row.id === null).map((row) => row.rid));
 	const hit = (row: SpellingRow): WordHit => {
 		const { id, old, gloss } = known.get(row.rid) ?? row;
@@ -2261,6 +2273,19 @@ export async function suggestWords(typed: string, limit = 9): Promise<WordHits> 
 		return { id: id!, old: old!, word: row.word, gloss: gloss!, language, languages: languages!, loan: !!row.loan, exact: !!row.exact };
 	};
 	return { heads: heads.map(hit), headCount: count(0), later: later.map(hit), laterCount: count(1) };
+}
+
+/** The entries of this number: 4516 is gʰōṭa in Turner's dictionary, and d4516 is in the DEDR. */
+export async function suggestNumbered(typed: string): Promise<WordHit[]> {
+	const [, number] = /^d?(\d+\S*)$/i.exec(typed.trim()) ?? [];
+	const ids = number ? new Set([typed.trim().toLowerCase(), `d${number}`]) : [];
+	const rids = unique(await Promise.all([...ids].map(canonicalRid)));
+	const shown = await headwordsShown(rids);
+	return rids.flatMap((rid) => {
+		const { id, old, gloss, lang_rid, counts } = shown.get(rid) ?? {};
+		const language = languagesByRid.get(lang_rid!)?.name ?? '';
+		return id ? [{ id, old: old!, word: old!, gloss: gloss!, language, languages: (counts ?? 0) % COUNT_STEP, loan: false, exact: true }] : [];
+	});
 }
 
 /** A descendant of a headword that is spelled like a typed text. */
@@ -2281,7 +2306,7 @@ export async function headwordsOf(typed: string, limit = 3000): Promise<Map<numb
 		);
 	const [answers] = await Promise.all([byTypedSpelling(typed, find), loadLanguages()]);
 	const found = new Map<number, LaterWord>();
-	for (const { rid, word, lang_rid, exact } of answers.flat())
+	for (const { rid, word, lang_rid, exact } of exactFirst(answers))
 		if (!found.has(rid)) found.set(rid, { word, language: languagesByRid.get(lang_rid)?.name ?? '', exact: !!exact });
 	return found;
 }

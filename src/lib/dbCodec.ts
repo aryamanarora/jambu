@@ -14,8 +14,6 @@ export const LIST_PART = 4096;
 export const SLOTS = 4096;
 /** Joins locators, variant forms, … inside one text. */
 export const SEP = '\x1f';
-/** What separates the words that `gloss_words` and `note_words` list. */
-export const NOT_IN_WORDS = /[\0-/:-@[-`{-\x7f]+/;
 
 // ── lists of numbers (unsigned LEB128 varints) ──────────────────────────────
 

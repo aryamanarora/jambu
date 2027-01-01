@@ -35,7 +35,8 @@ const KEPT = 100_000;
  *  usual ways to type it (gaanv for gā̃v), 1 it starts like that, 0 another word. */
 export function spelledLike(typed: string): (word: string) => number {
 	const plain = bare(typed.trim());
-	const loose = typedSpellings(typed).filter((spelling) => spelling.length > 1);
+	const { start, whole } = typedSpellings(typed);
+	const [starts, loose] = [start, whole].map((spellings) => spellings.filter((spelling) => spelling.length > 1));
 	return (word) => {
 		let forms = known.get(word);
 		if (!forms) {
@@ -46,6 +47,6 @@ export function spelledLike(typed: string): (word: string) => number {
 		if (own === plain) return 3;
 		const spellings = loose.length ? (forms.loose ??= wordSpellings(word)) : [];
 		if (spellings.some((spelling) => loose.includes(spelling))) return 2;
-		return own.startsWith(plain) || spellings.some((spelling) => loose.some((start) => spelling.startsWith(start))) ? 1 : 0;
+		return own.startsWith(plain) || spellings.some((spelling) => starts.some((start) => spelling.startsWith(start))) ? 1 : 0;
 	};
 }

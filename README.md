@@ -13,8 +13,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
   (`scripts/site_db.py`): a word next to its family, and lists and counts stored that a page would
   otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
-  cuts them into about 16,500 compressed blocks (115 MB in all for version 47), served as a few static
-  files that the browser reads in small ranges. The first question fetches 153 KB of it and the engine
+  cuts them into about 17,000 compressed blocks (120 MB in all for version 48), served as a few static
+  files that the browser reads in small ranges. The first question fetches 155 KB of it and the engine
   (0.5 MB); a word without a finished page usually needs 150 to 250 KB more.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
   from those blocks. When a query touches one that is missing, it is fetched and the query runs
@@ -230,9 +230,10 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 ## Notes
 
 - No page waits for the whole database, so its size matters little to visitors: with four times the
-  words of db-v40, pages opened just as fast. The first search in the list of all words reads the text
-  of every one, so it does grow with the corpus: at 50 Mbit/s it takes 3.9 seconds with version 47 of
-  the data and took 3.1 with version 46.
+  words of db-v40, pages opened just as fast. A search in the list of all words looks up what was typed
+  in an index of the words, their meanings or their remarks (`word_lex`, `gloss_lex` and `note_lex`), and
+  reads 0.4 to 0.8 MB the first time. Only a part of a word in another script, such as घर, is looked for in the
+  spellings of all words (3 MB).
 - The finished site is 0.84 GB with 1.65 million words. Two fifths of that are the word pages and the
   files with their words, and a fifth the pages of the meanings, each of which carries its words as one
   packed string (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.37 GB, if they

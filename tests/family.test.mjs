@@ -102,14 +102,26 @@ test('old words have the time of their language or of their first texts', () => 
 });
 
 test('ts, dz and zh are found as they are typed and as the letters that Jambu has for them', () => {
-	assert.deepEqual(typedSpellings('batsa'), ['batsa', 'baca']);
-	assert.deepEqual(typedSpellings('gaanv'), ['gav']);
-	assert.deepEqual(typedSpellings('?'), []);
+	assert.deepEqual(typedSpellings('batsa').start, ['batsa', 'baca']);
+	assert.deepEqual(typedSpellings('gaanv').start, ['gav']);
+	assert.deepEqual(typedSpellings('?'), { start: [], whole: [] });
+	assert.deepEqual(typedSpellings('d3672'), { start: [], whole: [] }, 'the number of an entry is no word');
 	assert.equal(spelledLike('tsovrang')('ʦovṛang'), 2);
 	assert.equal(spelledLike('batsa')('batsa'), 3);
 	assert.equal(spelledLike('tsovrang')('sovrang'), 0);
-	assert.deepEqual(typedSpellings('pazham'), ['pazham', 'pazam']);
+	assert.deepEqual(typedSpellings('pazham').whole, ['pazham', 'pazam']);
 	assert.deepEqual(['*paẓam', 'paṛ̆am', 'paɻam', 'mazhab', 'param'].map(spelledLike('pazham')), [2, 2, 2, 0, 0]);
 	assert.deepEqual(['mazhab', 'maẕhab', 'ʒaba'].map((word, i) => spelledLike(['mazhab', 'mazhab', 'zhaba'][i])(word)), [3, 3, 2]);
 	assert.deepEqual(['paṛ̆am', 'paṛ̆ama'].map(spelledLike('param')), [3, 1]);
+});
+
+test('ri and ru are also the vowel r̩, unless another vowel stands beside them', () => {
+	const like = (typed, ...words) => words.map(spelledLike(typed));
+	assert.deepEqual(like('vriksha', 'vr̩kṣá', 'vr̩kṣaka', 'varṣá'), [2, 1, 0]);
+	assert.deepEqual(like('krushna', 'kr̩ṣṇá', 'kriṣṇa'), [2, 0]);
+	assert.deepEqual(like('Amŕ̩ta', 'amŕ̩ta', 'amrita'), [3, 0]);
+	assert.deepEqual([...like('amrita', 'amŕ̩ta'), ...like('rishi', 'ŕ̩ṣi'), ...like('priya', 'priyá', 'prabʰu')], [2, 2, 3, 0]);
+	assert.deepEqual(like('pitri', 'pitŕ̩', 'pítriya', 'pitrá', 'pitra-dʰāra'), [2, 1, 0, 0], 'at the end only for a whole word');
+	assert.deepEqual(typedSpellings('tri'), { start: ['tri'], whole: ['tri', 'tr'] });
+	assert.deepEqual(typedSpellings('marichi').whole, ['marici'], 'after a vowel it is none');
 });

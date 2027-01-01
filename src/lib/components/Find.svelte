@@ -191,15 +191,16 @@
 			<p class="soft">The dictionary could not be reached. Check the connection and type again.</p>
 		</div>
 	{:else if open && found}
-		{@const { meant, heads, later, meanings, languages, texts, sources } = found}
+		{@const { meant, numbered, heads, later, meanings, languages, texts, sources } = found}
 		{@const others = meanings.count + languages.count + texts.count + sources.count}
 		<div class="hits" class:two={others} id="find-hits">
 			<div>
 				{@render oldWords(`Old words for ‘${meanings.rows[0]?.name}’`, meant)}
+				{@render oldWords('Entries with this number', numbered)}
 				{#if found.laterFirst}{@render laterWords(later)}{/if}
 				{@render oldWords('Old words', heads)}
 				{#if !found.laterFirst}{@render laterWords(later)}{/if}
-				{#if !meant.count && !heads.count && !later.count}
+				{#if !meant.count && !numbered.count && !heads.count && !later.count}
 					<p class="soft">No word with a known origin is spelled like this.</p>
 				{/if}
 			</div>

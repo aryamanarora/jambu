@@ -47,15 +47,16 @@
 		const show = (found: Map<number, number> | null) => current && (meant = found);
 		const wordsLike = (spelling: string) =>
 			file<MeaningsBySpelling>(`words/${spellingStart(spelling)}.json`).catch((): MeaningsBySpelling => ({}));
-		if (!spellings.length) show(null);
-		else Promise.all(spellings.map(wordsLike)).then((files) => show(meaningsOf(files, spellings)));
+		if (!spellings.whole.length) show(null);
+		else Promise.all(spellings.whole.map(wordsLike)).then((files) => show(meaningsOf(files, spellings)));
 		return () => (current = false);
 	});
-	function meaningsOf(files: MeaningsBySpelling[], spellings: string[]) {
+	function meaningsOf(files: MeaningsBySpelling[], { start, whole }: ReturnType<typeof typedSpellings>) {
 		const found = new Map<number, number>();
-		spellings.forEach((spelling, i) => {
+		whole.forEach((spelling, i) => {
+			const longer = spelling.length > 2 && start.includes(spelling);
 			for (const [other, meanings] of Object.entries(files[i])) {
-				if (other !== spelling && (spelling.length < 3 || !other.startsWith(spelling))) continue;
+				if (other !== spelling && !(longer && other.startsWith(spelling))) continue;
 				for (let j = 0; j < meanings.length; j += 2)
 					found.set(meanings[j], (found.get(meanings[j]) ?? 0) + meanings[j + 1] * (other === spelling ? 100 : 1));
 			}

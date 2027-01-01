@@ -9,6 +9,7 @@ import {
 	getConceptList,
 	getFilterReferences,
 	suggestHeadsOfConcept,
+	suggestNumbered,
 	suggestWords,
 	tellApart,
 	type ConceptPick,
@@ -36,6 +37,8 @@ export interface Group<T> {
 export interface Suggestions {
 	/** headwords whose descendants mean what was typed, if that is the name of a meaning */
 	meant: Group<WordHit>;
+	/** entries with this number */
+	numbered: Group<WordHit>;
 	/** headwords, and descendants in later languages, that are spelled like the typed text */
 	heads: Group<WordHit>;
 	later: Group<WordHit>;
@@ -141,12 +144,13 @@ export async function suggest(typed: string, show: (found: Suggestions) => void)
 	const folded = unicodeSearchFold(text);
 	const rest = Promise.all([languages(), sources(), texts()]);
 	rest.catch(() => {}); // reported when its turn comes
-	const [words, list] = await Promise.all([suggestWords(text), meanings()]);
+	const [words, numbered, list] = await Promise.all([suggestWords(text), suggestNumbered(text), meanings()]);
 	const meaning = list.find((m) => m.text === text);
 	const meant = meaning ? await suggestHeadsOfConcept(meaning.id) : [];
 	const [head, later] = [words.heads[0], words.later[0]];
 	const found: Suggestions = {
 		meant: { rows: meant, count: meaning?.etyma ?? 0 },
+		numbered: { rows: numbered, count: numbered.length },
 		heads: { rows: words.heads, count: words.headCount },
 		later: { rows: words.later, count: words.laterCount },
 		laterFirst: !!later?.exact && (!head?.exact || later.languages > head.languages),

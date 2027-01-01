@@ -29,7 +29,9 @@ const BOOT_TABLES = /^(sqlite_schema|meta|languages|mask_clades|text_kinds|text_
 /** Tables numbered by use: the first pages, which most words need, come with every visit too. */
 const BOOT_PAGES = { tags: 3, references: 5, cogsets: 2 };
 /** Not needed by most visits, so even their keys are only fetched when a query needs them. */
-const COLD_TABLES = /^(aliases(_misc)?|spellings)$/;
+const COLD_TABLES = /^(aliases(_misc)?|spellings|(word|gloss|note)_lex)$/;
+/** All but the first page of these keys, a few bytes that spare every first search one request after another. */
+const SEARCHED_TABLES = /^(spellings|(word|gloss)_lex)$/;
 /** Read directly, one block per row, instead of as pages. */
 const FLAT_TABLE = 'ids';
 /** Compressed size to aim for. Tables that lists read from end to end get larger blocks. */
@@ -230,7 +232,9 @@ async function main() {
 			for (let i = 0; i < list.length; i += JOB)
 				jobs.push({ tree: t, kind, pages: list.slice(i, i + JOB), goal: goalFor(tree.table), boot });
 		};
-		cut(INNER, described ? [] : inner, !cold);
+		const early = !cold ? inner.length : SEARCHED_TABLES.test(tree.table) ? 1 : 0;
+		if (!described) cut(INNER, inner.slice(0, early), true);
+		if (!described) cut(INNER, inner.slice(early), false);
 		cut(LEAF, leaves.splice(0, small ? Infinity : (BOOT_PAGES[tree.name] ?? 0)), true);
 		cut(LEAF, leaves, false);
 		cut(SPILL, overflow, small);

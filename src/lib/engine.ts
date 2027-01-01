@@ -24,11 +24,9 @@ import {
 	readVarints,
 	ID_CHUNK,
 	LIST_PART,
-	NOT_IN_WORDS,
 	SLOTS
 } from './dbCodec.ts';
-import { looseSpelling } from './spelling.ts';
-import { unicodeSearchFold } from './unicodeSearch.ts';
+import { foldedWords, unicodeSearchFold } from './unicodeSearch.ts';
 
 export type Row = Record<string, unknown>;
 
@@ -37,10 +35,11 @@ export type Filter =
 	| { all: Filter[] }
 	| { any: Filter[] }
 	| { not: Filter }
-	/** a text column contains this; `fold` ignores diacritics and compatibility variants, and 'loose'
-	 *  the many ways to type a word (spelling.ts). `at` wants it at the start of a word of the text,
-	 *  at the start of the whole text, or to be the whole text. */
-	| { text: string; contains: string; fold: boolean | 'loose'; at?: Place }
+	/** a text column contains this; `fold` ignores diacritics and compatibility variants. `at` wants it at
+	 *  the start of a word of the text, at the start of the whole text, or to be the whole text. */
+	| { text: string; contains: string; fold: boolean; at?: Place }
+	/** words with this spelling (wordKeys in spelling.ts) or, unless it is the whole, one that begins like it */
+	| { spelled: string; whole: boolean }
 	/** a number (after `& mask`) is one of these */
 	| { number: string; mask?: number; in: number[] }
 	/** a number is NULL */
@@ -51,15 +50,17 @@ export type Filter =
 	| { digits: string; div?: number; mod?: number; contains: string }
 	/** exactly these rows */
 	| { rows: number[] }
-	/** the words of these languages or sources or cited texts, from their stored lists */
+	/** the words of these languages or sources or cited texts, or with these tags, from their stored lists */
 	| { listed: ListTable; owners: number[] }
 	/** words whose origin (always a headword) satisfies a filter on `heads` */
 	| { origin: Filter }
+	/** the words in the family of one of these words, which has to be a headword, without itself */
+	| { familyOf: Filter }
 	/** retired entries that only point elsewhere */
 	| { redirect: true };
 
-/** The stored lists of words: of the languages, the sources, and the cited texts. */
-type ListTable = 'lang_lex' | 'ref_lex' | 'text_lex' | 'text_firsts';
+/** The stored lists of words: of the languages, the sources, the tags, and the cited texts. */
+type ListTable = 'lang_lex' | 'ref_lex' | 'tag_lex' | 'text_lex' | 'text_firsts';
 
 /** Where in a text something is looked for. */
 type Place = 'word' | 'start' | 'whole';
@@ -99,8 +100,8 @@ export interface Columns {
 	lists: Record<string, { starts: Uint32Array; values: Uint32Array }>;
 }
 
-/** Rows held by column: words, or the vocabulary of a text column. */
-type SourceName = From | 'gloss_words' | 'note_words' | 'align_pair';
+/** Rows held by column. */
+type SourceName = From | 'align_pair';
 
 /** Where each source keeps its columns: its first table unless listed here. */
 const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
@@ -112,12 +113,12 @@ const TABLES: Record<SourceName, { main: string; [column: string]: string }> = {
 	},
 	heads: { main: 'heads', notes: 'heads_more', phonemic: 'heads_more' },
 	alignment: { main: 'alignment' },
-	align_pair: { main: 'align_pair' },
-	gloss_words: { main: 'gloss_words' },
-	note_words: { main: 'note_words' }
+	align_pair: { main: 'align_pair' }
 };
-/** Columns of `lem` with a list of all their words, and the table of the rows that have each. */
-const INDEXES = { gloss: ['gloss_words', 'gloss_lex'], notes: ['note_words', 'note_lex'] } as const;
+/** Columns of `lem` with an index of the single words in their texts, and the table of it. */
+const INDEXES: Record<string, string> = { gloss: 'gloss_lex', notes: 'note_lex' };
+/** Comes after all other characters. */
+const LAST = '\u{10ffff}';
 const TEXTS = ['word', 'phonemic', 'native', 'gloss', 'notes', 'variant_forms', 'parent_words', 'comparison_words'];
 /** Tables with rows for single words, and how far apart the keys of neighbouring words are. */
 const WORD_TABLES = new Map([
@@ -461,8 +462,10 @@ export class Engine {
 	async pluck(from: From, where: Filter, numbers: string[], lists: string[] = []): Promise<Columns> {
 		this.active++;
 		try {
-			const [source, rids] = await Promise.all([this.source(from), this.matches(from, where)]);
-			return { rids: rids.slice(), ...(await source.columns(rids, numbers, lists)) };
+			const source = await this.source(from);
+			const found = this.matches(from, where);
+			const columns = await source.columns(found, numbers, lists);
+			return { rids: (await found).slice(), ...columns };
 		} finally {
 			this.release();
 		}
@@ -572,8 +575,14 @@ export class Engine {
 
 	/** The family of every word, by position; -1 for none. */
 	async families(): Promise<Int32Array> {
-		const rows = await this.query('SELECT data FROM families ORDER BY part');
-		return Int32Array.from(rows.flatMap((row) => readFamilies(row.data as Uint8Array)), (rid) => rid || NONE);
+		const families = joined(await this.query('SELECT data FROM families ORDER BY part'), readFamilies);
+		for (let i = 0; i < families.length; i++) families[i] ||= NONE;
+		return families;
+	}
+
+	/** The flags of every word, by position. */
+	async flags(): Promise<Int32Array> {
+		return joined(await this.query('SELECT data FROM flags ORDER BY part'), readVarints);
 	}
 
 	/** Rows of `heads` that satisfy a filter, as descendants' origins. */
@@ -592,6 +601,18 @@ export class Engine {
 	async rowsOfPlainBlock(table: string, from: number, to: number): Promise<Row[]> {
 		return this.query(`SELECT rowid AS rid, * FROM ${table} WHERE rowid BETWEEN ? AND ? ORDER BY rowid`, [from, to]);
 	}
+}
+
+/** A number for every word, from a table with those of many words in each row. */
+function joined(rows: Row[], read: (data: Uint8Array) => number[]): Int32Array {
+	const parts = rows.map((row) => read(row.data as Uint8Array));
+	const out = new Int32Array(parts.reduce((sum, part) => sum + part.length, 0));
+	let at = 0;
+	for (const part of parts) {
+		out.set(part, at);
+		at += part.length;
+	}
+	return out;
 }
 
 /** Buffers in an answer that can be handed over to another thread instead of copied. The engine keeps
@@ -619,8 +640,7 @@ function packed(blobs: Cell[]): { starts: Uint32Array; bytes: Uint8Array } {
 const IN_FORM = {
 	raw: (text: string) => text,
 	lower: (text: string) => text.toLowerCase(),
-	fold: unicodeSearchFold,
-	loose: looseSpelling
+	fold: unicodeSearchFold
 };
 type TextForm = keyof typeof IN_FORM;
 
@@ -755,6 +775,7 @@ class Source {
 		if (!values) {
 			values = (async () => {
 				if (column === 'family') return this.engine.families();
+				if (column === 'flags' && this.name === 'lem') return this.engine.flags();
 				const table = this.table(column);
 				const out = new Int32Array(this.size).fill(NONE);
 				await this.eachBlock(table, [...table.blocks.keys()], (block, rows, positions) => {
@@ -860,20 +881,21 @@ class Source {
 		}
 		if ('text' in filter) {
 			const { text: column, fold, at } = filter;
-			const form = fold === 'loose' ? 'loose' : fold ? 'fold' : 'lower';
+			const form = fold ? 'fold' : 'lower';
 			const needle = IN_FORM[form](filter.contains);
 			if (!needle || needle.includes('\0')) return mask;
-			const index = this.name === 'lem' ? INDEXES[column as keyof typeof INDEXES] : undefined;
-			const pieces = index ? needle.split(NOT_IN_WORDS).filter(Boolean) : [];
-			if (index && pieces.length) {
-				// A text has the needle only if some word of it has each piece. A single piece settles it.
-				const inWord = at === 'start' ? 'word' : at;
-				for (const found of await Promise.all(pieces.map((piece) => this.withWord(index, piece, form, inWord))))
-					within = within ? intersect(within, found) : found;
-				if (pieces[0] === needle && (!at || at === 'word')) return within!;
+			const index = this.name === 'lem' && fold && at && INDEXES[column];
+			if (index) {
+				// A text has the needle only if it has the words of it, the last one perhaps as the
+				// beginning of a longer word. A single word settles it.
+				const words = foldedWords(needle);
+				const found = words.map((word) => this.indexed(index, word, !needle.endsWith(word)));
+				for (const rows of await Promise.all(found)) within = within ? intersect(within, rows) : rows;
+				if (words[0] === needle && at === 'word') return within!;
 			}
 			return this.scan(column, needle, form, at, within);
 		}
+		if ('spelled' in filter) return this.indexed('word_lex', filter.spelled, filter.whole);
 		if ('number' in filter) {
 			if (!filter.in.length) return mask;
 			const values = await this.number(filter.number);
@@ -906,6 +928,11 @@ class Source {
 				if (values[i] !== NONE) mask[i] = String(Math.floor(values[i] / div) % mod).includes(contains) ? 1 : 0;
 			return mask;
 		}
+		if ('familyOf' in filter) {
+			const [heads, family] = await Promise.all([this.evaluate(filter.familyOf, null), this.number('family')]);
+			for (let i = 0; i < size; i++) if (family[i] !== NONE && family[i] !== i + 1) mask[i] = heads[family[i] - 1];
+			return mask;
+		}
 		let rows: Iterable<number>;
 		if ('rows' in filter) rows = filter.rows;
 		else if ('listed' in filter) rows = await engine.listed(filter.listed, filter.owners);
@@ -923,11 +950,10 @@ class Source {
 		return mask;
 	}
 
-	/** Rows with a word, among those listed in an index, that contains this. */
-	private async withWord([words, lists]: readonly [SourceName, string], piece: string, form: TextForm, at?: Place): Promise<Uint8Array> {
-		const source = await this.engine.source(words);
-		const found = source.rowsIn(await source.scan('word', piece, form, at, null));
-		return this.marked(await this.engine.listed(lists, found));
+	/** Rows that an index has under this or, unless it is the whole key, under what begins with it. */
+	private async indexed(table: string, start: string, whole: boolean): Promise<Uint8Array> {
+		const rows = await this.engine.query(`SELECT data FROM ${table} WHERE word BETWEEN ? AND ?`, [start, whole ? start : start + LAST]);
+		return this.marked(rows.flatMap((row) => readDeltas(row.data as Uint8Array)));
 	}
 
 	/** Look for a needle, already in the same form, in every text of a column. */
@@ -1012,17 +1038,18 @@ class Source {
 		return out;
 	}
 
-	/** These columns of these rows; -1 or an empty list for a row the source does not have. */
-	async columns(rids: Int32Array, numbers: string[], lists: string[]): Promise<Omit<Columns, 'rids'>> {
-		const at = Int32Array.from(rids, (rid) => this.position(rid));
+	/** These columns of these rows; -1 or an empty list for a row the source does not have. Columns are
+	 *  read as a whole, so this begins before it is known which rows they are. */
+	async columns(rids: Int32Array | Promise<Int32Array>, numbers: string[], lists: string[]): Promise<Omit<Columns, 'rids'>> {
+		const positions = (async () => Int32Array.from(await rids, (rid) => this.position(rid)))();
 		const out: Omit<Columns, 'rids'> = { numbers: {}, lists: {} };
 		await Promise.all([
 			...numbers.map(async (name) => {
-				const values = await this.number(name);
+				const [at, values] = await Promise.all([positions, this.number(name)]);
 				out.numbers[name] = at.map((p) => (p === NONE ? NONE : values[p]));
 			}),
 			...lists.map(async (name) => {
-				const { starts, values } = await this.list(name);
+				const [at, { starts, values }] = await Promise.all([positions, this.list(name)]);
 				const from = new Uint32Array(at.length + 1);
 				at.forEach((p, i) => (from[i + 1] = from[i] + (p === NONE ? 0 : starts[p + 1] - starts[p])));
 				const kept = new Uint32Array(from[at.length]);
