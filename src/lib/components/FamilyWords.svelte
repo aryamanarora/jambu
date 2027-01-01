@@ -105,7 +105,7 @@
 	{#if words.length > 12}
 		<FieldSearch
 			label="Search the words that come from {head}"
-			bind:values={view.search}
+			bind:values={() => view.search, (search) => (view.search = search)}
 			fields={[
 				{ key: 'language', label: 'Language or branch', hint: 'Marathi' },
 				{ key: 'word', label: 'Word', hint: example },

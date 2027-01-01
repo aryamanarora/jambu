@@ -44,8 +44,9 @@ differences between sorted values, zigzag marks a signed first value):
   lang_lex, ref_lex, entry_lex   the rids of one language, of one source, and of the headword
              list (owner 0) in display order, 4096 per row; key = owner * 4096 + part
   families   4096 consecutive rids → the family of each: the headword it comes from or, if it is a
-             headword without an origin, itself. 0 stands for none, and v > 0 for the last family in
-             this row plus the signed number zigzag(v - 1)
+             headword without an origin, itself. A variant of a word that comes from nothing has none
+             either. 0 stands for none, and v > 0 for the last family in this row plus the signed
+             number zigzag(v - 1)
   gloss_words, note_words   every word in the meanings and in the notes, in alphabetical order. A
              word is whatever stands between ASCII spaces and punctuation, as written
   gloss_lex, note_lex   the rids whose meaning or note has a word, like lang_lex (owner = the word)
@@ -780,11 +781,17 @@ def build(source: str, target: str) -> None:
     entries = [r for r in range(1, n + 1) if flags_of[r] & FLAG_ENTRY and not redirect[r]]
     many("INSERT INTO entry_lex VALUES (?,?)", list_rows(0, entries))
 
+    def family_of(rid: int) -> int:
+        origin, relation = origin_of[rid], flags_of[rid] & 7
+        if not origin:
+            return rid if flags_of[rid] & FLAG_ENTRY else 0
+        return 0 if relation == REL_VARIANT and flags_of[origin] & 7 == REL_UNLINKED else origin
+
     def family_rows():
         for part, start in enumerate(range(1, n + 1, LIST_PART)):
             data, last = bytearray(), 0
             for rid in range(start, min(start + LIST_PART, n + 1)):
-                family = origin_of[rid] or (rid if flags_of[rid] & FLAG_ENTRY else 0)
+                family = family_of(rid)
                 put_varint(data, 1 + zigzag(family - last) if family else 0)
                 last = family or last
             yield part, bytes(data)

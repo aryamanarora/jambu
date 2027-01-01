@@ -523,6 +523,17 @@ def load_lemmas(
             cur = rank1[cur][0]
         return None if cur == node else cur
 
+    # A word that is only linked to those that it is built from (Old Hindi jaga-jīvana to jágat and jī́vana) has
+    # no status in the tables. It is a headword if it is reconstructed or if another language has it from there.
+    language_of = {r["ID"]: r["Language_ID"] for r in rows}
+    spread = {parent for child, (parent, _) in rank1.items() if language_of.get(child) != language_of.get(parent)}
+
+    def relation_of(r: dict[str, str]) -> str | None:
+        status = r.get("Status")
+        if not status and r["ID"] in derivation and r["ID"] not in spread and r["Language_ID"] not in reconstructed:
+            return "unlinked"
+        return "unlinked" if status == "unlinked" else None
+
     lemmas = []
     etymon_order: dict[str, int] = {}
     lemma_refs = set()
@@ -536,7 +547,7 @@ def load_lemmas(
             (r["ID"], r["Form"], r["Gloss"], r["Native"] or None, r["Phonemic"] or None,
              r["Description"] or "", None, None, i * 1000,
              r["Language_ID"], None, None, (r["Tags"] or None), (r["Etymology"] or None),
-             ("unlinked" if r.get("Status") == "unlinked" else None),
+             relation_of(r),
              (r.get("Redirect") or None))
         )
         for ref, locator in _parse_ref(r["Source"]):

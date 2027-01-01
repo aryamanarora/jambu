@@ -34,8 +34,11 @@
 	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
 	const descendants = ({ reflex_count = 0, lang_count = 0 }: Pick<ListedWord, 'reflex_count' | 'lang_count'>) =>
 		`${count(reflex_count, 'word')} in ${count(lang_count, 'language')}`;
+	/** Is this only another form of a word that comes from nothing? */
+	const adrift = ({ relation, origin_lemma }: ListedWord) => relation === 'variant' && origin_lemma?.relation === 'unlinked';
 	/** the old word that a word comes from, or that it is itself */
-	const oldWord = (word: ListedWord) => word.origin_lemma ?? (word.relation ? null : word);
+	const oldWord = (word: ListedWord) => (adrift(word) ? null : (word.origin_lemma ?? (word.relation ? null : word)));
+	const listed = $derived(new Set(words.map(({ id }) => id)));
 	const isLoan = (word: ListedWord) => word.relation === 'borrowed' || (word.tags ?? '').split(/\s+/).some(isLoanTag);
 	const placeIn = (word: ListedWord) => word.references?.find(({ id }) => id === of)?.locator;
 	const source = $derived(of === undefined ? 'Source' : words.some(placeIn) ? 'Page or number' : '');
@@ -85,6 +88,9 @@
 							><FormWord word={word.word || '…'} references={of ? [] : word.references} highlight={typed.word} relaxed /></a
 						>
 						{#if word.native}<span class="muted">{word.native}</span>{/if}
+						{#if families && adrift(word) && !listed.has(word.origin_lemma!.id)}
+							<span class="muted">for</span> <a href="{base}/entries/{word.origin_lemma!.id}"><FormWord word={word.origin_lemma!.word || '…'} /></a>
+						{/if}
 					</td>
 					<td class="meaning">
 						<div>
@@ -127,8 +133,9 @@
 	col:is(.from, .source) {
 		width: 18%;
 	}
+	/* wide enough for “Supplement” in a narrow window too */
 	col.place {
-		width: 11%;
+		width: max(11%, 5.9rem);
 	}
 	.alike col:is(.word, .place) {
 		width: 22%;

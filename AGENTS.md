@@ -17,8 +17,9 @@ A finished page does without the browser's database wherever it can, because on 
 alone takes five seconds. What a page shows at once belongs into the page or into a small file beside it
 (`packedFile` and `pageFile` in `src/lib/pageFiles.ts`). The database starts with the first question: for
 the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`, with
-the addresses that need it; a new page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
-finished page, and on a fast line a second after the page is done (`preloadDb`).
+the addresses that need it; a new page of that kind belongs on that list), otherwise when somebody
+searches or opens a word without a finished page, and on a fast line a second after the page is done
+(`preloadDb`).
 
 Svelte takes a finished page over by the nodes that it finds there. If something is missing, it says “Failed
 to hydrate” in the console, throws the page away and draws it again, and nobody sees more than a flicker. So

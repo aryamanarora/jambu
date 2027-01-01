@@ -499,6 +499,40 @@ class UnlinkedDialectDedupTest(unittest.TestCase):
             [("c-a note\n\nc-b note",), ("c-a note\n\nc-b note",)],
         )
 
+    def test_a_compound_is_a_headword_only_if_another_language_has_it(self):
+        con = sqlite3.connect(":memory:")
+        build_static_db.build_base_schema(con)
+        con.executemany(
+            "INSERT INTO languages (id,name) VALUES (?,?)",
+            [("pii", "Proto-Indo-Iranian"), ("old", "Old Hindi"), ("hindi", "Hindi"), ("awadhi", "Awadhi")],
+        )
+        rows = [
+            {field: "" for field in FIELDS} | {"ID": i, "Language_ID": language, "Form": i, "Status": status}
+            for i, language, status in (
+                ("jágat", "old", "entry"), ("jī́vana", "old", "entry"),
+                ("jaga-jīvana", "old", ""), ("jaga-jīvanu", "old", ""),  # with a variant of its own
+                ("mūŋpʰalī", "hindi", ""), ("mūŋpʰarī", "awadhi", ""),  # borrowed from there
+                ("Hásti", "pii", ""), ("word", "hindi", "unlinked"),
+            )
+        ]  # fmt: skip
+        edges = [
+            {"Child_ID": child, "Parent_ID": parent, "Kind": kind, "Rank": "1", "Pos": "", "Source": "", "Note": ""}
+            for child, parent, kind in (
+                ("jaga-jīvana", "jágat", "component"), ("jaga-jīvana", "jī́vana", "component"),
+                ("jaga-jīvanu", "jaga-jīvana", "variant"), ("mūŋpʰalī", "jágat", "derived"),
+                ("mūŋpʰarī", "mūŋpʰalī", "borrowed"), ("Hásti", "jágat", "derived"),
+            )
+        ]  # fmt: skip
+        with tempfile.TemporaryDirectory() as directory:
+            forms = Path(directory) / "forms.csv"
+            with forms.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=FIELDS)
+                writer.writeheader()
+                writer.writerows(rows)
+            build_static_db.load_lemmas(con, forms, edges, {})
+        listed = con.execute(f"SELECT id FROM lemmas WHERE {build_static_db.LISTED_HEADWORD}")
+        self.assertEqual({i for (i,) in listed}, {"jágat", "jī́vana", "mūŋpʰalī", "Hásti"})
+
     def test_equivalent_edges_union_notes_and_sources_without_losing_positions(self):
         con = sqlite3.connect(":memory:")
         con.execute("CREATE TABLE lemmas (id TEXT)")

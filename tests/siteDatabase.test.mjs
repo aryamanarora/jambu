@@ -585,7 +585,8 @@ const heirs = Map.groupBy(current.filter((f) => parent.has(f.ID)), (f) => parent
 const heirsBelow = (id) => (heirs.get(id) ?? []).flatMap((f) => [f, ...heirsBelow(f.ID)]);
 const heirsAbroad = (f) => heirsBelow(f.ID).filter((heir) => heir.Language_ID !== f.Language_ID);
 const tagsOf = (f) => (f.Tags ?? '').split(' ');
-const isHeadword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
+// h_everyhouse is none: it is only built from 1, and no other language has it
+const isHeadword = (f) => (!parent.has(f.ID) && f.Status === 'entry') || ['s_run', 'i_run'].includes(f.ID);
 const isBuilt = (f) => edges.some((e) => e.Child_ID === f.ID && e.Rank === 1 && ['component', 'derived'].includes(e.Kind));
 const hasNoLink = (f) => f.Status === 'unlinked' && !isBuilt(f);
 const countBy = (list, key) => Object.fromEntries(Object.entries(Object.groupBy(list, key)).map(([name, rows]) => [name, rows.length]));
@@ -750,6 +751,9 @@ test('the found words come by their families, the closest first', async () => {
 	assert.deepEqual(counted(languages), countBy(found, (f) => f.Language_ID));
 	for (const { id, words } of sources) assert.equal(words, found.filter((f) => cites(f, id)).length);
 	assert.deepEqual(origins.map(({ words }) => words), sizes.slice(0, 8));
+	// a variant of a word that comes from nothing has no older word either
+	assert.deepEqual(ids(await find({ word: 'makandar' })), ['h_owner', 'h_owner2']);
+	assert.deepEqual((await queries.tallyWords({ ...NO_SEARCH, word: 'makandar' })).origins, []);
 	for (const { id, words, name } of origins) assert.deepEqual([families.filter((family) => family === id).length, byId.get(id).Form.normalize('NFC')], [words, name]);
 	const fromSurvey = await queries.tallyWords({ ...NO_SEARCH, meaning: 'water' }, 'survey');
 	assert.deepEqual(counted(fromSurvey.languages), countBy(found.filter((f) => cites(f, 'survey')), (f) => f.Language_ID));
@@ -763,7 +767,7 @@ test('the search box finds headwords and their descendants, however they are typ
 
 	// a headword and descendants of others can be spelled alike
 	const ghar = await queries.suggestWords('ghar');
-	assert.deepEqual(ghar.heads.map((h) => h.id), ['d1', 'h_everyhouse']);
+	assert.deepEqual(ghar.heads.map((h) => h.id), ['d1']);
 	const [first, second] = ghar.later;
 	assert.deepEqual(first, { id: '1', old: 'gr̥há', word: 'ghar', gloss: 'house', language: 'Hindi', languages: 1, loan: false, exact: true });
 	assert.deepEqual([second.word, second.languages], ['ghara', 2], 'then longer words, the most widespread first');
