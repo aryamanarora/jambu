@@ -31,7 +31,7 @@ export type Word = {
 	id: string;
 	head: Head;
 	form: string; // in the spelling that the laws write
-	whole?: string; // the word itself, where only its root is compared
+	whole?: string; // the word itself, where only a part of it is compared
 	source: string; // as the source writes it
 	gloss: string;
 	ref: string;
@@ -91,7 +91,7 @@ export abstract class Language {
 	spell(word: string, _source?: string): string | null {
 		return word;
 	}
-	/** The word itself, where `spell` gives only its root. */
+	/** The word itself, where `spell` gives only a part of it. */
 	whole(_word: string): string {
 		return '';
 	}

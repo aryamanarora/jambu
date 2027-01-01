@@ -3,7 +3,7 @@
  * with its key and the lists below it all go by the same choices.
  */
 import { branchName, COLOURS, groupColours } from './branches';
-import { byLanguage, isOld, liveliest, outcome, type Family, type FamilyWord, type LanguageWords, type Sense } from './family';
+import { byLanguage, isOld, liveliest, outcome, variantsOf, type Family, type FamilyWord, type LanguageWords, type Sense } from './family';
 import { spelledLike, startsWord } from './match';
 import { referenceLabel } from './render';
 import type { Dialect, Language } from './types';
@@ -133,9 +133,11 @@ export class FamilyView {
 
 	#dialectsOf = (word: FamilyWord): Dialect[] =>
 		(word.lemma.tags ?? '').split(/\s+/).flatMap((tag) => (tag.startsWith('dialect:') && this.#places.get(tag)) || []);
+	/** the dialects that have a word, each with its own form, which can be a variant of the word */
+	#inDialects = (word: FamilyWord) => [word, ...variantsOf(word)].flatMap((form) => this.#dialectsOf(form).map((dialect) => ({ dialect, form })));
 	/** how many dialects with a place of their own have a word */
 	get dialectCount(): number {
-		return new Set(this.family.words.filter((word) => !isOld(word.language)).flatMap(this.#dialectsOf)).size;
+		return new Set(this.family.words.filter((word) => !isOld(word.language)).flatMap((word) => this.#inDialects(word).map(({ dialect }) => dialect))).size;
 	}
 	spots = $derived.by((): Spot[] => {
 		const spots = new Map<string, Spot>();
@@ -147,8 +149,8 @@ export class FamilyView {
 		for (const { language, old, words } of this.languages) {
 			if (old) continue;
 			for (const word of words) {
-				const dialects = this.withDialects ? this.#dialectsOf(word) : [];
-				for (const d of dialects) add(d.token, d.name, language, d.long, d.lat, word);
+				const dialects = this.withDialects ? this.#inDialects(word) : [];
+				for (const { dialect: d, form } of dialects) add(d.token, d.name, language, d.long, d.lat, form);
 				if (!dialects.length) add(language.id, language.name, language, language.long, language.lat, word);
 			}
 		}

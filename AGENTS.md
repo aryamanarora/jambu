@@ -117,6 +117,9 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - Where a family needs more than that, it has a file of its own: `dravidian.ts` cuts words to their roots, the
   only part that is compared there, and `munda.ts` brings the spellings of its sources into one. Both also say
   which suffix or spelling keeps a word from coming out right (`because`).
+- `burushaski.ts` tests three dialects like languages: `dialect` names the language that their words stand under and the
+  tags that count. A word that only hangs on another dialect's as a variant is tested as well (`variants`), a long vowel
+  counts as two, because the accent can stand on either half (`halves`), and "-" is a sign that is not compared (`signs`).
 - The old word of a Dravidian entry can be the reconstruction of a branch (`branches` in `dravidian.ts`). All laws
   run on it too, so the build reads it as the Proto-Dravidian root that it would come from: `oldDravidian.ts` lists
   the ways to read its letters, and `build_laws.mjs` keeps the one with which the laws give a word of the most
@@ -180,6 +183,10 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - A typed name of a language means that language, or else all of a branch or family (`namedLanguages` in
   `src/lib/branches.ts`). A few languages, such as ‘Dardic’, only hold words of which no more is known; their
   names mean the branch, and a link to one of them alone uses `languageAlone`.
+- `relation` is about older words, so a compound or a derived word that is only linked to the words that it is
+  built from is `unlinked` there, like a word without any link. `FLAG_BUILT` tells the two apart. Only a word
+  without it counts as “not linked yet” (`ANY_LINK` in `src/lib/dbCodec.ts`); the others are “Built from other
+  words”.
 - A source shows the words that its list has (`ref_stats`). `lemma_count` in the table of references is
   higher: it also counts retired entries, and words of other sources that only have an article from it.
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,

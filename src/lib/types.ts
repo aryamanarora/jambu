@@ -87,6 +87,7 @@ export interface Lemma {
 	variants?: Lemma[]; // hydrated: same-form alternates of a main reflex (entry page)
 	redirect_to?: string | null; // a CDIAL "Add. N" stub redirects to entry N (not listed)
 	borrowed_from?: string | null; // a borrowed sub-reflex points at the reflex it was borrowed from
+	built?: number; // 1 for a compound or a derived word, which is linked to the words that it is built from
 	sub_count?: number; // hydrated: # of borrowed sub-reflexes hanging off this reflex
 	reflex_sub_count?: number; // hydrated: # of daughter reflexes hanging off this reflex (it is itself an etymon)
 	// per-entry aggregates (materialised columns; populated on headwords)

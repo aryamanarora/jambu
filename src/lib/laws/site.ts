@@ -13,7 +13,7 @@ import { newWord, type Head, type Word } from './language';
 import { lawsOf, parseFile, type Family, type LawFile } from './laws';
 import { Inventory } from './segments';
 import { FAMILIES } from './source';
-import { headOf, merge, wordOf, type Entry } from './testWords';
+import { headOf, languageOf, merge, wordOf, type Entry } from './testWords';
 
 /** The current folder of each family, from static/laws/index.json by way of vite.config.ts; null while developing. */
 declare const __JAMBU_LAWS__: Record<string, string> | null;
@@ -61,9 +61,10 @@ export async function derivationsOf(id: string): Promise<Derivation[]> {
 	const found = await Promise.all(sources.map(async (source) => {
 		const old = [source.old, ...(source.branches ?? [])];
 		if (old.includes(lemma.language_id)) return derivation(source, lemma);
-		if (!source.languages.some((l) => l.id === lemma.language_id)) return null;
-		let from: Lemma | null | undefined = lemma;
-		do from = from.relation === 'reflex' && from.origin_lemma ? await getLemma(from.origin_lemma.id) : null;
+		if (!source.languages.some((l) => languageOf(l) === lemma.language_id)) return null;
+		const main = source.variants && lemma.relation === 'variant' ? lemma.origin_lemma : null;
+		let from = main ? await getLemma(main.id) : lemma;
+		do from = from?.relation === 'reflex' && from.origin_lemma ? await getLemma(from.origin_lemma.id) : null;
 		while (from && source.through?.includes(from.language_id));
 		return from && old.includes(from.language_id) ? derivation(source, from, lemma.id) : null;
 	}));
@@ -71,25 +72,26 @@ export async function derivationsOf(id: string): Promise<Derivation[]> {
 }
 
 /** The words that an old word is inherited in, also by way of a language in between. */
-async function descendants(id: string, through: string[] = []): Promise<Lemma[]> {
-	const { langGroups } = await getEntryReflexes(id);
+async function descendants(id: string, { through = [], variants }: Pick<FileSource, 'through' | 'variants'>): Promise<Lemma[]> {
+	const { langGroups } = await getEntryReflexes(id, variants);
 	const words = langGroups.flatMap(([, lemmas]) => lemmas).filter((l) => l.relation === 'reflex' && !l.secondary);
-	return [words, ...(await Promise.all(words.filter((l) => through.includes(l.language_id)).map((l) => descendants(l.id, through))))].flat();
+	const more = await Promise.all(words.filter((l) => through.includes(l.language_id)).map((l) => descendants(l.id, { through, variants })));
+	return [words, ...(variants ? words.map((l) => l.variants ?? []) : []), ...more].flat();
 }
 
 /** One old word in every language of its family; null if it has no test words, or if the one asked for is none. */
 async function derivation(source: FileSource, old: Lemma, form = ''): Promise<Derivation | null> {
 	const head = source.read ? (await source.heads()).find((h) => h.id === old.id) : headOf(entryOf(old), source.spell);
 	if (!head) return null;
-	const [lemmas, text, given, saved] = await Promise.all([descendants(old.id, source.through), source.laws(), source.given(), source.saved()]);
-	const fam = family(new Inventory({ diphthongs: source.diphthongs }));
+	const [lemmas, text, given, saved] = await Promise.all([descendants(old.id, source), source.laws(), source.given(), source.saved()]);
+	const fam = family(new Inventory(source));
 	const file = patch(parseFile(text, fam), saved.laws, fam);
 	const cols: Column[] = [];
 	const langs: Derivation['langs'] = [];
 	let asked = '';
-	for (const { id, name, make, ...from } of source.languages) {
-		const language = make(id, name, fam);
-		const all = lemmas.filter((l) => l.language_id === id).map((l) => wordOf(entryOf(l), head, language, from)).filter((w): w is Word => !!w);
+	for (const info of source.languages) {
+		const { id, name } = info, language = info.make(id, name, fam);
+		const all = lemmas.filter((l) => l.language_id === languageOf(info)).map((l) => wordOf(entryOf(l), head, language, info)).filter((w): w is Word => !!w);
 		for (const w of all) w.given = saved.notes[w.id] ?? given.get(w.id);
 		const mine = all.find((w) => w.id === form);
 		const words = merge(all);

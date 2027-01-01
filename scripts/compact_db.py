@@ -49,7 +49,8 @@ v2 schema (mirrored by scripts/compact_codec.ts — the two codecs MUST stay in 
 lem.flags bit layout: bits 0-2 rank-1 edge kind (0 none, 1 reflex, 2 variant, 3 borrowed,
 4 unlinked); bit 3 cites an OCR source; bit 4 CDIAL section-form id; bit 5 loan source (has a
 borrowed child); bit 6 has rank>=2 alternate-etymology edges; bit 7 is a listed dictionary
-headword. Headword status is independent of the accepted graph parent.
+headword; bit 8 is built from other words (has rank-1 component/derived edges). Headword status is
+independent of the accepted graph parent. A word of kind 4 is linked to nothing only without bit 8.
 
 v3 (edge model): origin_rid is the rank-1 edge target (a variant's actual target, not its
 etymon); etymon_rid materialises the attestation-tree root; link_rid carries ONLY redirects;
@@ -74,6 +75,7 @@ FLAG_SECTION = 16
 FLAG_LOAN_SOURCE = 32
 FLAG_HAS_ALT = 64
 FLAG_ENTRY = 128
+FLAG_BUILT = 256
 
 _NUM = re.compile(r"0|[1-9]\d*")
 
@@ -302,6 +304,12 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
     has_alt_ids = {
         r[0] for r in con.execute("SELECT DISTINCT child_id FROM edges WHERE rank >= 2")
     }
+    built_ids = {
+        r[0]
+        for r in con.execute(
+            "SELECT DISTINCT child_id FROM edges WHERE rank = 1 AND kind IN ('component', 'derived')"
+        )
+    }
     ocr_cites = {cite_rid[k] for k in cite_keys if k[0] in ocr_refs}
     ref_of_cite = {cite_rid[k]: k[0] for k in cite_keys}
 
@@ -342,6 +350,8 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
             flags |= FLAG_LOAN_SOURCE
         if id_ in has_alt_ids:
             flags |= FLAG_HAS_ALT
+        if id_ in built_ids:
+            flags |= FLAG_BUILT
         # Most listed entries are graph roots. A CDIAL article remains an independently
         # addressable dictionary headword when a curated comparison gives it an accepted
         # Proto-Indo-Iranian or Proto-Dravidian parent. CDIAL's article nodes use the dedicated

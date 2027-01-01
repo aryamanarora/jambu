@@ -185,12 +185,17 @@ export const FLAG_HAS_ALT = 64;
 /** Listed on the Entries page. Independent of having an origin: a dictionary headword remains a
  *  headword after it gains an accepted external ancestor. */
 export const FLAG_ENTRY = 128;
+/** A compound or a derived word: it has links to the words that it is built from. */
+export const FLAG_BUILT = 256;
 /** The low three bits of `flags`. */
 export const RELATION = 7;
 export const REL_REFLEX = 1,
 	REL_VARIANT = 2,
 	REL_BORROWED = 3,
 	REL_UNLINKED = 4;
+/** What says of a word that it is linked to nothing, neither to an older word nor to those that it is
+ *  built from: these bits are then REL_UNLINKED. */
+export const ANY_LINK = RELATION | FLAG_BUILT;
 /** `edges.kind` for word formation (1–3 mirror the relations above). */
 export const KIND_COMPONENT = 5,
 	KIND_DERIVED = 6;
@@ -286,6 +291,7 @@ export function hydrateLem(row: RawLem, context: HydrateContext) {
 		lang_count: row.counts != null ? row.counts % COUNT_STEP : undefined,
 		relation,
 		ocr: row.flags & FLAG_OCR ? 1 : 0,
-		hasAlternates: row.flags & FLAG_HAS_ALT ? 1 : 0
+		hasAlternates: row.flags & FLAG_HAS_ALT ? 1 : 0,
+		built: row.flags & FLAG_BUILT ? 1 : 0
 	};
 }

@@ -88,7 +88,7 @@ test('the sounds to choose from stand as in a grammar, and those it has no place
 });
 
 test('words stand as in a dictionary', () => {
-	const kinds = [{ name: 'Sanskrit, undated', loan: false, words: 0 }, { name: 'Not linked yet', loan: false, words: 0 }];
+	const kinds = ['Sanskrit, undated', 'Not linked yet', 'Built from other words'].map((name) => ({ name, loan: false, words: 0 }));
 	const words = ['ṭāl', 'kʰel', 'kal', '*kāl', 'tal', 'kāl', 'ə̃gur', 'āl', 'al', ''].map((spelling) => word(null, spelling, spelling));
 	assert.deepEqual(sorted(rowsOf(words, kinds), 'word').map(({ row }) => row.word), ['al', 'āl', 'ə̃gur', 'kal', '*kāl', 'kāl', 'kʰel', 'tal', 'ṭāl', '']);
 
@@ -103,6 +103,8 @@ test('words stand as in a dictionary', () => {
 	const rows = rowsOf(list, kinds);
 	assert.deepEqual(rows.map(({ word, words }) => [word, words.length]), [['pānī', 2], ['kān', 1], ['dauṛnā', 1], ['pānī', 1]]);
 	assert.equal(rows[0].words[0].older, water, 'the one with an origin speaks for both');
+	const homes = [word(null, 'ghar-bār', 'home'), word(null, 'ghar-bār', 'home', '', { kind: 2 })];
+	assert.equal(rowsOf(homes, kinds)[0].words[0], homes[1], 'or else the one that is linked to its parts');
 	assert.deepEqual(sorted(rows, 'meaning').map(({ row }) => row.gloss), ['brightness', 'the ear', 'to run', 'water']);
 	const byOlder = sorted(rows, 'older');
 	assert.deepEqual(byOlder.map(({ row, letter }) => [row.word, letter]), [['kān', 'k'], ['pānī', 'u'], ['pānī', 'u'], ['dauṛnā', '…']]);

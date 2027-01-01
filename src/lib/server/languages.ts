@@ -7,6 +7,7 @@ import { deflateRawSync } from 'node:zlib';
 import { FAMILIES, familyOf } from '$lib/branches';
 import {
 	COUNT_STEP,
+	FLAG_BUILT,
 	FLAG_ENTRY,
 	LIST_PART,
 	readDeltas,
@@ -16,6 +17,7 @@ import {
 } from '$lib/dbCodec';
 import { oldLanguageOf } from '$lib/isoglosses';
 import {
+	BUILT,
 	ENOUGH_SOUNDS,
 	soundsOf,
 	UNLINKED,
@@ -191,8 +193,10 @@ export const ancestry = () =>
 			const own = language[rid];
 			const given: string[] = [];
 			let first = rid; // of the words of this language that it goes back to
+			let built = false;
 			for (;;) {
 				given.push(...loanTag(tagsOf(first)));
+				built ||= (flags[first] & FLAG_BUILT) > 0;
 				const next = above(first);
 				if (!next || language[next] !== own) break;
 				first = next;
@@ -220,7 +224,7 @@ export const ancestry = () =>
 				const kind = known ?? (names.length ? FROM_INDO_ARYAN : FROM_UNKNOWN);
 				return { kind, loan: true, from, giver: from ? '' : (names.find((name) => GIVERS[name]) ?? '') };
 			}
-			if (!top) return { kind: UNLINKED, loan: false, from: 0, giver: '' };
+			if (!top) return { kind: built ? BUILT : UNLINKED, loan: false, from: 0, giver: '' };
 			if (!headword) return { kind: byRid.get(language[top])!.name, loan: false, from, giver: '' };
 			const { text, word } = older(headword);
 			return { kind: text ?? (word.startsWith('*') ? RECONSTRUCTED : UNDATED), loan: false, from, giver: '' };
@@ -293,7 +297,7 @@ function collectAnew(id: string): Collected {
 		else byKind.set(name, { name, loan, words: 1 });
 	}
 	const first = [...TEXTS.map(([name]) => name), IN_LEXICA, UNDATED, RECONSTRUCTED];
-	const final = [...LOANS, UNLINKED];
+	const final = [...LOANS, BUILT, UNLINKED];
 	const placed = ({ name }: Kind) => (first.includes(name) ? first.indexOf(name) : final.includes(name) ? 200 + final.indexOf(name) : 100);
 	const kinds = [...byKind.values()].sort((a, b) => placed(a) - placed(b) || b.words - a.words);
 	const placeOfKind = new Map(kinds.map(({ name }, i) => [name, i]));

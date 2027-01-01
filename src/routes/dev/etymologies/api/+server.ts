@@ -3,7 +3,7 @@ import { error, json } from '@sveltejs/kit';
 import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { currentRid, getDb, idOf, once, references, words } from '$lib/server/db';
-import { citationsOf, readDeltas, LIST_PART, RELATION, REL_UNLINKED, SLOTS } from '$lib/dbCodec';
+import { ANY_LINK, citationsOf, readDeltas, LIST_PART, RELATION, REL_UNLINKED, SLOTS } from '$lib/dbCodec';
 import { ETYMOLOGY_GUESS_THRESHOLD, soundSimilarity } from '$lib/etymologyGuess';
 import type { RequestHandler } from './$types';
 
@@ -575,7 +575,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	const source = url.searchParams.get('source') ?? '';
 	const page = Math.max(1, Number(url.searchParams.get('page') ?? 1));
 	const offset = (page - 1) * 50;
-	const where = `(l.flags & 7) = ${REL_UNLINKED}
+	const where = `(l.flags & ${ANY_LINK}) = ${REL_UNLINKED}
 		AND (? = '' OR instr(lower(l.word), ?) > 0 OR instr(lower(l.gloss), ?) > 0
 		     OR instr(lower(COALESCE(l.notes, '')), ?) > 0 OR instr(lower(lang.name), ?) > 0)
 		AND (? = '' OR lang.id = ?)
@@ -612,7 +612,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	}));
 	const count = (db.prepare(`SELECT COUNT(*) AS n FROM lem l JOIN languages lang ON lang.rowid=l.lang_rid WHERE ${where}`).get(...params) as { n: number }).n;
 	const languages = db
-		.prepare(`SELECT id, name FROM languages WHERE rowid IN (SELECT DISTINCT lang_rid FROM lem WHERE (flags & 7) = ${REL_UNLINKED}) ORDER BY "order", name`)
+		.prepare(`SELECT id, name FROM languages WHERE rowid IN (SELECT DISTINCT lang_rid FROM lem WHERE (flags & ${ANY_LINK}) = ${REL_UNLINKED}) ORDER BY "order", name`)
 		.all();
 	const sources = db
 		.prepare(`SELECT id, short, source, progress, provenance, editor, ocr,
