@@ -100,6 +100,10 @@ PRERENDER_LIMIT=50 npm run build && npm run preview
 `fallback` is **`404.html`**, not `200.html` — GitHub Pages ignores a 200 fallback and serves its
 own 404 for unknown paths, so 404.html is the only shell it returns for client-rendered deep links.
 
+Every one of the 60,000 finished pages repeats `src/app.html`, where a line of 100 letters is 6 MB of the
+site. So it holds no remarks. Its script only sets the dark version before the first paint, for readers
+who chose it. A class such as `s31` in a finished page is the number of a component (`svelte.config.js`).
+
 ## Sound laws
 
 - `/laws` and the derivation on a word page (`Derivation.svelte`) run the same laws on the same words:

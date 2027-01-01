@@ -212,12 +212,13 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   words of db-v40, pages opened just as fast. The first search in the list of all words reads the text
   of every one, so it does grow with the corpus: at 50 Mbit/s it takes 3.9 seconds with version 47 of
   the data and took 3.1 with version 46.
-- The finished site is 0.86 GB with version 47 of the data. Nearly half of that are the word pages, and
-  a fifth the pages of the meanings, each of which carries its words as one packed string
-  (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.3 GB, if they
-  named forty small scripts and style sheets each, held the settings of the “More” menu and kept their
-  indentation. What a word page needs is therefore one script (`vite.config.ts`), the settings appear
-  once the page runs (`SiteNav.svelte`), and the indentation is taken out (`src/hooks.server.ts`).
+- The finished site is 0.84 GB with 1.65 million words. Two fifths of that are the word pages, and a
+  fifth the pages of the meanings, each of which carries its words as one packed string
+  (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.37 GB, if they
+  named forty small scripts and style sheets each, held the settings of the “More” menu, kept their
+  indentation and had Svelte’s long names for components. What a word page needs is therefore one script
+  and one style sheet (`vite.config.ts`), the settings appear once the page runs (`SiteNav.svelte`), the
+  indentation is taken out (`src/hooks.server.ts`), and components have numbers (`svelte.config.js`).
   GitHub officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
   refuses sites over 10 GB and deployments that take longer than 10 minutes.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
