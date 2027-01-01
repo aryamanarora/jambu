@@ -158,7 +158,7 @@ export const words = () =>
 	once('words', () => {
 		const size = one<{ n: number }>('SELECT MAX(rid) AS n FROM lem_core')!.n + 1;
 		const language = new Uint16Array(size);
-		const flags = new Uint8Array(size);
+		const flags = new Uint16Array(size);
 		const [origin, etymon, main, counts] = Array.from({ length: 4 }, () => new Uint32Array(size));
 		const rows = getDb().prepare('SELECT rid, lang_rid, origin_rid, flags, etymon_rid, link_rid, counts FROM lem_core');
 		for (const [rid, ...row] of rows.raw().iterate() as IterableIterator<number[]>) {

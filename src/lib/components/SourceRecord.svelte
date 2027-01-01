@@ -71,7 +71,7 @@
 <div class="cited">{@html md(cited)}</div>
 <p class="muted">
 	{entered}{#if source.ocr}{' '}Read from a scan by computer, so readings can be wrong.{/if}{#if total && unlinked === total}{' '}None of its words
-		are linked to an older word yet.{:else if unlinked}{' '}<a href="?kind=unlinked">{number(unlinked)}</a> of its words are not linked to an older word yet.{/if}
+		are linked to another word yet.{:else if unlinked}{' '}<a href="?kind=unlinked">{number(unlinked)}</a> of its words are not linked to another word yet.{/if}
 	{#if articles}Its articles also stand with {number(articles)} {articles === 1 ? 'word' : 'words'} from other sources.{/if}
 </p>
 <p class="parts">

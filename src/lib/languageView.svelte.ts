@@ -8,6 +8,7 @@ import {
 	rowsOf,
 	sorted,
 	soundsOf,
+	tellsOrigin,
 	unpackLexicon,
 	type LanguagePage,
 	type Lexicon,
@@ -15,8 +16,7 @@ import {
 	type Order,
 	type Outcome,
 	type PackedLexicon,
-	type Placed,
-	UNLINKED
+	type Placed
 } from './language';
 import { glossedLike, spelledLike, startsWord } from './match';
 import { packedFile } from './pageFiles';
@@ -68,7 +68,7 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	constructor(page: LanguagePage) {
 		this.page = page;
 		this.total = page.kinds.reduce((sum, { words }) => sum + words, 0);
-		this.told = page.kinds.some(({ name, words }) => name !== UNLINKED && words >= this.total / 100);
+		this.told = page.kinds.some(({ name, words }) => tellsOrigin(name) && words >= this.total / 100);
 		this.lexicon = kept.get(page.language.id) ?? null;
 	}
 	async load() {

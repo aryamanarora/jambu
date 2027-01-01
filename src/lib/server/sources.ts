@@ -1,6 +1,6 @@
 /** server/sources.ts — BUILD-TIME reading of the works that the words come from. */
 import { citationParts } from '$lib/citation';
-import { LIST_PART, readDeltas, readVarints, REL_UNLINKED, RELATION, SLOTS } from '$lib/dbCodec';
+import { ANY_LINK, LIST_PART, readDeltas, readVarints, REL_UNLINKED, SLOTS } from '$lib/dbCodec';
 import { referenceProgress } from '$lib/referenceStatus';
 import { referenceLabel } from '$lib/render';
 import type { SourcePage, SourcesPage } from '$lib/sources';
@@ -25,7 +25,7 @@ interface Recorded {
 	words: number;
 	/** how many of them are of each language, the largest number first */
 	languages: [rid: number, words: number][];
-	/** how many of them are not linked to an older word yet */
+	/** how many of them are not linked to any other word yet */
 	unlinked: number;
 	/** how many other words have an article from it */
 	articles: number;
@@ -42,7 +42,7 @@ const recorded = () =>
 			const pairs = Array.from({ length: numbers.length / 2 }, (_, i): [number, number] => [numbers[2 * i], numbers[2 * i + 1]]);
 			all.set(ids.get(ref)!, { ...NOTHING, words, languages: pairs.sort((a, b) => b[1] - a[1]) });
 		}
-		const unlinked = new Set(db.prepare(`SELECT rid FROM lem_core WHERE flags & ${RELATION} = ${REL_UNLINKED}`).pluck().all());
+		const unlinked = new Set(db.prepare(`SELECT rid FROM lem_core WHERE flags & ${ANY_LINK} = ${REL_UNLINKED}`).pluck().all());
 		const articles = new Map<number, Set<number>>();
 		for (const [ref, rid] of db.prepare(`SELECT DISTINCT ref_rid, key / ${SLOTS} FROM texts WHERE ref_rid IS NOT NULL`).raw().all() as [number, number][])
 			articles.set(ref, (articles.get(ref) ?? new Set()).add(rid));

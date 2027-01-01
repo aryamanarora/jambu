@@ -8,8 +8,11 @@ import { segmentFeatures, segmentKey } from './phonology.ts';
 import { looseSpelling } from './spelling.ts';
 import type { Language, Reference, TextYears } from './types';
 
-/** The last kind of all: words that nobody has linked to an older one. */
+/** The last two kinds say nothing about how old a word is: compounds and derived words, whose links lead
+ *  to the words that they are built from, and those that nobody has linked to any other word. */
+export const BUILT = 'Built from other words';
 export const UNLINKED = 'Not linked yet';
+export const tellsOrigin = (kind: string): boolean => kind !== BUILT && kind !== UNLINKED;
 
 /** What words come from. They refer to it by its place in the list. */
 export interface Kind {
@@ -233,7 +236,10 @@ export function rowsOf(words: LexiconWord[], kinds: Kind[]): Row[] {
 			row.native ||= word.native;
 		} else rows.set(id, { words: [word], word: word.word, gloss: word.gloss, native: word.native, key: sortKey(word.word) });
 	}
-	const known = (word: LexiconWord) => (kinds[word.kind].name === UNLINKED ? 0 : 2) + (word.older ? 1 : 0);
+	const known = ({ kind, older }: LexiconWord) => {
+		const { name } = kinds[kind];
+		return older ? 3 : tellsOrigin(name) ? 2 : name === BUILT ? 1 : 0;
+	};
 	for (const { words } of rows.values()) if (words.length > 1) words.sort((a, b) => known(b) - known(a));
 	return [...rows.values()];
 }

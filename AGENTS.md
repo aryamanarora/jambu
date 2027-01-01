@@ -151,6 +151,10 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 - A typed name of a language means that language, or else all of a branch or family (`namedLanguages` in
   `src/lib/branches.ts`). A few languages, such as ‘Dardic’, only hold words of which no more is known; their
   names mean the branch, and a link to one of them alone uses `languageAlone`.
+- `relation` is about older words, so a compound or a derived word that is only linked to the words that it is
+  built from is `unlinked` there, like a word without any link. `FLAG_BUILT` tells the two apart. Only a word
+  without it counts as “not linked yet” (`ANY_LINK` in `src/lib/dbCodec.ts`); the others are “Built from other
+  words”.
 - A source shows the words that its list has (`ref_stats`). `lemma_count` in the table of references is
   higher: it also counts retired entries, and words of other sources that only have an article from it.
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,
