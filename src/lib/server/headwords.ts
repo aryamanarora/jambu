@@ -4,7 +4,7 @@
  */
 import { deflateRawSync } from 'node:zlib';
 import { readDeltas } from '$lib/dbCodec';
-import { EARLIEST, ordered, unpackHeadwords, type HeadwordLanguage, type HeadwordsPage, type PackedHeadwords } from '$lib/headwords';
+import { EARLIEST, NO_OLD_FORM, ordered, unpackHeadwords, type HeadwordLanguage, type HeadwordsPage, type PackedHeadwords } from '$lib/headwords';
 import { letterOf, sortKey } from '$lib/language';
 import { commonMeaning } from './commonMeaning';
 import { getDb, idOf, once, words } from './db';
@@ -18,7 +18,7 @@ interface Row {
 	parents: number;
 	compared: number;
 }
-const RECONSTRUCTED = EARLIEST.length - 1;
+const RECONSTRUCTED = NO_OLD_FORM - 1;
 const UNDATED = RECONSTRUCTED - 1;
 /** the lines of the list that the finished page has in it */
 export const FIRST = 60;
@@ -83,6 +83,7 @@ const collect = () =>
 			earliest: rows.map(({ rid, word, lang_rid }) => {
 				const text = earliestText(rid);
 				if (text >= 0) return text;
+				if (ancestry().older(rid).modern) return NO_OLD_FORM;
 				return word.startsWith('*') || reconstructed[inLanguage.get(lang_rid)!] ? RECONSTRUCTED : UNDATED;
 			}),
 			marks: rows.map(({ parents, compared, gloss }) => (parents ? 0 : 1) + (compared ? 2 : 0) + (gloss ? 0 : 4)),

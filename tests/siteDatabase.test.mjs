@@ -90,6 +90,12 @@ word('s_run', 'Indo-Aryan', '√dram', 'run', { ...entry, Etymology: '<b>√dram
 link('s_run', 'ii_run', 'reflex');
 word('i_run', 'PIr', '*dram', 'to run', { Status: 'entry', Source: 'survey' });
 link('i_run', 'ii_run', 'reflex');
+// a set of Jambu's own, with a word of today at its head because no old form is known
+word('j1', 'Indo-Aryan', 'popaṭ', 'parrot', { Status: 'entry', Tags: 'not-reconstructed' });
+word('p_parrot', 'P', 'popaṭ', 'parrot');
+link('p_parrot', 'j1', 'reflex');
+word('t_parrot', 'Tamil', 'popaṭu', 'parrot');
+link('t_parrot', 'j1', 'borrowed');
 
 // Generated families, seeded so that every run is the same.
 let state = 7;
@@ -252,7 +258,7 @@ const server = await (async () => {
 		stdin: {
 			contents:
 				['db', 'firstWords', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
-				"export { unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
+				"export { EARLIEST, unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
 		bundle: true,
@@ -452,9 +458,11 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 			const built = ['gharghar', 'makāndār', 'makāndārin']; // a word that is built from others does not count as one of theirs
 			assert.deepEqual(built.map((word) => [kindOf(word).name, found(word).older]), built.map(() => ['Built from other words', null]));
 		}
+		if (id === 'Tamil') assert.deepEqual([kindOf('popaṭu').name, found('popaṭu').older.language], ['Loans from Indo-Aryan', 'Indo-Aryan'], 'no Sanskrit word');
 		if (id !== 'P') continue;
 		assert.deepEqual([page.time, page.dialects.map((d) => [d.name, d.words])], [0, [['Ludhiana', current.filter((f) => tagsOf(f)[0].startsWith('dialect:')).length]]]);
 		assert.deepEqual([kindOf('gharu').name, kindOf('gharu').loan], ['Sanskrit, in the Rigveda', false]);
+		assert.deepEqual([kindOf('popaṭ').name, kindOf('popaṭ').loan], ['Indo-Aryan, no old form known', false]);
 		assert.deepEqual([kindOf('makān-ghar').name, kindOf('makān-ghar').loan, found('makān-ghar').older.word], ['Loans from Indo-Aryan', true, 'ghar']);
 		assert.deepEqual(found('gharu').sounds, { from: found('gharu').older, pairs: steps.map(([from, to]) => [from, to]) });
 	}
@@ -551,6 +559,7 @@ test('the finished lists of headwords, words and sources have what the tables ha
 	const [house, hut] = ['1', 'd1'].map((id) => headwords.find((word) => word.id === id));
 	assert.deepEqual([house.heirs.map((place) => below[place]).sort(), house.root, house.compared, house.guessed], [['H', 'P'], true, true, false]);
 	assert.deepEqual([hut.heirs.map((place) => below[place]), server.headwordsPage().languages[hut.language].id], [['Tamil'], 'PDr']);
+	assert.deepEqual(['1', 'd1', 'j1'].map((id) => server.EARLIEST[headwords.find((word) => word.id === id).earliest]), ['Rigveda', 'Reconstructed', 'No old form known']);
 	const nameless = headwords.filter(({ id }) => !byId.get(id).Gloss);
 	assert.ok(nameless.length > 50);
 	for (const { gloss, guessed, count } of nameless) assert.ok(guessed && (gloss || count < 3), 'a meaning from the descendants');
@@ -813,7 +822,8 @@ test('the search box finds headwords and their descendants, however they are typ
 	assert.deepEqual([ownScript.headCount, ownScript.laterCount], [ghar.headCount, ghar.laterCount]);
 	assert.deepEqual(ownScript.later.slice(0, 2).map((h) => [h.word, h.exact]), [['ghara', true], ['ghar', true]], 'with or without the last vowel');
 	const numbered = async (typed) => (await queries.suggestNumbered(typed)).map((h) => [h.id, h.old, h.languages]);
-	assert.deepEqual(await numbered('1'), [['1', 'gr̥há', 2], ['d1', '*ghar-', 1]]);
+	assert.deepEqual(await numbered('1'), [['1', 'gr̥há', 2], ['d1', '*ghar-', 1], ['j1', 'popaṭ', 1]]);
+	assert.deepEqual(await numbered('J1'), [['j1', 'popaṭ', 1]]);
 	assert.deepEqual([await numbered('D1 '), await numbered('7'), await numbered('ghar')], [[['d1', '*ghar-', 1]], [], []]);
 	assert.deepEqual(await numbered('5'), [['5', 'gr̥hā', 0]], 'the page of a retired entry leads on to the one that took its place');
 });
