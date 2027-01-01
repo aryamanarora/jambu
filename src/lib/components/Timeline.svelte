@@ -23,8 +23,8 @@
 
 <script lang="ts">
 	// Dated words or languages over one scale. It keeps its size where the window is narrower, and
-	// scrolls sideways. With `head`, which draws the name of a group, each word takes a single line, and
-	// the names stand in a column of their own where there is room for it.
+	// scrolls sideways. With `head`, which draws the name of a group, each word takes a single line: only
+	// a phone has to scroll, and the names stand in a column of their own where there is room for it.
 	import { onMount, type Snippet } from 'svelte';
 
 	interface Props {
@@ -38,6 +38,7 @@
 	let { items, today, head, numbers }: Props = $props();
 
 	const NARROWEST = 1160;
+	const PHONE = 700;
 	const COLUMN = 225;
 	const HEADING = 30;
 	const END = 2030; // a little room before the line of today
@@ -55,7 +56,7 @@
 	const start = $derived(Math.min(-1500, ...items.map((item) => item.from)));
 	/** the room for the names of the groups beside them */
 	const aside = $derived(head && room >= 4 * COLUMN ? COLUMN : 0);
-	const width = $derived(aside ? room : Math.max(NARROWEST, room));
+	const width = $derived(head && room > PHONE ? room : Math.max(NARROWEST, room));
 	const x = $derived((year: number) => aside + 1 + ((year - start) / (END - start)) * (width - aside - 2));
 	const years = (from: number, to: number) => {
 		const year = (n: number) => (n < 0 ? `${-n} BCE` : n < 1000 ? `${n} CE` : String(n));
@@ -112,10 +113,10 @@
 	onMount(() => {
 		void document.fonts?.ready.then(() => fonts++);
 	});
-	// begin at the first word, and with languages or groups where a narrow window shows the most of them
+	// begin at the first word, and with languages or groups where a phone shows the most of them
 	const beginning = () => {
 		const starts = rows.map(({ at }) => at).sort((a, b) => a - b);
-		if (!languages && !head) return starts[0];
+		if ((!languages && !head) || room > PHONE) return starts[0];
 		const shown = (from: number) => starts.filter((at) => at >= from && at < from + room - 120).length;
 		return starts.reduce((best, from) => (shown(from) > shown(best) ? from : best));
 	};
@@ -296,16 +297,18 @@
 			margin-inline: calc(-1 * var(--side));
 			padding-left: var(--side);
 		}
-		.timeline {
-			--from: #000;
-			--to: #000;
-			mask-image: linear-gradient(90deg, var(--from), #000 24px calc(100% - 40px), var(--to));
-		}
-		.before {
-			--from: transparent;
-		}
-		.after {
-			--to: transparent;
-		}
+	}
+	/* it fades out where there is more to see */
+	.before,
+	.after {
+		--from: #000;
+		--to: #000;
+		mask-image: linear-gradient(90deg, var(--from), #000 24px calc(100% - 40px), var(--to));
+	}
+	.before {
+		--from: transparent;
+	}
+	.after {
+		--to: transparent;
 	}
 </style>
