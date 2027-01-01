@@ -15,7 +15,7 @@ import { openSite } from '../scripts/node_query.mjs';
 import { changesAsText, patch } from '../src/lib/laws/changes.ts';
 import { family } from '../src/lib/laws/classes.ts';
 import { pieces } from '../src/lib/laws/cited.ts';
-import { columnsOf, inLines, sideBySide } from '../src/lib/laws/derive.ts';
+import { columnsOf, inLines, outcomesOf, sideBySide } from '../src/lib/laws/derive.ts';
 import { dravidianRoot } from '../src/lib/laws/dravidian.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
@@ -28,7 +28,7 @@ import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { inOrder } from '../src/lib/laws/testWords.ts';
-import { account, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
+import { account, inText, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
 	const fam = family(new Inventory(sounds));
@@ -181,6 +181,10 @@ test('a recurring exception has its place beside the law that the language has',
 	assert.deepEqual(place('before s-stop', file.laws.slice(0, 1)), { how: 'after', at: 0 }, 'all its laws are earlier');
 	assert.deepEqual(place('after s-stop', file.laws.slice(3)), { how: 'before', at: 0 }, 'all its laws are later');
 	assert.deepEqual(place(''), { how: 'after', at: 4 }, 'without a place: at the end');
+});
+
+test('the name of a law begins with a small letter inside a sentence, but a sound or a person keeps the capital', () => {
+	assert.deepEqual(['A double consonant is made single', 'The accent is lost', 'k stays k', 'ʔ is lost', 'V becomes long', 'NC stays', 'Sheth writes n beside ṇ'].map(inText), ['a double consonant is made single', 'the accent is lost', 'k stays k', 'ʔ is lost', 'V becomes long', 'NC stays', 'Sheth writes n beside ṇ']);
 });
 
 test('an exception without a change of its own is a name for not following a law', () => {
@@ -373,6 +377,18 @@ test('in the table of a word, languages with the same history stand side by side
 	const cols = [column('Pali', [first, [1]]), column('Hindi', [first, [2]]), column('Prakrit', [first, [1]], [second, [3]]), column('Nepali', [first, [2]])];
 	assert.deepEqual(sideBySide(cols).map((c) => c.lang), ['Pali', 'Prakrit', 'Hindi', 'Nepali']);
 	assert.deepEqual(sideBySide(cols.slice(0, 2)).map((c) => c.lang), ['Pali', 'Hindi']);
+});
+
+test('where only roots are compared, languages with the same outcome by the same laws stand together', () => {
+	const [voiced, lost, cut] = [{ id: 'voiced' }, { id: 'lost' }, { id: 'cut', stage: 'cut' }];
+	const column = (lang, out, ...laws) => ({ lang, out, steps: new Map(laws.map((law) => [law, out])) });
+	const cols = [column('Tamil', [1, 2], cut), column('Kota', [1, 3], voiced), column('Toda', [1, 4], lost), column('Tulu', [1, 3], voiced, cut), column('Telugu', [1, 3], lost), column('Malayalam', [1, 2])];
+	assert.deepEqual(outcomesOf(cols).map((o) => [o.cols.map((c) => c.lang).join(' '), o.laws.map((law) => law.id).join(' ')]), [
+		['Tamil Malayalam', ''], // the law that only cuts the word down to its root is none of them
+		['Kota Tulu', 'voiced'],
+		['Toda', 'lost'],
+		['Telugu', 'lost']
+	]);
 });
 
 // ── a reader's changes ──────────────────────────────────────────────────────

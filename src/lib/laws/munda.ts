@@ -202,7 +202,7 @@ export class Munda extends Language {
 		if (more) return ['affix', more];
 		if ([old, old.replace(/ʔ$/, '')].some((x) => x.length > 2 && word.includes(x))) return ['affix', 'longer form that contains the expected one'];
 		// the words of a pair of languages were all read one by one, and belong where they stand
-		return this.id === this.code && unlike(old, word) > 0.33 ? ['etymology', 'too far from the expected form, probably another word'] : null;
+		return this.id === this.code && unlike(old, word) > 0.33 ? ['etymology', 'probably, as it is far from the expected form'] : null;
 	}
 }
 

@@ -1,15 +1,16 @@
 <script lang="ts">
 	// How one old word became the words of several languages: a row for every law, a column for every
 	// language. Languages share a cell as long as they share their history. Where that would not be clear
-	// (see inLines), each language gets a line for every form that its words go back to. Verbs are followed
-	// in the 3rd person singular, and their infinitives stand beside it.
+	// (see inLines), each language gets a line for every form that its words go back to. Where only roots
+	// are compared, languages with the same outcome stand together, so that each law and each reason is
+	// said once. Verbs are followed in the 3rd person singular, and their infinitives stand beside it.
 	import { MediaQuery } from 'svelte/reactivity';
-	import { inLines, linesOf, sideBySide, type Column, type Found, type Way } from '$lib/laws/derive';
+	import { inLines, linesOf, outcomesOf, sideBySide, type Column, type Found, type Outcome, type Way } from '$lib/laws/derive';
 	import { headword, newWord, starred, type Head, type Word } from '$lib/laws/language';
 	import { slots } from '$lib/laws/explain';
 	import type { Result } from '$lib/laws/lab';
 	import { lawsOf, oddOf, type Family, type Law, type LawFile } from '$lib/laws/laws';
-	import { account, kindNames, levelled, reasons } from '$lib/laws/verdict';
+	import { account, inText, kindNames, levelled, reasons } from '$lib/laws/verdict';
 
 	let { cols, head, fam, file, from, begin = from, form = '', few = Infinity, lawHref }: {
 		cols: Column[]; head: Head; fam: Family; file: LawFile; from: string; form?: string;
@@ -57,10 +58,20 @@
 	const verbs = $derived(cols.some((c) => c.beside));
 	/** The laws that changed any of these old forms. */
 	const lawsIn = (ways: Way[]) => file.laws.filter((law) => real(law) && ways.some((w) => w.steps.has(law)));
+	/** The exceptions of one outcome, those with the same reason together and the reason of most languages first. */
+	const oddIn = ({ cols }: Outcome) => {
+		const by = new Map<string, Map<Column, Found[]>>();
+		for (const c of cols) for (const x of some(c, c.words)) {
+			if (x.r.ok) continue;
+			const reason = why(c, x), all = by.get(reason) ?? by.set(reason, new Map()).get(reason)!;
+			all.set(c, [...(all.get(c) ?? []), x]);
+		}
+		return [...by].sort(([a, one], [b, two]) => two.size - one.size || +/^unexplained/.test(a) - +/^unexplained/.test(b));
+	};
 	const found = $derived(cols.some((c) => c.words.some((x) => starred(x.word))) ? 'attested or reconstructed' : 'attested');
 </script>
 
-{#snippet lawName(c: Column, law: Law)}{#if lawHref}<a href={lawHref(c.lang, law.id)}>{law.name}</a>{:else}{law.name}{/if}{/snippet}
+{#snippet lawName(c: Column, law: Law, name = law.name)}{#if lawHref}<a href={lawHref(c.lang, law.id)}>{name}</a>{:else}{name}{/if}{/snippet}
 
 <!-- `note`: the reason of an exception, '' for a word that is regular -->
 {#snippet written(asked: boolean, text: string, more = '', note: string | null = '')}
@@ -72,6 +83,12 @@
 	{#each first as x (x.word.id)}{@const [text, more] = shape(x)}{@render written(x.word.id === form, text, more, regular(x) ? '' : why(c, x))}{/each}{@render rest(c, words.length - first.length)}
 {/snippet}
 {#snippet rest(c: Column, n: number)}{#if n}<button type="button" class="more" onclick={() => (full = { ...full, [c.lang]: true })}>{n} more</button>{' '}{/if}{/snippet}
+
+<!-- Words of one language among those of others with the same outcome. -->
+{#snippet of(c: Column, words: Found[])}
+	{@const first = some(c, c.words)}
+	<span class="of"><span class="muted">{c.name}</span>{'\u00a0'}{#each words as x (x.word.id)}{@const [text, more] = shape(x)}{@render written(x.word.id === form, text, more, x.r.ok ? '' : null)}{/each}{#if words.at(-1) === first.at(-1)}{@render rest(c, c.words.length - first.length)}{/if}</span>{' '}
+{/snippet}
 
 <!-- The 3rd person that the laws give, which several verbs can share. -->
 {#snippet third(c: Column)}
@@ -120,20 +137,24 @@
 	</table>
 </div>
 {:else if oneByOne.length}
+<div class="room">
 	<table class="lines roots">
-		<thead><tr><th scope="col">{from} <span class="word-text">{headword(head)}</span></th><th scope="col">by the laws</th><th scope="col">{found}</th><th scope="col">laws that changed it</th></tr></thead>
+		<colgroup><col /><col /><col /></colgroup>
+		<thead><tr><th scope="col" colspan="2">{from} <span class="word-text">{headword(head)}</span> by the laws</th><th scope="col">{found}</th></tr></thead>
 		<tbody>
-			{#each oneByOne as forms (forms[0].lang)}{#each forms as c, i (c)}
-				{@const laws = [...c.steps.keys()].filter(real)}
+			{#each outcomesOf(oneByOne.flat()) as o}
 				<tr>
-					<th scope="row">{i ? '' : c.name}</th>
-					<td class="word-text">{spell(c.out)}-</td>
-					<td>{@render attested(c)}</td>
-					<td class="muted" class:none={!laws.length}>{#each laws as law, i (law.id)}{i ? '; ' : ''}{@render lawName(c, law)}{:else}none{/each}</td>
+					<th scope="row" class="word-text">{spell(o.out)}-</th>
+					<td class="muted">{#each o.laws as law, i (law.id)}{i ? '; ' : ''}{@render lawName(o.cols[0], law, i ? inText(law.name) : law.name)}{:else}unchanged{/each}</td>
+					<td>
+						{#each o.cols as c (c)}{@const good = some(c, c.words).filter((x) => x.r.ok)}{#if good.length}{@render of(c, good)}{/if}{/each}
+						{#each oddIn(o) as [reason, all] (reason)}<p>{#each all as [c, words] (c)}{@render of(c, words)}{/each}<small>{reason}</small></p>{/each}
+					</td>
 				</tr>
-			{/each}{/each}
+			{/each}
 		</tbody>
 	</table>
+</div>
 {:else}
 <div class="wrap">
 	<table class:many={shown.length > 5}>
@@ -203,6 +224,13 @@
 	.lines td a:not(:hover) { color: inherit; }
 	.lines .word { display: inline; margin-right: 0.7rem; }
 	.lines .word small { display: inline; }
+	.roots tbody th, .roots tbody td { padding-block: 0.28rem; }
+	.roots td:nth-child(2) { font-size: 0.9rem; }
+	.roots td:last-child { padding-right: 0; line-height: 1.45; }
+	.roots .of { margin-right: 0.5rem; }
+	.roots .word { margin-right: 0.35rem; }
+	.roots p { margin: 0.1rem 0 0; }
+	.roots small { color: var(--muted); }
 	.whole th, .whole td { padding-block: 0.12rem; }
 	.whole tbody tr:first-child > * { padding-top: 0.35rem; }
 	.whole tbody tr:last-child > * { padding-bottom: 0.35rem; }
@@ -212,27 +240,20 @@
 	.steps dl { display: grid; grid-template-columns: minmax(0, max-content) max-content; gap: 0.1rem 1.2rem; margin: 0.1rem 0 0.5rem 8rem; padding-left: 0.8rem; border-left: 1.5px solid var(--accent); }
 	.steps .two { grid-template-columns: minmax(0, max-content) max-content max-content; }
 	.steps dd { margin: 0; }
-	@media (min-width: 641px) {
-		.roots thead th { white-space: nowrap; }
-		.roots td:nth-child(3) { width: 32%; }
-		.roots td:last-child { width: 38%; padding-right: 0; }
-	}
 	@media (max-width: 640px) {
 		table { font-size: 0.95rem; }
 		th, .many th { min-width: 7rem; padding-right: 0.5rem; line-height: 1.25; }
 		td > .word-text, .many td > .word-text { left: 7.5rem; }
 		thead th + th { min-width: 4.4rem; padding-left: 0.5rem; }
 		td { min-width: 4.4rem; padding: 0.15rem 0.5rem; }
-		.roots thead tr > :nth-child(n + 2), .roots .none { display: none; }
-		.roots tbody, .roots tbody tr { display: grid; }
-		.roots tbody tr { grid-template-columns: 6rem 5rem minmax(0, 1fr); padding: 0.35rem 0; }
-		.roots tbody th, .roots tbody td { padding: 0; }
-		.roots tbody td:last-child { grid-column: 2 / -1; font-size: 0.9rem; }
 	}
 	/* the lines go by the room that they have, which is not the whole window on the page of sound laws */
 	.room { container-type: inline-size; }
 	@container (min-width: 641px) {
-		.whole thead th { white-space: nowrap; }
+		.lines thead th { white-space: nowrap; }
+		.roots { table-layout: fixed; }
+		.roots col:nth-child(1) { width: 4.5rem; }
+		.roots col:nth-child(2) { width: 34%; }
 		.whole tbody th { width: 8rem; }
 		.whole td:nth-child(2) { width: 45%; }
 	}
@@ -255,6 +276,12 @@
 		.verbs .steps dl { margin-left: 7rem; }
 	}
 	@container (max-width: 640px) {
+		.roots thead th:last-child { display: none; }
+		.roots, .roots thead, .roots tbody, .roots tr, .roots thead th { display: block; }
+		.roots tbody tr { padding: 0.35rem 0; }
+		.roots tbody th, .roots tbody td { display: inline; padding: 0; }
+		.roots tbody th { margin-right: 0.7rem; }
+		.roots tbody td:last-child { display: block; padding-left: 1rem; }
 		.whole thead, .whole tbody td:empty { display: none; }
 		.whole tbody, .whole tbody tr { display: grid; }
 		.whole tbody { padding: 0.3rem 0; }

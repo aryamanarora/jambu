@@ -134,7 +134,7 @@ export class Dravidian extends Language {
 			}
 		}
 		const by = parts(out);
-		if (+(by.first !== is.first) + +(by.vowel !== is.vowel) + +(by.last !== is.last) > 1) return ['etymology', 'the root differs in more than one part, probably another word or stem'];
+		if (+(by.first !== is.first) + +(by.vowel !== is.vowel) + +(by.last !== is.last) > 1) return ['etymology', 'probably, as more than one part of the root differs'];
 		return null;
 	}
 }

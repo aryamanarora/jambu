@@ -46,6 +46,23 @@ export function columnsOf(lab: Lab, words: Word[]): Column[] {
 	return [...by.values()].sort((a, b) => good(b) - good(a) || a.label.length - b.label.length || b.words.length - a.words.length);
 }
 
+/** The laws that changed an old form, but not those that only cut a word down to what is compared. */
+export const changedBy = (way: Way): Law[] => [...way.steps.keys()].filter((law) => law.stage !== 'cut');
+
+/** What the laws make of a root, and the languages in which they do so. */
+export type Outcome = { out: number[]; laws: Law[]; cols: Column[] };
+/** Languages with the same outcome by the same laws together, in the order of the languages. */
+export function outcomesOf(cols: Column[]): Outcome[] {
+	const by = new Map<string, Outcome>();
+	for (const c of cols) {
+		const laws = changedBy(c), same = key(c.out) + '|' + laws.map((law) => law.id).join(' ');
+		const known = by.get(same);
+		if (known) known.cols.push(c);
+		else by.set(same, { out: c.out, laws, cols: [c] });
+	}
+	return [...by.values()];
+}
+
 /** Languages that went the same way for longer stand closer together; otherwise they keep their order. */
 export function sideBySide(cols: Column[]): Column[] {
 	const paths = new Map(cols.map((c) => [c, [c.form, ...[...c.steps].map(([law, form]) => law.id + ':' + key(form))]]));

@@ -57,6 +57,7 @@ export const changelog: ChangelogEntry[] = [
 			"A search in the list of all words loads much less. The first one for ghar took 6.5 MB and takes 0.4 MB now, and one in all fields 0.5 MB instead of 15, which on a slow connection makes a difference of a minute.",
 			"Sources with the same short name can be told apart. The eleven word lists “Bailey 1908” have their language below the name, and the volumes of the census their state. A name that is too long for its column keeps its year.",
 			"The sound laws run on a verb in the 3rd person singular again, so that cálati ‘moves’ becomes Hindi cale, Gujarati caḷe and Marathi ʦaḷe side by side. The infinitive stands beside it with the old noun that it comes from: calnā, from calanaka. Where the laws give only one of the two, the page says that the other follows it by analogy, as Hindi pūcʰnā ‘to ask’ has the long vowel of pūcʰe.",
+			"The table of sound changes of a Dravidian word is much shorter. Languages in which the laws lead to the same root stand together, so that each law is named once. *kut-ir-ay ‘horse’ stays kut- in Tamil and Malayalam, for example, and becomes kud- in twelve other languages.",
 			"The site takes up a sixth less space, so that more dictionaries fit.",
 			"The tables, scripts and pictures behind the blog posts are on GitHub, where the posts link them. The site no longer holds a second copy, and the old addresses lead there.",
 			"Where the connection drops for a moment, a page now asks for its words again instead of showing an error.",

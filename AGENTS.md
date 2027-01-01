@@ -180,6 +180,8 @@ add up what something new takes on all pages of its kind.
   run on it too, so the build reads it as the Proto-Dravidian root that it would come from: `oldDravidian.ts` lists
   the ways to read its letters, and `build_laws.mjs` keeps the one with which the laws give a word of the most
   languages. A row in the data's `dravidian-roots.csv` comes before that and is the place to correct a reading.
+- Only roots are compared there, so `DerivationTable` has another form for these entries: a row for each outcome of the root
+  with the languages in which the laws lead to it (`outcomesOf` in `derive.ts`), which says each law and each reason once.
 
 ## Page model invariants
 

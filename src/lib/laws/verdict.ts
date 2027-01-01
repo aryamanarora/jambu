@@ -12,7 +12,7 @@ export const KINDS: [string, string][] = [
 	['affix', 'Affix'],
 	['dialect', 'Dialect'],
 	['sporadic', 'Irregular change'],
-	['etymology', 'Wrong etymology'],
+	['etymology', 'Another word or stem'],
 	['spelling', 'Spelling'],
 	['data', 'Error in the data']
 ];
@@ -91,6 +91,9 @@ export function unpackVerdict(text: string, lab: Lab, s: Slots, word: Word, r: R
 
 export const changeName = (d: Diff, inv: Inventory) => (d.from.map((x) => inv.names[x]).join(' ') || '∅') + ' > ' + (d.to.map((x) => inv.names[x]).join(' ') || '∅');
 
+/** The name of a law in the middle of a sentence: “a single stop …” for “A single stop …”. V for a vowel stays as it is, and so does a person: “Sheth writes …”. */
+export const inText = (name: string) => name.replace(/^(?!\S+ writes )(A(?= )|[A-Z](?=[a-z]))/, (c) => c.toLowerCase());
+
 /** What is odd about a word, one line for each deviation. */
 export function reasons(v: Verdict, inv: Inventory): string[] {
 	if (v.built) return [v.built];
@@ -98,7 +101,7 @@ export function reasons(v: Verdict, inv: Inventory): string[] {
 	if (v.suffix) return [`regular with the suffix ${v.suffix.basis.label}`];
 	if (v.ending) return ['the stem is regular, the ending is another'];
 	return [
-		...v.why.devs.map((d) => (d.how === 'odd' ? d.law.name : (d.named?.name ?? d.law.fails?.note) || `does not follow “${d.law.name}”`)),
+		...v.why.devs.map((d) => (d.how === 'odd' ? inText(d.law.name) : inText(d.named?.name ?? d.law.fails?.note ?? '') || `does not follow “${d.law.name}”`)),
 		...v.why.rest.map((d) => changeName(d, inv))
 	];
 }
