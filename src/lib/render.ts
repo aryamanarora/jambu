@@ -67,9 +67,10 @@ const escapeText = (value: string) =>
 /** An article as HTML, in which no line ends after the hyphen of a suffix (-u) or before the number of a word (pád-²). */
 export function article(content: string, format: 'html' | 'markdown' | 'text'): string {
 	const html = format === 'markdown' ? md(content) : format === 'text' ? escapeText(content) : safe(content);
+	// <b>muḍḍha-</b>¹, any other tag, which stays as it is, -<i>u</i> or -ā, and -²
 	return html.replace(
-		/<[^>]*>|(^|[\s(])(-(?:<(\w+)>[^<\s]+<\/\3>|\p{L}[^<\s]*))|-[¹²³⁴-⁹]+/gu,
-		(all, before: string = '', whole: string = all) => (all[0] === '<' ? all : `${before}<span class="unbroken">${whole}</span>`)
+		/<(\w+)>[^<\s]*-<\/\1>[¹²³⁴-⁹]+|<[^>]*>|(^|[\s(])(-(?:<(\w+)>[^<\s]+<\/\4>|\p{L}[^<\s]*))|-[¹²³⁴-⁹]+/gu,
+		(all, _, before: string = '', whole: string = all) => (/^<.*>$/.test(all) ? all : `${before}<span class="unbroken">${whole}</span>`)
 	);
 }
 

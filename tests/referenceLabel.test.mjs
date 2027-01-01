@@ -60,6 +60,7 @@ test('no line of an article ends after the hyphen of a suffix', () => {
 	const whole = (text) => `<span class="unbroken">${text}</span>`;
 	assert.equal(article('with -<i>u</i> (-ā)', 'html'), `with ${whole('-<i>u</i>')} (${whole('-ā)')}`);
 	assert.equal(article('<smallcaps>pád</smallcaps>-²]', 'html'), `<smallcaps>pád</smallcaps>${whole('-²')}]`);
+	assert.equal(article('6. <b>*muḍḍha-</b>¹ (cf.', 'html'), `6. ${whole('<b>*muḍḍha-</b>¹')} (cf.`);
 	assert.equal(article('cf. -ī < a', 'text'), `cf. ${whole('-ī')} &lt; a`);
 	for (const other of ['ghara-, aka- n.', 'non-Aryan, 1930-1', 'a - b', '<a href="x (-y)">z</a>']) assert.equal(article(other, 'html'), other);
 });
