@@ -6,27 +6,36 @@ import { plainText, referenceLabel } from '../render';
 import type { Lemma } from '../types';
 import { inBrowser, patch } from './changes';
 import { family } from './classes';
+import { packedFile, textFile } from '../pageFiles';
 import { columnsOf, type Column } from './derive';
-import { fromFiles, type FileSource } from './files';
+import { fromFiles, type Files, type FileSource } from './files';
 import { Lab } from './lab';
 import { newWord, type Head, type Word } from './language';
 import { lawsOf, parseFile, type Family, type LawFile } from './laws';
 import { Inventory } from './segments';
-import { FAMILIES } from './source';
+import { FAMILIES, type FamilyInfo } from './source';
 import { headOf, languageOf, merge, wordOf, type Entry } from './testWords';
 
-/** The current folder of each family, from static/laws/index.json by way of vite.config.ts; null while developing. */
-declare const __JAMBU_LAWS__: Record<string, string> | null;
-let folders: Promise<Record<string, string>> | undefined;
+/** The current folder of each family and its languages that have laws, from static/laws/index.json by way of vite.config.ts; null while developing. */
+type Index = Record<string, { folder: string; languages: string[] }>;
+declare const __JAMBU_LAWS__: Index | null;
+let index: Promise<Index> | undefined;
 
-async function get(family: string, file: string): Promise<Response> {
-	folders ??= __JAMBU_LAWS__ ? Promise.resolve(__JAMBU_LAWS__) : fetch(`${base}/laws/index.json`, { cache: 'no-cache' }).then((r) => r.json());
-	const answer = await fetch(`${base}/laws/${(await folders)[family]}/${file}`);
-	if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
-	return answer;
-}
+const folder = async (family: string): Promise<string> => {
+	index ??= __JAMBU_LAWS__ ? Promise.resolve(__JAMBU_LAWS__) : fetch(`${base}/laws/index.json`, { cache: 'no-cache' }).then((r) => r.json());
+	return `laws/${(await index)[family].folder}`;
+};
+const filesOf = (family: string): Files => ({
+	laws: async () => textFile(`${await folder(family)}/laws.txt`),
+	rows: async (name) => packedFile(`${await folder(family)}/${name}.bin`)
+});
 
-export const sources = FAMILIES.filter((f) => !__JAMBU_LAWS__ || __JAMBU_LAWS__[f.id]).map((f) => fromFiles(f, (file) => get(f.id, file), inBrowser(f.id), (head) => `${base}/entries/${head}`));
+const withLaws = (family: FamilyInfo): FamilyInfo[] => {
+	if (!__JAMBU_LAWS__) return [family];
+	const languages = family.languages.filter(({ id }) => __JAMBU_LAWS__[family.id]?.languages.includes(id));
+	return languages.length ? [{ ...family, languages }] : [];
+};
+export const sources = FAMILIES.flatMap(withLaws).map((f) => fromFiles(f, filesOf(f.id), inBrowser(f.id), (head) => `${base}/entries/${head}`));
 
 /** The address of the page of sound laws, at a language or at one of its laws. */
 export const lawHref = (lang: string, law = '') => `${base}/laws?lang=${lang}${law ? '&law=' + law : ''}`;
@@ -84,17 +93,19 @@ async function descendants(id: string, { through = [], variants }: Pick<FileSour
 async function derivation(source: FileSource, old: Lemma, form = ''): Promise<Derivation | null> {
 	const head = source.read ? (await source.heads()).find((h) => h.id === old.id) : headOf(entryOf(old), source.spell);
 	if (!head) return null;
-	const [lemmas, text, given, saved] = await Promise.all([descendants(old.id, source), source.laws(), source.given(), source.saved()]);
+	const [lemmas, text, given, saved, olds] = await Promise.all([descendants(old.id, source), source.laws(), source.given(), source.saved(), source.olds()]);
 	const fam = family(new Inventory(source));
 	const file = patch(parseFile(text, fam), saved.laws, fam);
 	const cols: Column[] = [];
 	const langs: Derivation['langs'] = [];
 	let asked = '';
 	for (const info of source.languages) {
+		if (!file.langs[info.id]) continue;
 		const { id, name } = info, language = info.make(id, name, fam);
 		const all = lemmas.filter((l) => l.language_id === languageOf(info)).map((l) => wordOf(entryOf(l), head, language, info)).filter((w): w is Word => !!w);
 		for (const w of all) w.given = saved.notes[w.id] ?? given.get(w.id);
 		const mine = all.find((w) => w.id === form);
+		for (const w of all) w.old = olds.get(w.id);
 		const words = merge(all);
 		if (!words.length) continue;
 		if (mine) asked = words.find((w) => newWord(w) === newWord(mine))!.id;

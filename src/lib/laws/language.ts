@@ -1,7 +1,8 @@
 // What the lab has to know about each language: which old form a word is tested from, and how its
 // words are written. The dictionary gives a headword (hásta-); the word itself often continues it with
 // a suffix (hastaka-). Which one it was shows in the ending of the word, so that decides, and the page
-// always says so. A word that ends in -nā may be a verb: its laws are tested on the 3rd person singular.
+// always says so. The dictionary gives an old verb in the 3rd person singular and a modern one in the
+// infinitive, which continues a verbal noun: calnā is tested from calanaka-.
 
 import type { Family, Law } from './laws.ts';
 import { run } from './laws.ts';
@@ -13,13 +14,12 @@ export type Basis = { form: string; label: string };
 export type Reading = {
 	basis: Basis;
 	target: number[];
+	/** it takes the word for a verb; `sure` if the old word or the meaning says that it is one */
 	verb: boolean;
 	sure: boolean;
 	/** in which form the word is compared, if the dictionary gives another one: in the nominative */
 	as?: string;
 };
-/** In which form a word is compared, if that is not the one in the dictionary. */
-export const formOf = (r: Reading) => r.as ?? (r.verb ? 'in the 3rd person singular' : '');
 export type Head = {
 	id: string;
 	set?: string; // for old words with several forms: what they have in common; they count as one
@@ -47,6 +47,8 @@ export type Word = {
 	note: string; // what the dictionary says about it
 	crossed?: boolean; // the dictionary says that it is mixed with another word
 	given?: Note; // the reason for an exception that comes with the data
+	/** The form of the old word that this one continues and no rule could find, and what it is: kr̥tvā, gerund, for karṓti. */
+	old?: { form: string; name: string };
 };
 
 /** An old word as the laws read it, written for a reader. */
@@ -68,8 +70,32 @@ export function afterRoot(word: string, root: string): string | null {
 /** Finds a word that begins as a reader has typed, whatever signs there are in that: √, a hyphen, a bracket. */
 export const wordStart = (typed: string) => new RegExp('(^|[^\\p{L}])' + typed.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'u');
 
-/** Without the accent marks. */
-export const bare = (s: string) => s.normalize('NFD').replace(/[\u0301\u0300]/g, '').normalize('NFC');
+/** Without the accents of its vowels; the mark of ś is none. */
+export const bare = (s: string) => s.normalize('NFD').replace(/(?<![a-zȷ])[\u0301\u0300]|(?<=[aeiou])[\u0301\u0300]/g, '').normalize('NFC');
+
+/** Meanings as dictionaries give them for a 3rd person: ‘goes’, ‘*falls’, ‘(intr.) is lost’. */
+const DOES = /^[*\s]*(\(?[a-z-]+\.?\)? ){0,2}[a-z-]*[a-z]s\b/;
+/** Whether an old word is a verb: 2 yes, 1 perhaps, 0 no. Nouns and numerals end in -ti as well: gáti, sēnāpati, navatí. */
+function verbal(w: Head): number {
+	const h = bare(w.form);
+	if (h.length < 4 || !/t[iē](aya)?$/.test(h) || /(viṁśa|nava|sapta)ti$/.test(h)) return 0;
+	if (DOES.test(w.gloss)) return 2;
+	return !/[aāēō]t[iē](aya)?$/.test(h) || (w.gloss && /pati$/.test(h)) ? 0 : !w.gloss || /(ē|yati|aya)$/.test(h) ? 2 : 1;
+}
+const ENDING = /(aya|a)?t[iē](aya)?$/;
+/** The ending with everything that a causative leaves out before its -āpaya-: kar- of karōti, cal- of calati and of calāpayati. */
+const ROOT = /(āpaya|āya|aya|a|ā|(?<=[aāiīuūēō\u0329].*)ō)?t[iē](aya)?$/;
+/** What is left of an old verb without the ending of the 3rd person: cal- of calati, kār- of kārayati, but yā- of yāti. */
+const verbStem = (h: string) => {
+	const stem = h.replace(ENDING, '');
+	return /[aāiīuūēō\u0329].*[āō]$/.test(stem) ? stem.slice(0, -1) : stem;
+};
+/** The same, and niryā- of niryāti beside niry-: whether the ā belongs to the root does not show. */
+const verbStems = (h: string) => [...new Set([verbStem(h), ...(/[^nṇ]ā$/.test(h.replace(ENDING, '')) ? [h.replace(ENDING, '')] : [])])];
+/** With r, r̩ or ṣ before it, the n of a suffix is ṇ: karaṇa beside calana. Pali has n there as well, as in maramāna. */
+const join = (stem: string, suffix: string) => (stem + suffix).replace(/(?<=(?:r|r\u0329|ṣ)[aāiīuūēōkgŋpbmyvhʰṁ]*)n(?=[aāiīuūēō])/gu, (n, at) => (at < stem.length ? n : 'ṇ'));
+const after = (stem: string, suffix: string) => (/[āēō]$/.test(stem) ? suffix.replace(/^[ai]/, '') : suffix);
+const onStem = (stem: string, suffix: string) => join(stem, after(stem, suffix));
 
 const NOUN = [
 	['a', '-a-'], ['ā', '-ā-'], ['ī', '-ī-'], ['i', '-i-'], ['u', '-u-'], ['ū', '-ū-'],
@@ -82,7 +108,8 @@ const NOUN = [
 const VERB = [
 	['ati', '-ati'], ['ayati', '-ayati'], ['āpayati', '-āpaya-'], ['yati', '-ya-'], ['iyati', '-iya-'], ['ita', '-ita-'], ['itaka', '-ita-ka-'], ['āpita', '-āpita-'],
 	['ana', '-ana-'], ['anā', '-anā-'], ['anaka', '-ana-ka-'], ['āpana', '-āpana-'], ['anta', '-anta-'], ['a', '-a-'], ['aka', '-aka-'], ['ā', '-ā-'], ['ikā', '-ikā-'],
-	['itr̩', '-itr̩-'], ['iya', '-iya-'], ['in', '-in-'], ['ira', '-ira-'], ['itavya', '-itavya-']
+	['itr̩', '-itr̩-'], ['iya', '-iya-'], ['in', '-in-'], ['ira', '-ira-'], ['itavya', '-itavya-'], ['anīya', '-anīya-'],
+	['amāna', '-amāna-'], ['yamāna', '-yamāna-'], ['itum', '-itum'], ['itvā', '-itvā'], ['itvāna', '-itvāna'], ['ya', '-ya']
 ];
 
 /** A reason that lies in how a word is built or written: its kind, and what to say. */
@@ -103,6 +130,10 @@ export abstract class Language {
 	}
 	/** Everything a word may be tested from, the most direct first. */
 	abstract readings(w: Word): Reading[];
+	/** The word as it stands, tested from the form of the old word that the data names for it. */
+	named({ form, old }: Word): Reading {
+		return { basis: { form: old!.form, label: old!.name }, target: this.fold(this.cut(form)), verb: false, sure: true };
+	}
 	/** A word of the dictionary in the spelling that the laws write; null for a part of a word. */
 	spell(word: string, _source?: string): string | null {
 		return word;
@@ -168,23 +199,33 @@ export class MiddleIndoAryan extends Language {
 			seen.add(k);
 			out.push({ basis: { form, label }, target, verb: false, sure: true });
 		};
+		const both = (stem: string, suffix: string, label: string) => {
+			add(join(stem, suffix), label);
+			add(stem + suffix, label);
+		};
 		add(w.head.form, '');
+		const nasals = ['n', 'ṇ'].map((x) => this.fam.inv.id(x));
 		const fits = (suffix: string) => {
-			const e = this.end(suffix);
-			const n = Math.min(2, e.length);
-			for (let i = 1; i <= n; i++) if (e[e.length - i] !== (target[target.length - i] & ID)) return false;
+			const e = this.end(suffix), n = Math.min(2, e.length);
+			for (let i = 1; i <= n; i++) {
+				const x = target[target.length - i] & ID;
+				if (e[e.length - i] !== x && !(e[e.length - i] === nasals[0] && x === nasals[1])) return false;
+			}
 			return true;
 		};
-		const verb = /t[iē]$/.test(h) && h.length > 3;
+		const verb = verbal(w.head);
 		if (verb) {
-			const root = h.replace(/(aya|a|ā)?t[iē]$/, '');
 			add(h.replace(/t[iē]$/, 'ti'), '3rd sg. -ti');
-			for (const [s, label] of VERB) if (fits(s)) add(root + s, label);
-			return out;
+			for (const stem of verbStems(h)) {
+				const long = /[āēō]$/.test(stem);
+				for (const [s, label] of VERB) if (fits(long ? s.replace(/^[ai](?=t)/, 'ā') : s)) both(stem, after(stem, s), long ? label.replace(/^-[ai](?=t)/, '-') : label);
+			}
+			if (verb > 1) return out;
 		}
+		if (/viṁśati$/.test(h)) for (const s of ['', 'm']) add(h.slice(0, -2) + s, 'without -ti');
 		let b = h.replace(/r̩$/, '').replace(/(an|in|as|us|is|at|ant|ar)$/, '').replace(/[aāiīuūēō]$/, '');
 		if (!b) b = h;
-		for (const [s, label] of NOUN) if (fits(s) && (s !== 'yati' || w.head.stem)) add(b + s, label);
+		for (const [s, label] of NOUN) if (fits(s) && (s !== 'yati' || w.head.stem)) both(b, s, label);
 		const v = /r̩$/.test(h) ? 'u' : (h.match(/([aiu])[nsr]?$/)?.[1] ?? 'a');
 		if (fits('aka') || v !== 'a') add(b + v + 'ka', '-ka-');
 		if (fits('akā') || v !== 'a') add(b + v + 'kā', '-kā-');
@@ -197,14 +238,26 @@ export class MiddleIndoAryan extends Language {
 export type Modern = {
 	/** the ending of the form by which they cite a verb: karnā */
 	verb: RegExp;
+	/** the ending of the old verbal noun that this form continues: calnā, from calanaka- */
+	noun?: string;
+	/** the same of a causative, where it is not that one after -āp-: karāna, from kārāpana- */
+	causal?: string;
+	/** a last vowel which this form has and the laws take away: caliba */
+	last?: RegExp;
+	/** they cite it by its stem, which is also the imperative */
+	stem?: boolean;
 	/** nouns end like that too, so only the meaning or the old word can show that a word is a verb */
 	alike?: boolean;
+	/** what the causative suffix, -āv- in the 3rd person, becomes before that ending: kamāve, but kamūṇo */
+	cause?: RegExp;
 	/** the endings of nouns go back to the nominative: -o from -akaḥ, -ũ from -akam */
 	cases?: boolean;
 	/** false: there is one i and one u, and the books write them long or short by habit */
 	quantity?: boolean;
 	/** letters that the script keeps apart and the language does not */
 	letters?: [RegExp, string][];
+	/** n or ṇ after r and ṛ, and a double or a single consonant before another one, as the writer likes */
+	either?: boolean;
 };
 
 // Every ending that an old word may have had in place of the one in the dictionary. The first one that
@@ -215,11 +268,19 @@ const STEMS: [string, string][] = [
 ];
 /** Endings of the nominative and not of the stem. */
 const CASE = /[ḣm]$/;
+// Nouns, adjectives and participles that the modern languages have made of their verbs.
+const FORMED = ['ana', 'anaka', 'anikā', 'anta', 'antaka', 'antikā', 'āpa', 'āpana', 'āpanikā', 'āpikā', 'āpuka'];
+/** An ending as it is written for a reader: -ana-ka-, -anakaḥ. */
+const written = (suffix: string) => '-' + suffix.replace(/(?<=..)k(a|ā|aḣ|am)$/, '-$&').replace('ḣ', 'ḥ') + (CASE.test(suffix) ? '' : '-');
+/** nikalnā, where its stem is that of the 3rd person: nikle continues niṣkalati. */
+const THIRD = 'in the 3rd person singular';
+const SHORT = 'without its last vowel';
 
 /**
  * A modern language whose laws themselves say which ending a word continues: gʰoṛā has the one that they
- * make of -aka-. Verbs are tested in the 3rd person singular, because the infinitive has an ending of
- * another origin.
+ * make of -aka-. An infinitive is tested from the old verbal noun, calnā from calanaka-. Where that does not
+ * give it, its stem may be the one of the 3rd person singular, as the laws would have shortened that of ā̃knā
+ * but not that of ā̃ke.
  */
 export class NewIndoAryan extends Language {
 	private cites: Modern;
@@ -247,11 +308,25 @@ export class NewIndoAryan extends Language {
 	}
 	/** y after i, e and v after u, o only fill the gap before the next vowel: siyār, siār. */
 	fold(o: number[]): number[] {
-		return o.filter((x, i) => {
+		const w = o.filter((x, i) => {
 			if (!i) return true;
 			const n = this.name1(x), p = this.name1(o[i - 1]);
 			if (n === 'v' && 'uo'.includes(p) && (this.vowel(o[i + 1]) || i === o.length - 1)) return false;
 			return !(n === 'y' && 'ieuo'.includes(p) && this.vowel(o[i + 1]));
+		});
+		return this.cites.either ? this.one(w) : w;
+	}
+	/** Spelled in one way, for languages with `either`. */
+	private one(w: number[]): number[] {
+		const { names } = this.fam.inv, n = w.length;
+		const name = (i: number) => (i >= 0 && i < n ? names[w[i] & ID] : '');
+		const sound = (i: number) => (name(i) && !this.vowel(w[i]) ? name(i) : ''); // a consonant
+		// pālaṇā or pālṇā: the a before the last syllable
+		const a = n > 4 && /^[nṇ]$/.test(name(n - 2)) && name(n - 1) === 'ā' && name(n - 3) === 'a' && sound(n - 4) && !sound(n - 5) ? n - 3 : -1;
+		return w.flatMap((x, i) => {
+			const c = sound(i);
+			if (i === a || (c && sound(i + 1).startsWith(c) && sound(i + 2))) return [];
+			return [c === 'ṇ' && (sound(i - 1) || i - 1 === a) ? (x & ~ID) | this.fam.inv.id('n') : x];
 		});
 	}
 	private outcome(form: string): number[] {
@@ -275,47 +350,74 @@ export class NewIndoAryan extends Language {
 	private base(h: string) {
 		return h.replace(/r̩$/, '').replace(/(an|in|as|us|is|ant|at|ar)$/, '').replace(/[aāiīuūēō]$/, '') || h;
 	}
+	/** An infinitive as it is compared: without a last vowel that it has and the laws take away. */
+	private infinitive({ form }: Word): Pick<Reading, 'target' | 'as'> {
+		const short = this.cites.last ? form.replace(this.cites.last, '') : form;
+		return { target: this.fold(this.cut(short)), ...(short === form ? {} : { as: SHORT }) };
+	}
+	named(w: Word): Reading {
+		return { ...super.named(w), ...(this.cites.verb.test(w.form) && this.infinitive(w)) };
+	}
 	readings(w: Word): Reading[] {
-		const h = bare(w.head.form);
-		const old = /t[iē](aya)?$/.test(h);
-		const maybe = this.cites.verb.test(w.form);
-		const sure = maybe && (/^to /.test(w.gloss) || old);
+		const { head } = w, h = bare(head.form), old = verbal(head);
+		const { noun, causal, stem, alike } = this.cites;
+		const cited = this.cites.verb.test(w.form);
+		const sure = cited && (/^to /.test(w.gloss) || old > 1 || (!!old && !!alike));
+		const target = this.fold(this.cut(w.form));
 		const out: Reading[] = [];
+		const add = (basis: Basis, verb = false) => out.push({ basis, target, verb, sure: sure || !verb });
 		if (!sure) {
-			const target = this.fold(this.cut(w.form));
-			out.push({ basis: this.noun(w.head.form, h, target), target, verb: false, sure: true });
+			if (old < 2) add(this.noun(head.form, h, target));
+			if (/viṁśati$/.test(h)) add({ form: h.slice(0, -2), label: 'without -ti' });
+			if (old) {
+				const root = verbStem(h);
+				if (stem && /^to /.test(w.gloss)) for (const s of ['a', 'āpaya']) add({ form: onStem(root, s), label: `imperative -${s}` });
+				add(this.noun(head.form, h, target, root));
+				if (old > 1) for (const s of FORMED) add({ form: onStem(root, s), label: `as a noun, ${written(s)}` });
+			}
 		}
-		if (sure || (maybe && !this.cites.alike)) out.push({ ...this.verb(w.head.form, h, w.form), verb: true, sure });
+		if (sure || (cited && !alike)) {
+			const third = this.verb(head.form, h, w.form);
+			const { form, label } = third.basis;
+			if (noun) {
+				const made = /^-āp/.test(label), suffix = !made ? noun : (causal ?? 'āp' + noun);
+				const root = made ? form.replace(/āpayati$/, '') : verbStem(bare(form));
+				out.push({ basis: { form: onStem(root, suffix), label: (/^as/.test(label) ? 'as a verb, ' : '') + written(suffix) }, ...this.infinitive(w), verb: true, sure });
+			}
+			out.push({ ...third, verb: true, sure, as: THIRD });
+		}
 		return out;
 	}
 	private endings() {
 		return (this.menu ??= STEMS.filter(([suffix]) => this.cites.cases || !CASE.test(suffix)).map(([suffix, label]) => ({ suffix, label, end: this.ending(suffix) })));
 	}
-	private noun(head: string, h: string, att: number[]): Basis {
-		const verbal = /t[iē]$/.test(h) && h.length > 3 && !/[bcdfghjklmnpqrstvwxyzʰṭḍṇśṣ]t[iē]$/.test(h) && !/[iuīūr̩]t[iē]$/.test(h);
+	/** The old word with the suffix that the ending of the modern one shows; `verb` is the stem of an old verb. */
+	private noun(head: string, h: string, att: number[], verb = ''): Basis {
 		const end = this.tail(att.map((x) => x & ID));
-		if (!verbal) {
+		if (!verb) {
 			const own = this.tail(this.outcome(head));
 			if (own.length === end.length && this.endsIn(end, own)) return { form: head, label: '' };
 		}
 		let best = null;
 		for (const m of this.endings()) if (m.end.length ? this.endsIn(end, m.end) && m.end.length > (best?.end.length ?? 0) : !end.length && !best) best = m;
-		let root = verbal ? h.replace(/(aya|a|ā)?t[iē]$/, '') : this.base(h);
-		if (!best) return verbal ? { form: root + 'a', label: 'as a noun, -a-' } : { form: head, label: '' };
+		if (verb) return { form: onStem(verb, best?.suffix ?? 'a'), label: `as a noun, ${best?.label ?? '-a-'}` };
+		if (!best) return { form: head, label: '' };
+		let root = this.base(h);
 		const { suffix, label } = best;
 		// the ending takes the place of an older one with -k-
 		const k = /[aāiīuūēō].*[aiu]k$/.test(root);
 		if (k || (suffix.length > 2 && root.endsWith(suffix.slice(0, 2)))) root = root.slice(0, -2); // śuka- + -uka-ka-: śukaka-
 		else if (/^i/.test(suffix)) root = root.replace(/iy$/, '');
 		else if (/^u/.test(suffix)) root = root.replace(/uv$/, '');
-		const form = root + suffix;
+		const form = join(root, suffix);
 		if (form === h) return { form: head, label: '' };
-		return { form, label: verbal ? `as a noun, ${label}` : !k ? label : suffix.length === 1 ? 'without -ka-' : `-${suffix.replace('ḣ', 'ḥ')}` + (CASE.test(suffix) ? '' : '-') };
+		return { form, label: !k ? label : suffix.length === 1 ? 'without -ka-' : `-${suffix.replace('ḣ', 'ḥ')}` + (CASE.test(suffix) ? '' : '-') };
 	}
-	/** nikalnā: the 3rd person nikle is what continues niṣkalati. */
+	/** The 3rd person of a verb: nikle beside nikalnā. */
 	private third(form: string): number[] {
 		const { inv } = this.fam;
-		const u = this.cut(form.replace(this.cites.verb, '')).map((x) => x & ID);
+		const stem = form.replace(this.cites.verb, '');
+		const u = this.cut(this.cites.cause ? stem.replace(this.cites.cause, 'āv') : stem).map((x) => x & ID);
 		const n = u.length;
 		if (n >= 2 && inv.names[u[n - 1]] === 'u' && this.vowel(u[n - 2])) u[n - 1] = inv.id('v'); // lavati > lave, but lavnā > launā
 		else if (n >= 4 && inv.names[u[n - 2]] === 'a' && !this.vowel(u[n - 1]) && !this.vowel(u[n - 3]) && this.vowel(u[n - 4]) && this.drops()) u.splice(n - 2, 1);
@@ -329,21 +431,21 @@ export class NewIndoAryan extends Language {
 		const target = this.third(att);
 		const again = /t[iē]aya$/.test(h); // *pacyatē + -aya-
 		const isVerb = again || (/t[iē]$/.test(h) && h.length > 3);
-		const root = isVerb ? h.replace(/(āpaya|āya|aya|a|ā)?t[iē](aya)?$/, '') : this.base(h).replace(/ak$/, '');
+		const root = isVerb ? h.replace(ROOT, '') : this.base(h).replace(/ak$/, '');
 		// the stem of a causative or of a verb made from a noun, unless the root itself ends like that
 		const cause = this.outcome('pattāpayati'), from = cause.findIndex((x) => this.name1(x) === 't') + 1;
-		if (this.endsIn(target, cause.slice(from)) && !/ā(ti|tē|yati|yatē|payati|dati|hati|nāti)$/.test(h)) return { basis: { form: root + 'āpayati', label: '-āpaya-' }, target };
+		if (this.endsIn(target, cause.slice(from)) && !/ā(ti|tē|yati|yatē|payati|dati|vati|hati|nāti)$/.test(h)) return { basis: { form: root + 'āpayati', label: '-āpaya-' }, target };
 		return { basis: again ? { form: root + 'ayati', label: '-aya-' } : isVerb ? { form: head, label: '' } : { form: root + 'ati', label: 'as a verb, -ati' }, target };
 	}
 	/** hullaṛ beside hūl, cʰaṭaknā beside cʰāṭnā: the last consonant of the word shows which suffix to try. */
 	others(w: Word): Reading[] {
 		const h = bare(w.head.form);
-		const verb = this.cites.verb.test(w.form) && (/^to /.test(w.gloss) || /t[iē]$/.test(h));
+		const verb = this.cites.verb.test(w.form) && (/^to /.test(w.gloss) || verbal(w.head) > 1);
 		const target = verb ? this.third(w.form) : this.fold(this.cut(w.form)).map((x) => x & ID);
 		const end = this.tail(target);
 		const last = target[target.length - end.length - 1];
 		if (last === undefined) return [];
-		const root = verb && /t[iē]$/.test(h) ? h.replace(/(āpaya|āya|aya|a|ā)?t[iē]$/, '') : this.base(h).replace(/([aāiīuū])k$/, '');
+		const root = verb && /t[iē]$/.test(h) ? h.replace(ROOT, '') : this.base(h).replace(/([aāiīuū])k$/, '');
 		if (root.endsWith(this.fam.inv.names[last])) return []; // billā is billa- with its double consonant, not bil-l-
 		const suffix = verb ? 'ati' : this.endings().find((m) => m.end.length === end.length && this.endsIn(end, m.end))?.suffix;
 		if (!suffix) return [];
@@ -351,7 +453,7 @@ export class NewIndoAryan extends Language {
 		for (const c of ['ḍ', 'l', 'll', 'r', 'kk', 'n', 'ṭṭ']) {
 			const o = this.outcome('patta' + c + suffix);
 			if (o[o.length - end.length - 1] !== last) continue;
-			for (const v of ['a', 'i', 'u', 'ā', 'ē', 'ō']) out.push({ basis: { form: root + v + c + suffix, label: `-${v}${c}-` }, target, verb, sure: true });
+			for (const v of ['a', 'i', 'u', 'ā', 'ē', 'ō']) out.push({ basis: { form: root + v + c + suffix, label: `-${v}${c}-` }, target, verb, sure: true, ...(verb ? { as: THIRD } : {}) });
 		}
 		return out;
 	}

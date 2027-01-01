@@ -65,6 +65,7 @@ export function merge(words: Word[]): Word[] {
 		else {
 			was.ref = [...new Set([...was.ref.split(', '), ...w.ref.split(', ')])].filter(Boolean).join(', ');
 			was.given ??= w.given;
+			was.old ??= w.old;
 		}
 	}
 	return [...first.values()];

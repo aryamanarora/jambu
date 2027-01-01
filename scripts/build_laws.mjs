@@ -8,13 +8,15 @@
  * LAWS is the compact database, which holds the files of sound_laws/ in moli-mandala/data, or that
  * folder itself, to try a changed law before it is in the database. The browser runs the laws on the
  * words by itself (src/lib/laws/); only the search for the reasons of some ten thousand exceptions
- * takes long enough to be done here. OUT/index.json names the current files of each family.
+ * takes long enough to be done here. OUT/index.json names the current folder of each family, and its
+ * languages that have laws.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { deflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { decodeIdChunk, readVarints, RELATION, REL_REFLEX, REL_VARIANT } from '../src/lib/dbCodec.ts';
@@ -86,20 +88,24 @@ if (!isMainThread) {
 
 async function main(laws, site, out) {
 	const files = lawFiles(laws);
-	const given = new Map(csv(files.get('exceptions.csv') ?? '').map((x) => [x.Form_ID, { kind: x.Kind, note: x.Note, law: x.Law, by: x.By, date: x.Date }]));
+	// what the data says about single words: the reason for an exception, and the old form that one continues
+	const given = new Map(csv(files.get('exceptions.csv') ?? '').map((x) => [x.Form_ID, { kind: x.Kind, note: x.Note, by: x.By, date: x.Date }]));
+	const old = new Map(csv(files.get('old-forms.csv') ?? '').map((x) => [x.Form_ID, { form: x.Old_Form, name: x.Name }]));
 	const dictionary = await openDictionary(site);
-	const unused = new Set(given.keys());
+	const unused = new Map([['exceptions.csv', new Set(given.keys())], ['old-forms.csv', new Set(old.keys())]]);
 	const index = {};
-	for (const info of FAMILIES) {
-		const text = files.get(info.id + '.laws');
+	for (const family of FAMILIES) {
+		const text = files.get(family.id + '.laws');
 		if (!text) {
-			console.log(`${info.id}: no laws`);
+			console.log(`${family.id}: no laws`);
 			continue;
 		}
-		const { errors } = readLaws(info, text);
+		const { file, errors } = readLaws(family, text);
 		if (errors.length) throw new Error(errors.join('\n'));
+		// a language that the data has no laws for yet does not appear, so either side can be first
+		const info = { ...family, languages: family.languages.filter(({ id }) => file.langs[id]) };
 		const read = info.read ? new Map(csv(files.get(info.read)).map((row) => [row.Entry, row])) : null;
-		const { words, noted, unread, open } = dictionary.testWords(info, text, given, read);
+		const { words, noted, unread, open } = dictionary.testWords(info, text, { given, old }, read);
 		if (![...words.values()].some((w) => w.length)) {
 			console.log(`${info.id}: the tables have no old words yet that the laws could be tested on`);
 			continue;
@@ -111,31 +117,36 @@ async function main(laws, site, out) {
 		const at = new Map(heads.map((h, i) => [h, i]));
 		const written = [
 			['laws.txt', text],
-			['old.json', lines(heads.map(packHead))],
-			['given.json', lines(noted.map((id) => packGiven(id, given.get(id))))],
-			...info.languages.flatMap(({ id }, i) => [[`${id}.json`, lines(words.get(id).map((w) => packWord(w, at)))], [`${id}-why.json`, lines(tested[i].why)]])
+			['old.bin', lines(heads.map(packHead))],
+			['given.bin', lines(noted.map(packGiven))],
+			...info.languages.flatMap(({ id }, i) => [[`${id}.bin`, lines(words.get(id).map((w) => packWord(w, at)))], [`${id}-why.bin`, lines(tested[i].why)]])
 		];
 		// a folder of its own for each version, so that a page never mixes the files of two
 		const hash = createHash('sha256');
 		for (const [name, content] of written) hash.update(name + '\0' + content + '\0');
 		const folder = `${info.id}-${hash.digest('hex').slice(0, 12)}`;
 		mkdirSync(join(out, folder), { recursive: true });
-		for (const [name, content] of written) writeFileSync(join(out, folder, name), content);
-		index[info.id] = folder;
-		for (const id of noted) unused.delete(id);
+		let size = 0;
+		for (const [name, content] of written) {
+			const file = name.endsWith('.bin') ? deflateRawSync(content, { level: 9 }) : Buffer.from(content);
+			writeFileSync(join(out, folder, name), file);
+			size += file.length;
+		}
+		index[info.id] = { folder, languages: info.languages.map(({ id }) => id) };
+		for (const { id } of noted) for (const ids of unused.values()) ids.delete(id);
 		info.languages.forEach(({ name }, i) => {
 			const { regular, why } = tested[i];
 			console.log(`${info.id}: ${name}, ${why.length} words, ${((100 * regular) / why.length).toFixed(1)}% of them regular`);
 		});
-		console.log(`${info.id}: ${heads.length} old words, ${(written.reduce((n, [, c]) => n + Buffer.byteLength(c), 0) / 1e6).toFixed(1)} MB in ${folder}`);
+		console.log(`${info.id}: ${heads.length} old words, ${(size / 1e6).toFixed(1)} MB in ${folder}`);
 	}
-	if (unused.size) console.log(`exceptions.csv: ${unused.size} rows are about no test word: ${[...unused].slice(0, 20).join(', ')}`);
+	for (const [file, ids] of unused) if (ids.size) console.log(`${file}: ${ids.size} rows are about no test word: ${[...ids].slice(0, 20).join(', ')}`);
 	mkdirSync(out, { recursive: true });
 	writeFileSync(join(out, 'index.json'), JSON.stringify(index) + '\n');
 	// earlier versions, and nothing else that may lie here
 	for (const name of readdirSync(out)) {
 		const mine = FAMILIES.some(({ id }) => name.startsWith(id + '-') && /^[0-9a-f]{12}$/.test(name.slice(id.length + 1)));
-		if (mine && !Object.values(index).includes(name)) rmSync(join(out, name), { recursive: true });
+		if (mine && !Object.values(index).some(({ folder }) => folder === name)) rmSync(join(out, name), { recursive: true });
 	}
 }
 
@@ -191,7 +202,7 @@ async function openDictionary(path) {
 		sources: [...new Set(readVarints(r.refs))].map((s) => sources.get(s)).filter((s) => s.id !== 'CDIAL')
 	});
 	return {
-		testWords(info, text, given, read) {
+		testWords(info, text, { given, old: olds }, read) {
 			const heads = new Map();
 			const unread = new Set(read?.keys());
 			const open = new Map(); // the old words that no row of `read` is about, each with its later words
@@ -212,7 +223,7 @@ async function openDictionary(path) {
 				for (const r of inherited.all(languages.get(id)?.rowid)) if (heads.has(r.origin)) heads.set(r.rid, heads.get(r.origin));
 			const { fam } = readLaws(info, '');
 			const found = new Map(info.languages.map((l) => [l.id, []]));
-			const noted = []; // the words that the data give a reason for
+			const noted = []; // the words that the data says something about
 			for (const tested of info.languages) {
 				const { id, name, called = name } = tested, here = languages.get(languageOf(tested));
 				if (!here || (!tested.dialect && here.name !== called)) throw new Error(`src/lib/laws/source.ts calls ${languageOf(tested)} ${called}, the data ${here?.name}`);
@@ -226,10 +237,13 @@ async function openDictionary(path) {
 					const head = heads.get(r.origin);
 					const word = head && wordOf(entry(r), head, language, tested);
 					if (!word) continue;
-					if (given.has(word.id)) {
-						word.given = given.get(word.id);
-						noted.push(word.id);
+					if (given.has(word.id)) word.given = given.get(word.id);
+					if (olds.has(word.id)) {
+						const { form, name } = olds.get(word.id), spelled = info.spell(form);
+						if (!spelled) throw new Error(`old-forms.csv: the laws cannot read ${form}`);
+						word.old = { form: spelled.form, name };
 					}
+					if (word.given || word.old) noted.push(word);
 					found.get(id).push(word);
 					open.get(head)?.push([id, word]);
 				}

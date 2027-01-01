@@ -126,7 +126,7 @@ function choices(s: Slots, k: number, cur: number[], next: number[], fam: Family
 		if (n > 1 && n < 6) for (let site = 0; site < n; site++) out.push({ law, how, at: k, site, ...named });
 	};
 	for (const law of s.before[k]) if (applyLaw(law, cur, fam) !== cur) add(law, 'odd', cur);
-	if (next !== cur) add(s.laws[k], 'skip', cur);
+	if (next !== cur && s.laws[k].fails?.kind !== 'never') add(s.laws[k], 'skip', cur);
 	for (const law of s.instead[k]) {
 		const x = applyLaw(law, cur, fam);
 		if (x !== cur && !same(x, next)) out.push({ law, how: 'odd', at: k });

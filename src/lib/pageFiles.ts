@@ -9,6 +9,9 @@ async function fetched(path: string): Promise<Response> {
 	return response;
 }
 
+/** A file with text. */
+export const textFile = async (path: string): Promise<string> => (await fetched(path)).text();
+
 /** A file with packed JSON. */
 export async function packedFile<T>(path: string): Promise<T> {
 	const file = new Uint8Array(await (await fetched(path)).arrayBuffer());

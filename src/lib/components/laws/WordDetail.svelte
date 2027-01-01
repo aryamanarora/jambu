@@ -4,7 +4,7 @@
 	import { reveal, type LabState, type Row } from '$lib/laws/labState.svelte';
 	import { path, type Step } from '$lib/laws/explain';
 	import type { Law } from '$lib/laws/laws';
-	import { formOf, headword, newWord, setOf, starred } from '$lib/laws/language';
+	import { headword, newWord, setOf, starred } from '$lib/laws/language';
 	import { brief, kindNames, reasons } from '$lib/laws/verdict';
 	import Reason from './Reason.svelte';
 	import Family from './Family.svelte';
@@ -26,7 +26,7 @@
 
 	const w = $derived(row.word);
 	const reading = $derived(row.r.reading);
-	const form = $derived(formOf(reading));
+	const form = $derived(reading.as);
 	const v = $derived.by(() => { void lab.tick; return lab.look(row); });
 	const two = $derived(!!v?.why.devs.length || !!v?.suffix); // a second way beside the plain one
 	type Line = { law: Law | null; plain: Step | null; other: Step | null };

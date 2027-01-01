@@ -49,7 +49,8 @@ export type Law = {
 	lines: Line[];
 	errors: LawError[];
 	off?: boolean;
-	fails?: { kind: string; note: string }; // what it usually means when a word does not follow the law
+	/** What it usually means when a word does not follow the law. `never`: no word can fail to follow it, because it only changes the notation. */
+	fails?: { kind: string; note: string };
 	kind?: string; // only for recurring exceptions: dialect, sporadic, analogy …
 	place?: string; // where a recurring exception comes in: "after x", "before x", "instead of x"
 };

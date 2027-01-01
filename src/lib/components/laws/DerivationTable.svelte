@@ -1,8 +1,9 @@
 <script lang="ts">
 	// How one old word became the words of several languages: a row for every law, a column for every
 	// language. Languages share a cell as long as they share their history. Where that would not be clear
-	// (see inLines), each language gets a line instead.
-	import { inLines, linesOf, sideBySide, type Column } from '$lib/laws/derive';
+	// (see inLines), each language gets a line for every form that its words go back to.
+	import { MediaQuery } from 'svelte/reactivity';
+	import { inLines, linesOf, sideBySide, type Column, type Found } from '$lib/laws/derive';
 	import { headword, newWord, starred, type Head, type Word } from '$lib/laws/language';
 	import { slots } from '$lib/laws/explain';
 	import type { Result } from '$lib/laws/lab';
@@ -26,13 +27,14 @@
 		const mine = cols.filter((c) => c.lang === l);
 		return mine.find((c) => c.form === chosen[l]) ?? mine.find((c) => form && c.words.some((w) => w.word.id === form)) ?? mine[0];
 	})));
-	const oneByOne = $derived(inLines(head, langs.length) ? langs.flatMap((l) => cols.filter((c) => c.lang === l)) : []);
+	const phone = new MediaQuery('max-width: 640px');
+	const oneByOne = $derived(inLines(head, langs.length, phone.current ? 4 : 12) ? langs.map((l) => cols.filter((c) => c.lang === l)) : []);
 	const others = $derived(oneByOne.length ? [] : cols.filter((c) => !shown.includes(c)));
+	let open = $state<Record<string, boolean>>({}); // the old forms whose laws are shown
 	/** Not those that only cut a word down to what is compared. */
 	const real = (law: Law) => law.stage !== 'cut';
 	const lines = $derived(linesOf(shown, file.laws.filter(real), fam.inv));
-	const why = (c: Column, i: number) => {
-		const { word, r } = c.words[i];
+	const why = (c: Column, { word, r }: Found) => {
 		if (word.given?.kind) return kindNames(word.given.kind) + (word.given.note ? ': ' + word.given.note : '');
 		const v = account(c.lab, slots(lawsOf(file, c.lang), oddOf(file, c.lang), file.laws), word, r);
 		return (v.kind ? kindNames(v.kind) + ': ' : 'unexplained: ') + reasons(v, fam.inv).join('; ');
@@ -43,26 +45,57 @@
 	const found = $derived(cols.some((c) => c.words.some((x) => starred(x.word))) ? 'attested or reconstructed' : 'attested');
 </script>
 
-{#snippet attested(c: Column)}
-	{#each c.words as { word, r }, i (word.id)}{#if i < few || full[c.lang] || word.id === form}
-		{@const as = other(word, r)}
-		<span class="word" class:asked={word.id === form}>{#if as}<span class="word-text">{as}</span> <span class="muted">(<span class="word-text">{newWord(word)}</span>)</span>{:else}<span class="word-text">{newWord(word)}</span>{/if} {#if r.ok}<span class="ok">✓</span>{:else}<small>{why(c, i)}</small>{/if}</span>{' '}
-	{/if}{/each}{#if c.words.length > few && !full[c.lang]}<button type="button" class="more" onclick={() => (full = { ...full, [c.lang]: true })}>{c.words.length - few} more</button>{/if}
+{#snippet lawName(c: Column, law: Law)}{#if lawHref}<a href={lawHref(c.lang, law.id)}>{law.name}</a>{:else}{law.name}{/if}{/snippet}
+
+{#snippet attested(c: Column, words = c.words)}
+	{@const some = full[c.lang] ? words : words.filter(({ word }, i) => i < few || word.id === form)}
+	{#each some as x (x.word.id)}
+		{@const as = other(x.word, x.r)}
+		<span class="word" class:asked={x.word.id === form}>{#if as}<span class="word-text">{as}</span> <span class="muted">(<span class="word-text">{newWord(x.word)}</span>)</span>{:else}<span class="word-text">{newWord(x.word)}</span>{/if} {#if x.r.ok}<span class="ok">✓</span>{:else}<small>{why(c, x)}</small>{/if}</span>{' '}
+	{/each}{#if some.length < words.length}<button type="button" class="more" onclick={() => (full = { ...full, [c.lang]: true })}>{words.length - some.length} more</button>{' '}{/if}
 {/snippet}
 
-{#if oneByOne.length}
-	<table class="lines">
+{#if oneByOne.length && head.root === undefined}
+	<table class="lines whole">
+		<thead><tr><th scope="col"><span class="visually-hidden">Language</span></th><th scope="col">{from}, and what the laws make of it</th><th scope="col">exceptions</th></tr></thead>
+		{#each oneByOne as forms (forms[0].lang)}
+			<tbody>
+				{#each forms as c, i (c.form)}
+					{@const laws = [...c.steps].filter(([law]) => real(law))}
+					{@const at = c.lang + ' ' + c.form}
+					{@const regular = c.words.filter((x) => x.r.ok)}
+					<tr>
+						<th scope="row">{i ? '' : c.name}</th>
+						<td><span class="muted"><span class="word-text">{c.form}</span> &gt;</span> {#if regular.length}{@render attested(c, regular)}{:else}<span class="muted word-text">{spell(c.out)}</span>{' '}{/if}{#if laws.length}<button type="button" class="count" aria-expanded={!!open[at]} onclick={() => (open = { ...open, [at]: !open[at] })}>{laws.length} {laws.length > 1 ? 'laws' : 'law'}</button>{/if}</td>
+						<td>{@render attested(c, c.words.filter((x) => !x.r.ok))}</td>
+					</tr>
+					{#if open[at]}
+						<tr class="steps">
+							<td colspan="3">
+								<dl>
+									<dt class="muted">{from}{c.label ? ', ' + c.label : ''}</dt><dd class="word-text">{c.form}</dd>
+									{#each laws as [law, after] (law.id)}<dt>{@render lawName(c, law)}</dt><dd class="word-text">{spell(after)}</dd>{/each}
+								</dl>
+							</td>
+						</tr>
+					{/if}
+				{/each}
+			</tbody>
+		{/each}
+	</table>
+{:else if oneByOne.length}
+	<table class="lines roots">
 		<thead><tr><th scope="col">{from} <span class="word-text">{headword(head)}</span></th><th scope="col">by the laws</th><th scope="col">{found}</th><th scope="col">laws that changed it</th></tr></thead>
 		<tbody>
-			{#each oneByOne as c, i (c)}
+			{#each oneByOne as forms (forms[0].lang)}{#each forms as c, i (c)}
 				{@const laws = [...c.steps.keys()].filter(real)}
 				<tr>
-					<th scope="row">{c.lang === oneByOne[i - 1]?.lang ? '' : c.name}</th>
-					<td class="word-text">{spell(c.out)}{head.root !== undefined ? '-' : ''}</td>
+					<th scope="row">{i ? '' : c.name}</th>
+					<td class="word-text">{spell(c.out)}-</td>
 					<td>{@render attested(c)}</td>
-					<td class="muted" class:none={!laws.length}>{#each laws as law, i (law.id)}{i ? '; ' : ''}{#if lawHref}<a href={lawHref(c.lang, law.id)}>{law.name}</a>{:else}{law.name}{/if}{:else}none{/each}</td>
+					<td class="muted" class:none={!laws.length}>{#each laws as law, i (law.id)}{i ? '; ' : ''}{@render lawName(c, law)}{:else}none{/each}</td>
 				</tr>
-			{/each}
+			{/each}{/each}
 		</tbody>
 	</table>
 {:else}
@@ -115,14 +148,24 @@
 	.others { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin: 0.5rem 0 0; }
 	.lines { width: 100%; }
 	.lines th, .lines td { min-width: 0; padding: 0.2rem 1rem 0.2rem 0; border-left: 0; line-height: 1.3; }
-	.lines tbody tr { border-top: 1px solid var(--border); }
+	.roots tbody tr, .whole tbody { border-top: 1px solid var(--border); }
 	.lines td a:not(:hover) { color: inherit; }
 	.lines .word { display: inline; margin-right: 0.7rem; }
 	.lines .word small { display: inline; }
+	.whole th, .whole td { padding-block: 0.12rem; }
+	.whole tbody tr:first-child > * { padding-top: 0.35rem; }
+	.whole tbody tr:last-child > * { padding-bottom: 0.35rem; }
+	.whole td:nth-child(2) .word { margin-right: 0.3rem; }
+	.whole .count { margin-left: 0.4rem; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; }
+	.whole .count:hover, .whole .count[aria-expanded='true'] { color: var(--accent); }
+	.steps dl { display: grid; grid-template-columns: minmax(0, max-content) max-content; gap: 0.1rem 1.2rem; margin: 0.1rem 0 0.5rem 8rem; padding-left: 0.8rem; border-left: 1.5px solid var(--accent); }
+	.steps dd { margin: 0; }
 	@media (min-width: 641px) {
 		.lines thead th { white-space: nowrap; }
-		.lines td:nth-child(3) { width: 32%; }
-		.lines td:last-child { width: 38%; padding-right: 0; }
+		.roots td:nth-child(3) { width: 32%; }
+		.roots td:last-child { width: 38%; padding-right: 0; }
+		.whole tbody th { width: 8rem; }
+		.whole td:nth-child(2) { width: 25rem; }
 	}
 	@media (max-width: 640px) {
 		table { font-size: 0.95rem; }
@@ -130,12 +173,18 @@
 		td > .word-text, .many td > .word-text { left: 7.5rem; }
 		thead th + th { min-width: 4.4rem; padding-left: 0.5rem; }
 		td { min-width: 4.4rem; padding: 0.15rem 0.5rem; }
-		.lines thead tr > :nth-child(n + 2) { display: none; }
+		.roots thead tr > :nth-child(n + 2), .whole thead, .roots .none { display: none; }
 		.lines tbody, .lines tbody tr { display: grid; }
-		.lines tbody tr { grid-template-columns: 6rem 5rem minmax(0, 1fr); padding: 0.35rem 0; }
-		.lines tbody th, .lines tbody td { padding: 0; }
-		.lines tbody td:last-child { grid-column: 2 / -1; font-size: 0.9rem; }
-		.lines .none { display: none; }
+		.roots tbody tr { grid-template-columns: 6rem 5rem minmax(0, 1fr); padding: 0.35rem 0; }
+		.roots tbody th, .roots tbody td { padding: 0; }
+		.roots tbody td:last-child { grid-column: 2 / -1; font-size: 0.9rem; }
+		.whole tbody th { padding-right: 0.4rem; }
+		.whole tbody tr { grid-template-columns: 5.6rem minmax(0, 1fr); }
+		.whole tbody td { grid-column: 2; padding-right: 0; }
+		.whole tbody td:empty { display: none; }
+		.whole tbody td + td { padding: 0 0 0.2rem 1rem; }
+		.whole .steps td { grid-column: 1 / -1; }
+		.steps dl { margin-left: 0; }
 	}
 	.others button, .more { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 </style>
