@@ -123,8 +123,9 @@
 		size.observe(box);
 		const theme = new MutationObserver(draw);
 		theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+		document.fonts.addEventListener('loadingdone', soon); // a rare letter gets its font when it is drawn
 		ready = true;
-		return () => (size.disconnect(), theme.disconnect(), cancelAnimationFrame(frame));
+		return () => (size.disconnect(), theme.disconnect(), document.fonts.removeEventListener('loadingdone', soon), cancelAnimationFrame(frame));
 	});
 
 	let frame = 0;
@@ -136,12 +137,13 @@
 		void [marks, hot, own, lines, regions, ready];
 		soon();
 	});
-	// the letters on the map are not in the page, so nothing else asks for their fonts
+	// The letters on the map are not in the page, so nothing else asks for their fonts. Only the first of a
+	// family is asked for: `load` would get the complete fonts behind it too, which are large and hardly needed.
 	$effect(() => {
 		if (!ready) return;
 		const styles = getComputedStyle(canvas);
 		const load = (family: string, words: { text: string }[]) =>
-			document.fonts.load(`16px ${styles.getPropertyValue(family)}`, words.map(({ text }) => text).join(''));
+			document.fonts.load(`16px ${styles.getPropertyValue(family).split(',')[0]}`, words.map(({ text }) => text).join(''));
 		Promise.all([load(names ? '--font-text' : '--font-serif', marks), load('--font-serif', regions)]).then(soon, soon);
 	});
 	let shown = '';
