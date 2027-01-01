@@ -1,8 +1,8 @@
 /**
- * language.ts — what the page of one language shows: all its words, what they come from, what became
- * of the old sounds in them, and the languages that are closest to it. src/lib/server/languages.ts
- * collects it when the site is built. The words are one packed file for each language, which the page
- * reads as a whole: so the search of a single language needs no database.
+ * language.ts — what the page of one language shows: all its words, what they come from, and the
+ * languages that are closest to it. src/lib/server/languages.ts collects it when the site is built.
+ * The words are one packed file for each language, which the page reads as a whole: so the search of a
+ * single language needs no database.
  */
 import { segmentFeatures, segmentKey } from './phonology.ts';
 import { looseSpelling } from './spelling.ts';
@@ -76,8 +76,6 @@ export interface LanguagePage {
 	values: [id: string, value: number][];
 	/** the first of them */
 	closest: { id: string; name: string; value: number }[];
-	/** the language whose sounds the page compares, if enough is known of them */
-	old: Lexicon['old'];
 }
 
 // ---- the words ----------------------------------------------------------------

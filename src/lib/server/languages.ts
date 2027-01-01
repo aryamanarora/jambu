@@ -27,6 +27,7 @@ import {
 	type LanguagePage,
 	type LanguageSource,
 	type LanguageText,
+	type Lexicon,
 	type PackedLexicon
 } from '$lib/language';
 import { closeness } from '$lib/pair';
@@ -245,7 +246,8 @@ interface Collected {
 	dialects: LanguageDialect[];
 	texts: LanguageText[];
 	example: LanguagePage['example'];
-	old: LanguagePage['old'];
+	/** the language whose sounds are compared with those of its words, if enough is known of them */
+	old: Lexicon['old'];
 	/** the words as the page fetches them */
 	file: Buffer;
 }
@@ -514,7 +516,7 @@ const heirs = () =>
 export function languagePage(id: string): LanguagePage | null {
 	const language = getLanguageRow(id);
 	if (!language) return null;
-	const { kinds, sources, dialects, texts, example, old } = collect(id);
+	const { kinds, sources, dialects, texts, example } = collect(id);
 	const list = everyLanguage();
 	const compared = closest(id);
 	const handedOn = heirs().get(ridOf(id));
@@ -536,7 +538,6 @@ export function languagePage(id: string): LanguagePage | null {
 		example,
 		compares,
 		values: ranked,
-		closest: ranked.slice(0, CLOSEST).map(([id, value]) => ({ id, name: names.get(id)!, value })),
-		old
+		closest: ranked.slice(0, CLOSEST).map(([id, value]) => ({ id, name: names.get(id)!, value }))
 	};
 }

@@ -1,24 +1,31 @@
 <script lang="ts">
 	// All words of a language as in a dictionary, in columns: the word, its meaning, and the older word
-	// that it comes from. Or, in their place, what became of the old sounds in them.
+	// that it comes from. Beside their title stands the way to its sound laws.
 	import { base } from '$app/paths';
 	import { languageAlone } from '$lib/branches';
-	import { placedName, type LexiconWord, type Order, type Placed, type Row } from '$lib/language';
+	import { tellsOrigin, type LexiconWord, type Order, type Placed, type Row } from '$lib/language';
 	import type { LanguageView } from '$lib/languageView.svelte';
 	import { getWordsByRow } from '$lib/query';
 	import type { Lemma } from '$lib/types';
 	import Card from './Card.svelte';
-	import LanguageSounds from './LanguageSounds.svelte';
 	import QueryError from './QueryError.svelte';
 	import SortedBy from './SortedBy.svelte';
 	import WordColumns from './WordColumns.svelte';
 	import WordRecord from './WordRecord.svelte';
 	import WordsOrSounds from './WordsOrSounds.svelte';
 
-	let { view }: { view: LanguageView } = $props();
-	const { kinds, language, old } = $derived(view.page);
+	let {
+		view,
+		laws
+	}: {
+		view: LanguageView;
+		/** the language that the page of sound laws opens at, '' if there are none yet */
+		laws: string;
+	} = $props();
+	const { kinds, language } = $derived(view.page);
 
 	const loans = $derived(kinds.some(({ loan }) => loan));
+	const inherits = $derived(kinds.some(({ name, loan }) => !loan && tellsOrigin(name)));
 	const ORDERS: [Order, string][] = [
 		['word', 'word'],
 		['meaning', 'meaning'],
@@ -37,8 +44,6 @@
 	/** what stands at the right: the older word, or else the language that gave it or how many have it now */
 	const source = ({ older, heirs }: LexiconWord): string =>
 		older ? older.word || older.language : heirs > 1 ? `in ${heirs} languages` : '';
-
-	const change = $derived(view.change);
 
 	let open = $state.raw<{ row: Row; words: Promise<Lemma[]>; anchor: HTMLElement } | null>(null);
 	const show = (row: Row, anchor: HTMLElement) => (open = { row, words: getWordsByRow(row.words.map(({ rid }) => rid)), anchor });
@@ -64,26 +69,19 @@
 <WordsOrSounds
 	id="lexicon"
 	title={view.searching && view.lexicon ? `${view.count.toLocaleString('en')} of ${count(view.total, 'word')}` : undefined}
-	both={!!old && !view.searching}
 >
 	{#snippet tools()}
-		{#if view.searching}<a class="whole" href={view.link()}>Show all</a>{/if}
+		{#if view.searching}<a class="beside" href={view.link()}>Show all</a>
+		{:else if laws}<a class="beside" href="{base}/laws?lang={encodeURIComponent(laws)}">Its sound laws</a>
+		{:else if inherits}<span class="beside muted">No sound laws yet</span>{/if}
 	{/snippet}
-	{#snippet children(sounds)}
+	{#snippet children()}
 		{#if view.failure}
 			<QueryError error={view.failure} />
 		{:else if !view.lexicon}
 			<p class="muted waiting" aria-busy="true">Fetching the words…</p>
-		{:else if sounds && old}
-			<LanguageSounds {view} {old} />
 		{:else}
 			<div class="about">
-				{#if change}
-					<p>
-						In these words {old?.name} <span class="word-text">{placedName(change.sound, change.at)}</span>
-						{#if change.now}became <span class="word-text">{change.now}</span>{:else}was lost{/if}.
-					</p>
-				{/if}
 				<p class="muted">Choose a word for its sources.{#if loans}{' '}← marks a loan.{/if}</p>
 				{#if view.told}
 					<SortedBy
@@ -128,8 +126,13 @@
 {/if}
 
 <style>
-	.whole {
+	.beside {
 		margin-left: auto;
+	}
+	/* room for a finger, without moving the line */
+	a.beside {
+		margin-block: -0.6rem;
+		padding-block: 0.6rem;
 	}
 	.about {
 		display: flex;

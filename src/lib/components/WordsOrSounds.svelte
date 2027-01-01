@@ -3,15 +3,15 @@
 </script>
 
 <script lang="ts">
-	// The main part of the page of a word or a language: its words, or what became of their sounds. One
-	// switch leads from one to the other, and what a reader chooses stays chosen on the next page.
+	// The main part of the page of a word or a language: its words, or what became of their sounds. Where
+	// there is both, one switch leads from one to the other, and the choice holds for the next page too.
 	import type { Snippet } from 'svelte';
 	import { folds } from '$lib/prefs.svelte';
 
 	let {
 		id,
 		title = 'Words',
-		both,
+		both = false,
 		onswitch,
 		tools,
 		children
@@ -20,7 +20,7 @@
 		/** what stands there where there is nothing to choose */
 		title?: string;
 		/** there are sound changes too */
-		both: boolean;
+		both?: boolean;
 		onswitch?: (sounds: boolean) => void;
 		/** at the other end of the line */
 		tools?: Snippet;

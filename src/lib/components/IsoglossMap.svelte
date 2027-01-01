@@ -77,7 +77,7 @@
 	}
 
 	function open({ id, language, group, cell }: Mark) {
-		if (cell) return goto(view.wordsWith(id, cell.to[0][0]));
+		if (cell) return goto(pageOf(id));
 		const unit = view.grouped ? language[2] : id;
 		find({ ...view.search, language: group === chosen ? '' : unit });
 	}
@@ -124,7 +124,7 @@
 						{#each cell.to as [outcome, words], i (outcome)}{i ? ', ' : ''}<span class="word-text">{wordOf(outcome)}</span> in {words}{/each}
 						of {number(cell.total)} old words
 					</div>
-					<div class="again">Tap again to see them</div>
+					<div class="again">Tap again for its page</div>
 				{:else if own && group !== chosen}
 					<div class="muted">
 						{#if model}{view.odds(view.values[group])} the odds of an old word{:else if Number.isNaN(view.values[group])}Too little is known of both{:else}{view.values[group]}% like {own.name}{/if}

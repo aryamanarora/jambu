@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One language: where it stands among its relatives, a line each for where its words come from and who
-	// recorded them, and all its words, or what became of the old sounds in them. While something is
-	// searched, the page shows the words that were found and nothing else.
+	// recorded them, and all its words. While something is searched, the page shows the words that were
+	// found and nothing else.
 	import { addressedSearch } from '$lib/addressedSearch.svelte';
 	import { cladeTitle } from '$lib/branches';
 	import FieldSearch, { type Field } from '$lib/components/FieldSearch.svelte';
@@ -73,7 +73,7 @@
 	<title>{language.name} — Jambu</title>
 	<meta
 		name="description"
-		content="{language.name}{about ? ` (${about})` : ''}: its {total} in Jambu, where they come from, what became of the old sounds in them, and the languages that are closest to it."
+		content="{language.name}{about ? ` (${about})` : ''}: its {total} in Jambu, where they come from, and the languages that are closest to it."
 	/>
 </svelte:head>
 
@@ -93,7 +93,7 @@
 			<LanguageMap {view} />
 			<LanguageRecord {view} />
 		{/if}
-		<LanguageWords {view} />
+		<LanguageWords {view} laws={data.laws} />
 	</article>
 {/key}
 

@@ -62,7 +62,7 @@
 	<header>
 		<h2>{view.grouped && !feature ? 'Every group and its languages' : 'Every language'}</h2>
 		<p class="muted">
-			{#if feature}What became of <span class="word-text">{feature.name}</span> in how many old words. A language leads to these words.
+			{#if feature}What became of <span class="word-text">{feature.name}</span> in how many old words.
 			{:else if view.grouped}
 				The languages with the most words first.
 				{#if own}Beside a group: {model ? 'how many times higher the odds of an old word are, and the coupling J' : `how close it is to ${own.name}`}.{/if}
@@ -79,7 +79,7 @@
 					<h3>{#if word}<span class="word-text">{word}</span>{' '}<span class="n">{number(languages.length)}</span>{:else}{name}{/if}</h3>
 					{#each languages as { id, name, cell } (id)}
 						<div class="line outcomes">
-							<a href={view.wordsWith(id, cell.to[0][0])}>{name}</a>
+							<a href={pageOf(id)}>{name}</a>
 							<span
 								>{#each cell.to as [outcome, words], i (outcome)}{i ? ', ' : ''}<span class="word-text">{feature.outcomes[outcome].word || LOST}</span
 									>{' '}<span class="n">{number(words)}</span>{/each}</span
