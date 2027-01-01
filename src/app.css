@@ -430,6 +430,13 @@ code {
 .map-below > header > * {
 	margin: 0;
 }
+/* the closed lines of a page, between the map and the words: see Fold.svelte */
+.folds {
+	margin-top: 1rem;
+}
+.folds > .fold:first-child {
+	border-top: 1px solid var(--border);
+}
 /* every language, in as many columns as there is room for */
 .index-columns {
 	columns: 250px auto;

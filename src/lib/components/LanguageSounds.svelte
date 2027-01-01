@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import { mainOutcomes, placedName, type LanguagePage, type LexiconWord, type Outcome, type Sound } from '$lib/language';
 	import type { LanguageView } from '$lib/languageView.svelte';
+	import { hasLaws } from '$lib/wordLaws';
 	import Card from './Card.svelte';
 	import SoundGrid from './SoundGrid.svelte';
 
@@ -26,29 +27,25 @@
 	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
 </script>
 
-<section class="map-below" class:waiting={!view.lexicon}>
-	<header>
-		<h2>What {old.name} sounds became</h2>
-		<p class="muted">
-			In percent of the old words, at the start, in the middle and at the end, without new endings. Purple: the sound has usually
-			changed. Choose one for its words, or a letter to see it in every language.
-		</p>
-	</header>
-	<SoundGrid {sounds} old={old.id}>
-		{#snippet outcomes(sound, at)}
-			{@const { total } = sound.places[at]!}
-			{#each mainOutcomes(sound.places[at]!) as outcome, rank (outcome.to)}
-				<button
-					class="outcome"
-					class:changed={!rank && outcome.to !== sound.name}
-					aria-label="{placedName(sound.name, at)} became {outcome.to || 'nothing'} in {percent(outcome.count, total)} percent"
-					onclick={(event) => (open = { sound, place: at, outcome, anchor: event.currentTarget })}
-					><span class="word-text">{outcome.to || '∅'}</span><span class="n">{percent(outcome.count, total)}</span></button
-				>
-			{/each}
-		{/snippet}
-	</SoundGrid>
-</section>
+<p class="muted about">
+	What {old.name} sounds became, in percent of the old words. Purple: it has usually changed. Choose one for its words, or a letter for all
+	languages.{#if hasLaws(view.page.language.id)}{' '}<a href="{base}/laws?lang={encodeURIComponent(view.page.language.id)}">Its sound laws</a> give the
+		rules.{/if}
+</p>
+<SoundGrid {sounds} old={old.id}>
+	{#snippet outcomes(sound, at)}
+		{@const { total } = sound.places[at]!}
+		{#each mainOutcomes(sound.places[at]!) as outcome, rank (outcome.to)}
+			<button
+				class="outcome"
+				class:changed={!rank && outcome.to !== sound.name}
+				aria-label="{placedName(sound.name, at)} became {outcome.to || 'nothing'} in {percent(outcome.count, total)} percent"
+				onclick={(event) => (open = { sound, place: at, outcome, anchor: event.currentTarget })}
+				><span class="word-text">{outcome.to || '∅'}</span><span class="n">{percent(outcome.count, total)}</span></button
+			>
+		{/each}
+	{/snippet}
+</SoundGrid>
 
 {#if open}
 	{@const { sound, place, outcome, anchor } = open}
@@ -78,12 +75,11 @@
 {/if}
 
 <style>
-	/* keeps the words out of sight until the table is here, which would push them down */
-	.waiting {
-		min-height: 100vh;
-	}
 	p {
 		margin: 0;
+	}
+	.about {
+		margin-bottom: 1rem;
 	}
 	.more {
 		display: inline-block;

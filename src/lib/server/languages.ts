@@ -30,7 +30,8 @@ import {
 	type PackedLexicon
 } from '$lib/language';
 import { closeness } from '$lib/pair';
-import { plainText } from '$lib/render';
+import { plainText, referenceLabel, referenceTitle } from '$lib/render';
+import { apartFrom } from '$lib/sourceNames';
 import type { Reference } from '$lib/types';
 import { getDb, getLanguageRow, idOf, languageList, once, references, words } from './db';
 import { everyday } from './meanings';
@@ -395,7 +396,7 @@ function collectAnew(id: string): Collected {
 	};
 	return {
 		kinds,
-		sources: cited.map(([ref, words]) => citation(references().get(ref)!, words)),
+		sources: toldApart(cited.map(([ref, words]) => citation(references().get(ref)!, words))),
 		dialects,
 		texts: textsOf(rows.map(({ rid }) => rid)),
 		example,
@@ -416,6 +417,16 @@ const citation = ({ id, short, source, editor, ocr, lemma_count }: Reference, wo
 	lemma_count,
 	words
 });
+/** With what tells those apart that have the same name, if that is short. */
+function toldApart(sources: LanguageSource[]): LanguageSource[] {
+	const names = sources.map(referenceLabel);
+	const about = (source: LanguageSource) => ({ title: referenceTitle(source), language: '' });
+	return sources.map((source, i) => {
+		const others = sources.filter((_, j) => j !== i && names[j] === names[i]);
+		const apart = others.length ? apartFrom(others.map(about), about(source)) : '';
+		return apart && apart.length < 40 ? { ...source, apart } : source;
+	});
+}
 
 const listed = (lang: number): number[] =>
 	(getDb().prepare('SELECT data FROM lang_lex WHERE part BETWEEN ? AND ? ORDER BY part').pluck().all(lang * LIST_PART, (lang + 1) * LIST_PART - 1) as Uint8Array[]).flatMap(readDeltas);

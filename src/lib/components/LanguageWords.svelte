@@ -1,19 +1,22 @@
 <script lang="ts">
 	// All words of a language as in a dictionary, in columns: the word, its meaning, and the older word
-	// that it comes from.
+	// that it comes from. Or, in their place, what became of the old sounds in them.
 	import { base } from '$app/paths';
+	import { languageAlone } from '$lib/branches';
 	import { placedName, type LexiconWord, type Order, type Placed, type Row } from '$lib/language';
 	import type { LanguageView } from '$lib/languageView.svelte';
 	import { getWordsByRow } from '$lib/query';
 	import type { Lemma } from '$lib/types';
 	import Card from './Card.svelte';
+	import LanguageSounds from './LanguageSounds.svelte';
 	import QueryError from './QueryError.svelte';
 	import SortedBy from './SortedBy.svelte';
 	import WordColumns from './WordColumns.svelte';
 	import WordRecord from './WordRecord.svelte';
+	import WordsOrSounds from './WordsOrSounds.svelte';
 
 	let { view }: { view: LanguageView } = $props();
-	const { kinds, language } = $derived(view.page);
+	const { kinds, language, old } = $derived(view.page);
 
 	const loans = $derived(kinds.some(({ loan }) => loan));
 	const ORDERS: [Order, string][] = [
@@ -36,7 +39,6 @@
 		older ? older.word || older.language : heirs > 1 ? `in ${heirs} languages` : '';
 
 	const change = $derived(view.change);
-	const old = $derived(view.lexicon?.old?.name ?? '');
 
 	let open = $state.raw<{ row: Row; words: Promise<Lemma[]>; anchor: HTMLElement } | null>(null);
 	const show = (row: Row, anchor: HTMLElement) => (open = { row, words: getWordsByRow(row.words.map(({ rid }) => rid)), anchor });
@@ -59,34 +61,45 @@
 	</div>
 {/snippet}
 
-<section class="map-below" id="lexicon">
-	<header>
-		<h2>{view.searching && view.lexicon ? `${view.count.toLocaleString('en')} of ${count(view.total, 'word')}` : 'Words'}</h2>
-		{#if change}
-			<p>
-				in which {old} <span class="word-text">{placedName(change.sound, change.at)}</span>
-				{#if change.now}became <span class="word-text">{change.now}</span>{:else}was lost{/if}
-			</p>
+<WordsOrSounds
+	id="lexicon"
+	title={view.searching && view.lexicon ? `${view.count.toLocaleString('en')} of ${count(view.total, 'word')}` : undefined}
+	both={!!old && !view.searching}
+>
+	{#snippet tools()}
+		{#if view.searching}<a class="whole" href={view.link()}>Show all</a>{/if}
+	{/snippet}
+	{#snippet children(sounds)}
+		{#if view.failure}
+			<QueryError error={view.failure} />
+		{:else if !view.lexicon}
+			<p class="muted waiting" aria-busy="true">Fetching the words…</p>
+		{:else if sounds && old}
+			<LanguageSounds {view} {old} />
+		{:else}
+			<div class="about">
+				{#if change}
+					<p>
+						In these words {old?.name} <span class="word-text">{placedName(change.sound, change.at)}</span>
+						{#if change.now}became <span class="word-text">{change.now}</span>{:else}was lost{/if}.
+					</p>
+				{/if}
+				<p class="muted">Choose a word for its sources.{#if loans}{' '}← marks a loan.{/if}</p>
+				{#if view.told}
+					<SortedBy
+						orders={ORDERS}
+						order={view.order}
+						onchoose={(order) => Object.assign(view, { order, letter: '', blocks: 1 })}
+					/>
+				{/if}
+			</div>
+			<WordColumns list={view} {line} guide={view.closest ? undefined : guide} guideIsWord={view.order !== 'meaning'} />
+			{#if !view.searching && view.total > 1}
+				<p class="table"><a href="{base}/reflexes?language={encodeURIComponent(languageAlone(language))}">All its words as a table</a></p>
+			{/if}
 		{/if}
-		{#if view.searching}<a href={view.link()}>Show the whole page of {language.name}</a>{/if}
-		<p class="muted">Choose a word for its sources.{#if loans}{' '}← marks a loan.{/if}</p>
-		{#if view.told}
-			<SortedBy
-				orders={ORDERS}
-				order={view.order}
-				onchoose={(order) => Object.assign(view, { order, letter: '', blocks: 1 })}
-			/>
-		{/if}
-	</header>
-
-	{#if view.failure}
-		<QueryError error={view.failure} />
-	{:else if !view.lexicon}
-		<p class="muted waiting" aria-busy="true">Fetching the words…</p>
-	{:else}
-		<WordColumns list={view} {line} guide={view.closest ? undefined : guide} guideIsWord={view.order !== 'meaning'} />
-	{/if}
-</section>
+	{/snippet}
+</WordsOrSounds>
 
 {#if open}
 	{@const { row, words, anchor } = open}
@@ -115,6 +128,21 @@
 {/if}
 
 <style>
+	.whole {
+		margin-left: auto;
+	}
+	.about {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1rem;
+		margin-bottom: 0.6rem;
+	}
+	p {
+		margin: 0;
+	}
+	.table {
+		margin-top: 0.8rem;
+	}
 	.waiting {
 		min-height: 60dvh;
 	}

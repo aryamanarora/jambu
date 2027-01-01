@@ -137,16 +137,21 @@
 	@media (max-width: 760px) {
 		.table {
 			grid-template-columns: 1fr 1fr;
-			gap: 0.7rem 1rem;
+			gap: 0.7rem;
 		}
 		.sound {
-			grid-template-columns: 30px minmax(0, 1fr);
+			grid-template-columns: 27px minmax(0, 1fr);
 		}
 		.groups .sound {
-			grid-template-columns: 44px minmax(0, 1fr);
+			grid-template-columns: 42px minmax(0, 1fr);
 		}
 		.sound p {
+			padding-left: 33px;
 			line-height: 28px;
+			text-indent: -33px;
+		}
+		.sound p > .muted {
+			width: 33px;
 		}
 		.letter {
 			line-height: 28px;

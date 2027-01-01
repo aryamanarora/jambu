@@ -202,6 +202,9 @@ add up what something new takes on all pages of its kind.
   together). `LanguageView` (`src/lib/languageView.svelte.ts`) keeps what a visitor chooses, for the map,
   the sounds and the list alike. Every search there has an address (`/languages/H?meaning=water`,
   `?dialect=…`, `?sound=k&at=1&now=`), so a number that lists words is a link and not a button.
+- It is built like the page of a word: the map, then a closed line each for where its words come from, its
+  dialects, texts, sources and codes (`LanguageRecord`), then its words (`LanguageWords`) or what became of
+  the old sounds in them (`LanguageSounds`). Both pages share the switch (`WordsOrSounds`).
 - The table of old sounds counts old words, not records, and leaves out new endings: no -nā of a Hindi
   verb, no -ā or -ī after a lost -a (`outcomesOf` in `src/lib/language.ts`).
 - **Page of two languages.** `/languages/[lang1]/[lang2]` is worked out in the browser, because there are
@@ -302,7 +305,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   dictionary gave it (`EntryNumber.svelte`).
 - A page says each thing once. What most readers come for is open, set further in than the lines around it
   and with room between its groups. What only some need is one line that opens on a tap (`Fold.svelte`),
-  with a few words of what is in it. Two views of the same data share one place and a switch.
+  with a few words of what is in it. Two views of the same data share one place and a switch
+  (`WordsOrSounds.svelte`).
 - `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
   of every page (what it finds comes from `src/lib/suggest.ts`).
 - A search inside a page stands apart from its contents, in a strip with one field for each part of

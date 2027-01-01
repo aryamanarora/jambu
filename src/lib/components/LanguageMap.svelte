@@ -1,11 +1,11 @@
 <script lang="ts">
 	// The map on the page of a language: the languages of today by how much of the basic vocabulary they
-	// share with it, or the places of its own dialects. Beside it, what its words come from.
+	// share with it, or the places of its own dialects. Beside it, the closest languages.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { BRANCHES, branchOf, cladeTitle, familyOf, FAMILIES } from '$lib/branches';
-	import { kindName, placeOf, roundSteps, shadesOf, stepNames, type LanguageDialect } from '$lib/language';
+	import { placeOf, roundSteps, shadesOf, stepNames, type LanguageDialect } from '$lib/language';
 	import type { LanguageView } from '$lib/languageView.svelte';
 	import { project, REGION } from '$lib/coast';
 	import { pageFile } from '$lib/pageFiles';
@@ -13,7 +13,7 @@
 	import AreaMap, { SOUTH_ASIA, type MapMark } from './AreaMap.svelte';
 
 	let { view }: { view: LanguageView } = $props();
-	const { language, time, kinds, dialects, compares, values, closest } = $derived(view.page);
+	const { language, time, dialects, compares, values, closest } = $derived(view.page);
 
 	let languages = $state.raw<LanguageListRow[]>([]);
 	onMount(() => {
@@ -21,10 +21,6 @@
 	});
 
 	const number = (n: number) => n.toLocaleString('en');
-	const percent = (n: number, of: number) => `${Math.round((100 * n) / of) || '<1'}%`;
-	const small = $derived(kinds.filter(({ words }) => words < view.total / 100));
-	let all = $state(false);
-	const listed = $derived(all || small.length < 3 ? kinds : kinds.filter((kind) => !small.includes(kind)));
 	const pageOf = (id: string) => `${base}/languages/${encodeURIComponent(id)}`;
 
 	// ---- the map ---------------------------------------------------------------------
@@ -108,20 +104,6 @@
 	const branchTitle = $derived(BRANCHES[branchOf(language.clade)]?.name ?? FAMILIES[familyOf(language.clade)].name);
 </script>
 
-{#snippet origins()}
-	{#if view.told}
-		<section>
-			<h2>Where its words come from</h2>
-			{#each listed as { name, words } (name)}
-				<a class="row count" href={view.link({ kind: name })}>
-					<span class="text">{kindName(name, time)}</span><span class="n">{number(words)}</span><span class="n">{percent(words, view.total)}</span>
-				</a>
-			{/each}
-			{#if listed.length < kinds.length}<button class="all" onclick={() => (all = true)}>{small.length} more with less than 1%</button>{/if}
-		</section>
-	{/if}
-{/snippet}
-
 {#if hasMap}
 	<div class="map-spread">
 		<div class="map-plate">
@@ -161,89 +143,76 @@
 		</div>
 
 		<div class="map-key">
-			{@render origins()}
-			<section>
-				{#if canChoose}
-					<p class="choice" role="group" aria-label="What the map shows">
-						<button aria-pressed={shows === 'languages'} onclick={() => (view.map = 'languages')}
-							>{compares === 'origins' ? 'Closest languages' : compares === 'heirs' ? 'Where its words live on' : 'Its place'}</button
-						>
-						<button aria-pressed={shows === 'dialects'} onclick={() => (view.map = 'dialects')}>{places.length} dialects</button>
-					</p>
-				{:else if closest.length}
-					<h2>{compares === 'heirs' ? 'Where its words live on' : 'Closest languages'}</h2>
-				{/if}
-				{#if shows === 'dialects'}
-					<p class="note">Choose a place on the map for its words. All dialects are listed below.</p>
-				{:else}
+			{#if canChoose}
+				<p class="choice" role="group" aria-label="What the map shows">
+					<button aria-pressed={shows === 'languages'} onclick={() => (view.map = 'languages')}
+						>{compares === 'origins' ? 'Closest languages' : compares === 'heirs' ? 'Where its words live on' : 'Its place'}</button
+					>
+					<button aria-pressed={shows === 'dialects'} onclick={() => (view.map = 'dialects')}>{places.length} dialects</button>
+				</p>
+			{:else if closest.length}
+				<h2>{compares === 'heirs' ? 'Where its words live on' : 'Closest languages'}</h2>
+			{/if}
+			{#if shows === 'dialects'}
+				<p class="note">Choose a place on the map for its words. All dialects are listed below.</p>
+			{:else}
+				<div class="closest">
 					{#each closest as { id, name, value } (id)}
 						<!-- svelte-ignore a11y_no_static_element_interactions (it only shows the same language on the map) -->
-						<div class="row close" class:hot={view.hot === id} onpointerenter={() => (view.hot = id)} onpointerleave={() => (view.hot = null)}>
+						<div class="row" class:hot={view.hot === id} onpointerenter={() => (view.hot = id)} onpointerleave={() => (view.hot = null)}>
 							<a class="text" href={pageOf(id)}>{name}</a>
 							<a class="n" href="{pageOf(language.id)}/{encodeURIComponent(id)}" title="Compare the words of both">{number(value)}{unit}</a>
 						</div>
 					{/each}
-					{#if legend.length}
-						<ul class="legend">
-							{#each legend as text, i (text)}<li><i style:background="var({shade(i)})"></i>{text}</li>{/each}
-						</ul>
+				</div>
+				{#if legend.length}
+					<ul class="legend">
+						{#each legend as text, i (text)}<li><i style:background="var({shade(i)})"></i>{text}</li>{/each}
+					</ul>
+				{/if}
+				<p class="note">
+					{#if compares === 'origins'}
+						In percent of 150 everyday meanings: the words of both go back to the same old one. Some origins are guessed from the
+						spelling.
+					{:else if compares === 'heirs'}
+						The number says how many of its words have a descendant in the language.
+					{:else if isKin(language.clade)}
+						Too few of its words are linked to older ones to compare it with others, so the map shows its branch, {branchTitle}.
+					{:else}
+						Too few of its words are linked to older ones to compare it with others.
 					{/if}
-					<p class="note">
-						{#if compares === 'origins'}
-							Of the 150 commonest meanings, as far as both have a word for them, the percentage whose two words go back to the same old
-							one. Some origins are guessed from the spelling.
-						{:else if compares === 'heirs'}
-							The number says how many of its words have a descendant in the language.
-						{:else if isKin(language.clade)}
-							Too few of its words are linked to older ones to compare it with others, so the map shows its branch, {branchTitle}.
-						{:else}
-							Too few of its words are linked to older ones to compare it with others.
-						{/if}
-						{#if spoken === 'beyond'}Its own place is outside this map.{/if}
-					</p>
-				{/if}
-				{#if languages.length}
-					<label class="with"
-						>Compare it with
-						<select onchange={(event) => event.currentTarget.value && goto(`${pageOf(language.id)}/${encodeURIComponent(event.currentTarget.value)}`)}>
-							<option value="">another language…</option>
-							{#each languages.filter(([id]) => id !== language.id) as [id, name] (id)}<option value={id}>{name}</option>{/each}
-						</select></label
-					>
-				{/if}
-			</section>
+					{#if spoken === 'beyond'}Its own place is outside this map.{/if}
+				</p>
+			{/if}
+			{#if languages.length}
+				<label class="with"
+					>Compare it with
+					<select onchange={(event) => event.currentTarget.value && goto(`${pageOf(language.id)}/${encodeURIComponent(event.currentTarget.value)}`)}>
+						<option value="">another language…</option>
+						{#each languages.filter(([id]) => id !== language.id) as [id, name] (id)}<option value={id}>{name}</option>{/each}
+					</select></label
+				>
+			{/if}
 		</div>
 	</div>
-{:else}
-	<div class="map-key alone">{@render origins()}</div>
 {/if}
 
 <style>
-	.alone {
-		max-width: 26rem;
-		padding: 0 var(--side);
+	.closest {
+		columns: 1;
+		column-gap: 1.75rem;
+		break-inside: avoid;
 	}
-	section + section {
-		margin-top: 0.7rem;
-	}
-	.row.count {
-		grid-template-columns: minmax(0, 1fr) auto 3.1em;
-	}
-	.row.close {
+	.closest .row {
 		grid-template-columns: minmax(0, 1fr) auto;
+		break-inside: avoid;
 	}
-	.count .n,
-	.close .n {
-		text-align: right;
-	}
-	.count:hover .text,
-	.close .text:hover,
-	.close .n:hover,
-	.close.hot .text {
-		color: var(--accent);
-	}
-	.close .text {
+	.closest .text {
 		color: var(--ink);
+	}
+	.closest a:hover,
+	.closest .hot .text {
+		color: var(--accent);
 	}
 	.legend {
 		display: grid;
@@ -300,9 +269,9 @@
 			display: block;
 		}
 	}
-	@media (max-width: 960px) {
-		section {
-			break-inside: avoid;
+	@media (max-width: 760px) {
+		.closest {
+			columns: 2;
 		}
 	}
 </style>

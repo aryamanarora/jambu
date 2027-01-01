@@ -25,6 +25,8 @@ export const kindName = (name: string, time: LanguagePage['time']): string => (t
 export interface LanguageSource extends Pick<Reference, 'id' | 'short' | 'source' | 'editor' | 'ocr' | 'lemma_count'> {
 	/** how many words of the language it gives */
 	words: number;
+	/** what tells it from another source with the same name, such as the state of a volume of the census */
+	apart?: string;
 }
 export interface LanguageDialect {
 	/** the tag of its words */
