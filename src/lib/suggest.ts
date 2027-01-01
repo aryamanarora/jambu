@@ -10,6 +10,7 @@ import {
 	getFilterReferences,
 	suggestHeadsOfConcept,
 	suggestWords,
+	tellApart,
 	type ConceptPick,
 	type WordHit
 } from './query';
@@ -106,13 +107,16 @@ const languages = once(async (): Promise<Named[]> => {
 		}))
 	];
 });
-const sources = once(async (): Promise<Named[]> =>
-	(await getFilterReferences()).map((r: Reference) => {
-		const [name, detail] = [referenceLabel(r), referenceTitle(r)];
+const sources = once(async (): Promise<Named[]> => {
+	const all = await getFilterReferences();
+	const apart = await tellApart(all);
+	return all.map((r: Reference) => {
+		const [name, title, own = ''] = [referenceLabel(r), referenceTitle(r), apart.get(r.id)];
+		const detail = title.includes(own) ? title : `${own}. ${title}`;
 		const text = unicodeSearchFold(`${name} ${detail}`);
 		return { text, href: `/references/${r.id}`, name, detail, count: r.lemma_count, weight: byCount(r.lemma_count) };
-	})
-);
+	});
+});
 
 /** Titles are typed in as many ways as words are, and an author leads to the texts. */
 const texts = once(async () =>

@@ -219,7 +219,12 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
 - `relation` is about older words, so a compound or a derived word that is only linked to the words that it is
   built from is `unlinked` there, like a word without any link. `FLAG_BUILT` tells the two apart. Only a word
   without it counts as “not linked yet” (`ANY_LINK` in `src/lib/dbCodec.ts`); the others are “Built from other
-  words”.
+  words”. They are headwords only if they are reconstructed or if another language has the word from there
+  (`relation_of` in `scripts/build_static_db.py`). The variants of a word that comes from nothing have no
+  older word either, so the lists put them beside it (`family_of` in `scripts/site_db.py`).
+- Several sources can have the same short name: eleven word lists are “Bailey 1908”. Where sources stand
+  without their titles, `tellApart` in `query.ts` says what tells one from the others, the end of its title
+  or its language. `SourceName.svelte` cuts a long name before its year and not after it.
 - A source shows the words that its list has (`ref_stats`). `lemma_count` in the table of references is
   higher: it also counts retired entries, and words of other sources that only have an article from it.
 - Ancestry recurses via plain `origin_rid` (the rank-1 edge target) — uniform for reflexes,

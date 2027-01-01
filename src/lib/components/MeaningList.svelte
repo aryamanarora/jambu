@@ -81,6 +81,8 @@
 	$effect(() => {
 		first = rows[0]?.id;
 	});
+	/** The open meaning stays in sight, until something is searched for: what fits best stands on top. */
+	const at = $derived(Object.values(search).some((typed) => typed.trim()) ? -1 : rows.findIndex((row) => row.id === current));
 	const count = (n: number) => n.toLocaleString('en');
 </script>
 
@@ -91,7 +93,7 @@
 	<button aria-pressed={sorted === 'languages'} onclick={() => (sorted = 'languages')}>Most languages</button>
 	<button aria-pressed={sorted === 'name'} onclick={() => (sorted = 'name')}>A to Z</button>
 </p>
-<Rows {rows} at={rows.findIndex((row) => row.id === current)}>
+<Rows {rows} {at}>
 	{#snippet children(row)}
 		<a href="{base}/concepts/{row.id}" aria-current={row.id === current ? 'page' : undefined}>
 			<span>{row.name}</span><span class="n">{row.languages}</span>

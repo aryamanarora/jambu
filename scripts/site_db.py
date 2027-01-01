@@ -287,6 +287,9 @@ SAME = [
 ]
 
 
+WRITTEN_ZH = re.compile("ṛ\u0306|ɻ")  # Tamil paṛ̆am is pazham for most people
+
+
 def loose_spelling(word: str) -> str:
     """A word as somebody may type it who has no special letters; mirrors looseSpelling in
     src/lib/spelling.ts, which explains it."""
@@ -1043,7 +1046,7 @@ def build(source: str, target: str) -> None:
             continue
         if rid != head:
             descendant_langs[head].add(lang_of[rid])
-        if spelling := loose_spelling(word_of[rid]):
+        for spelling in {loose_spelling(word_of[rid]), loose_spelling(WRITTEN_ZH.sub("z", word_of[rid]))} - {""}:
             spelled[spelling, head].append(rid)
     spelling_rows = []
     for (spelling, head), rids in spelled.items():

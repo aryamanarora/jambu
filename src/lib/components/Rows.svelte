@@ -10,7 +10,7 @@
 		rows: Row[];
 		/** one line, exactly one `line-height` high */
 		children: Snippet<[Row]>;
-		/** the line to keep in sight */
+		/** the line to keep in sight; without one, new rows are shown from the top */
 		at?: number;
 	} = $props();
 
@@ -38,8 +38,12 @@
 		};
 	});
 	$effect(() => {
-		const scroller = at < 0 ? null : box.closest<HTMLElement>('[data-scrolls]');
+		const scroller = rows && box.closest<HTMLElement>('[data-scrolls]');
 		if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return;
+		if (at < 0) {
+			scroller.scrollTop = 0;
+			return;
+		}
 		const own = scroller.getBoundingClientRect();
 		const top = box.getBoundingClientRect().top - own.top + at * height;
 		if (top < 40 || top > own.height - 40) scroller.scrollTop += top - own.height / 3;

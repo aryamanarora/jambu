@@ -107,44 +107,52 @@ export class WordsView implements Searched<WordSearch, Place> {
 	}
 
 	#pause: ReturnType<typeof setTimeout> | undefined;
+	/** the last question, the only one whose answer is shown */
+	#question = {};
+	/** Nothing is asked for any more, because the reader has left the page or asks for something else. */
+	close() {
+		clearTimeout(this.#pause);
+		this.#question = {};
+	}
 	/** So many words of the list, once the reader has stopped typing for this long. */
 	#fetch(size = LISTED, pause = 0) {
 		if (!this.page.total) return;
-		clearTimeout(this.#pause);
+		this.close();
 		this.failure = null;
-		const [asked, searched, search] = [this.#asked, this.#searched, this.search];
+		const question = this.#question;
+		const [asked, searched, search, searching, order] = [this.#asked, this.#searched, this.search, this.searching, this.order];
 		const [answer, tally] = [answers.get(asked), tallies.get(searched)];
 		if (tally) this.#tally = { to: searched, tally };
 		if (answer && answer.rows.length >= Math.min(size, answer.count)) {
 			this.#answer = { to: asked, answer };
-			if (tally || !this.searching) return;
+			if (tally || !searching) return;
 		}
 		this.#pause = setTimeout(async () => {
 			const { of, start, path, total } = this.page;
-			const begins = !this.searching && this.order === 'origin' && size === LISTED;
+			const begins = !searching && order === 'origin' && size === LISTED;
 			try {
 				const first = begins && (await firstWords(path.slice(1)).catch(() => null));
-				const answer = first ? { count: total, rows: first } : await findWords(search, { of, start, order: this.order, offset: 0, limit: size });
-				if (asked !== this.#asked) return;
+				const answer = first ? { count: total, rows: first } : await findWords(search, { of, start, order, offset: 0, limit: size });
+				if (question !== this.#question) return;
 				this.#answer = { to: asked, answer: keep(answers, asked, answer) };
-				if (tally || !this.searching) return;
+				if (tally || !searching) return;
 				const counted = keep(tallies, searched, await tallyWords(search, of));
-				if (searched === this.#searched) this.#tally = { to: searched, tally: counted };
+				if (question === this.#question) this.#tally = { to: searched, tally: counted };
 			} catch (error) {
-				if (asked === this.#asked) this.failure = error;
+				if (question === this.#question) this.failure = error;
 			}
 		}, pause);
 	}
 	async more() {
-		const [asked, search, answer] = [this.#asked, this.search, this.answer!];
+		const [asked, question, search, answer] = [this.#asked, this.#question, this.search, this.answer!];
 		const { of, start } = this.page;
 		this.growing = true;
 		try {
 			const { rows } = await findWords(search, { of, start, order: this.order, offset: answer.rows.length, limit: LISTED });
-			if (asked !== this.#asked) return;
+			if (question !== this.#question) return;
 			this.#answer = { to: asked, answer: keep(answers, asked, { ...answer, rows: [...answer.rows, ...rows] }) };
 		} catch (error) {
-			this.failure = error;
+			if (question === this.#question) this.failure = error;
 		} finally {
 			this.growing = false;
 		}

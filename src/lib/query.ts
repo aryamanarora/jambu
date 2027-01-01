@@ -25,10 +25,11 @@ import { once } from './once';
 import { namedLanguages } from './branches';
 import { isLoanTag } from './loans';
 import { startsWord } from './match';
-import { plainText, referenceLabel } from './render';
+import { plainText, referenceLabel, referenceTitle } from './render';
+import { apartFrom } from './sourceNames';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
-import { typedSpellings } from './spelling';
+import { typedSpellings, WRITTEN_ZH } from './spelling';
 import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
 import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
 import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
@@ -801,9 +802,16 @@ function spelled(typed: string): { like: Filter; same?: Filter } {
 		const own = (at?: 'whole'): Filter => ({ text: 'native', contains: typed.normalize('NFC'), fold: false, at });
 		return /\p{L}/u.test(typed) ? { like: { any: [contains('word', typed, true), own()] }, same: own('whole') } : { like: contains('word', typed, true) };
 	}
-	const spelt = (at: 'start' | 'whole'): Filter => ({
-		any: spellings.map((spelling) => ({ text: 'word', contains: spelling, fold: 'loose', at }))
-	});
+	const spelt = (at: 'start' | 'whole') => {
+		const as = (spelling: string): Filter => ({ text: 'word', contains: spelling, fold: 'loose', at });
+		const any = spellings.map(as);
+		// the letters for zh count as r here, so a word has to have one of them
+		if (spellings[0].includes('zh'))
+			any.push({
+				all: [as(spellings[0].replace(/zh/g, 'r')), { any: WRITTEN_ZH.map((letter) => ({ text: 'word', contains: letter, fold: false })) }]
+			});
+		return { any };
+	};
 	return { like: spelt('start'), same: spelt('whole') };
 }
 
@@ -964,6 +972,33 @@ export async function findWords(
 	return { count, rows: await lemmasByRids(rids, { origins: true }), meaning };
 }
 
+/** What tells those of these sources apart that have the same name, by their ids. */
+export async function tellApart(sources: Reference[]): Promise<Map<string, string>> {
+	const namesakes = new Map<string, Reference[]>();
+	for (const source of sources) {
+		const name = referenceLabel(source);
+		namesakes.set(name, [...(namesakes.get(name) ?? []), source]);
+	}
+	const groups = [...namesakes.values()].filter(({ length }) => length > 1);
+	if (!groups.length) return new Map();
+	const ids = groups.flat().map(({ id }) => id);
+	const [languages] = await Promise.all([
+		query<{ id: string; langs: Uint8Array }>(
+			`SELECT id, langs FROM "references" r JOIN ref_stats ON ref_rid = r.rowid WHERE id IN (${ids.map(() => '?').join()})`,
+			ids
+		),
+		loadLanguages()
+	]);
+	const most = new Map(languages.map(({ id, langs }) => [id, readPairs(langs).sort((a, b) => b[1] - a[1])[0][0]]));
+	const about = (source: Reference) => ({
+		title: referenceTitle(source),
+		language: languagesByRid.get(most.get(source.id) ?? 0)?.name ?? ''
+	});
+	return new Map(
+		groups.flatMap((group) => group.map((one): [string, string] => [one.id, apartFrom(group.filter((other) => other !== one).map(about), about(one))]))
+	);
+}
+
 /** What the words that fit a search have in common. */
 export async function tallyWords(search: WordSearch, of?: string): Promise<WordTally> {
 	const { where } = await asked(trimmed(search), of);
@@ -976,10 +1011,16 @@ export async function tallyWords(search: WordSearch, of?: string): Promise<WordT
 	const count = new Map<number, number>();
 	for (const rid of numbers.family) if (rid > 0) count.set(rid, (count.get(rid) ?? 0) + 1);
 	const origins = [...count].sort(([a, m], [b, n]) => n - m || a - b).slice(0, 8);
-	const known = await linkedWords(origins.map(([rid]) => rid));
+	const [known, apart] = await Promise.all([
+		linkedWords(origins.map(([rid]) => rid)),
+		tellApart(sources.map(([rid]) => references.get(rid)!))
+	]);
 	return {
 		languages: languages.map(([rid, words]) => ({ id: languagesByRid.get(rid)!.id, name: languagesByRid.get(rid)!.name, words })),
-		sources: sources.map(([rid, words]) => ({ id: references.get(rid)!.id, name: referenceLabel(references.get(rid)!), words })),
+		sources: sources.map(([rid, words]) => {
+			const source = references.get(rid)!;
+			return { id: source.id, name: referenceLabel(source), words, apart: apart.get(source.id) };
+		}),
 		origins: origins.map(([rid, words]) => {
 			const { id, word, gloss, language } = linkedLemma(known.get(rid)!);
 			return { id, name: word, gloss, language: language?.name ?? '', words };

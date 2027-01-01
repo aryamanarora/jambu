@@ -18,6 +18,17 @@ type ChangelogLink = {
 // About page remains deterministic when it is prerendered in a different timezone.
 export const changelog: ChangelogEntry[] = [
 	{
+		date: '2027-01-01',
+		label: '1 January 2027',
+		title: 'A shorter list of headwords, and lists that open faster on slow connections',
+		changes: [
+			"The pages of the sources and texts and the list of all words show their first words after about 3 seconds on a slow connection, where they took 11 to 15.",
+			"The list of headwords is for words that others come from. 7,753 compounds and derived words that no other language has, such as Old Hindi jaga-jīvana ‘life of the world’, have left it, so that it has 32,480 words now. They are still in the list of all words, and on the pages of the words that they are built from.",
+			"Tamil words are found when they are typed with zh: pazham finds paṛ̆am ‘fruit’, and mazhai and kozhi find the words for rain and chicken.",
+			"Sources with the same short name can be told apart. The eleven word lists “Bailey 1908” have their language below the name, and the volumes of the census their state. A name that is too long for its column keeps its year.",
+		]
+	},
+	{
 		date: '2026-12-31',
 		label: '31 December 2026',
 		title: 'The Iranian languages, the poets of bhakti, the Tamil Lexicon, and dictionaries from Pashto to Sinhala',

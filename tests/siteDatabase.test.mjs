@@ -52,6 +52,11 @@ link('4', '1', 'derived');
 word('5', 'Indo-Aryan', 'gr̥hā', '', { ...entry, Redirect: '1' }); // retired: points to 1
 word('d1', 'PDr', '*ghar-', 'hut', { Status: 'entry', Source: 'dedr[1]' });
 
+word('d2', 'PDr', '*paẓ-am', 'ripe fruit', { Status: 'entry', Source: 'dedr[2]' });
+word('t_fruit', 'Tamil', 'paṛ̆am', 'ripe fruit'); // pazham for most people
+link('t_fruit', 'd2', 'reflex');
+word('t_shield', 'Tamil', 'param', 'shield', { Status: 'unlinked' });
+
 word('h_house', 'H', 'ghar', 'house, home', { Native: 'घर', Phonemic: 'ɡʱər', Tags: 'm', Source: 'survey[p. 5];CDIAL', Description: 'also “family”' });
 link('h_house', '1', 'reflex');
 word('h_variant', 'H', 'ghara', 'house');
@@ -686,6 +691,8 @@ test('words are found by the parts of their entries', async () => {
 
 	for (const word of ['ghar', 'gaa', 'grha', 'makaa']) await finds({ word }, spelledLike(word));
 	// gaon, too, is a way to write gā̃o
+	await finds({ word: 'pazham' }, (f) => ['d2', 't_fruit'].includes(f.ID));
+	await finds({ word: 'param' }, spelledLike('param'));
 	await finds({ word: 'makaan' }, (f) => spelledLike('makaan')(f) || looseSpelling(f.Form) === looseSpelling('makaa'));
 	await finds({ word: 'घर' }, (f) => f.Native === 'घर');
 	await finds({ word: '-12' }, (f) => f.Form.includes('-12'));
@@ -759,11 +766,26 @@ test('the found words come by their families, the closest first', async () => {
 	assert.deepEqual(counted(fromSurvey.languages), countBy(found.filter((f) => cites(f, 'survey')), (f) => f.Language_ID));
 });
 
+test('sources of one name are told apart by the language of most of their words', async () => {
+	const book = { short: 'B1908', source: 'T\\. Grahame Bailey\\.\n*The Languages of the Northern Himalayas*\\.\nLondon, 1908\\.' };
+	const grammar = { ...book, id: 'dedr', source: 'George Grierson\\.\n*A Grammar*\\.\nLondon, 1908\\.' };
+	const apart = await queries.tellApart([{ ...book, id: 'CDIAL' }, grammar, { ...book, id: 'survey' }]);
+	const mostly = (source) => {
+		const [[most]] = Object.entries(countBy(current.filter((f) => cites(f, source)), (f) => f.Language_ID)).sort((a, b) => b[1] - a[1]);
+		return { H: 'Hindi', P: 'Punjabi' }[most] ?? most;
+	};
+	assert.deepEqual([...apart], [['CDIAL', mostly('CDIAL')], ['survey', mostly('survey')]]);
+	assert.equal(new Set(apart.values()).size, 2);
+});
+
 test('the search box finds headwords and their descendants, however they are typed', async () => {
 	const { heads, headCount } = await queries.suggestWords('gr̥HAA');
 	assert.deepEqual(heads.map((h) => [h.id, h.old, h.languages]), [['1', 'gr̥há', 2], ['3', 'gr̥hapati', 1], ['4', 'gr̥hagr̥ha', 0]]);
 	assert.equal(headCount, 3, 'the retired gr̥hā is not among them');
 	assert.deepEqual(heads.map((h) => h.exact), [true, false, false]);
+
+	const fruit = await queries.suggestWords('pazham');
+	assert.deepEqual([fruit.heads.map((h) => h.old), fruit.later.map((h) => h.word)], [['*paẓ-am'], ['paṛ̆am']]);
 
 	// a headword and descendants of others can be spelled alike
 	const ghar = await queries.suggestWords('ghar');

@@ -29,4 +29,6 @@ export interface Counted {
 	id: string;
 	name: string;
 	words: number;
+	/** what tells it from others of the same name */
+	apart?: string;
 }

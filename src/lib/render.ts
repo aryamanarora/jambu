@@ -208,11 +208,14 @@ export function referenceLabel(reference: {
 		return parts.at(-1) ?? '';
 	};
 	// An institution goes by its name and not by the last word of it, but without what it is for:
-	// "Living Tongues Institute for Endangered Languages" is "Living Tongues Institute".
+	// "Living Tongues Institute for Endangered Languages" is "Living Tongues Institute", and the
+	// "Office of the Registrar General" is the "Registrar General".
 	const name = single ? '' : authorLine.split(',')[0];
+	const office = name.match(/^Office of the (.+)/)?.[1];
 	const head = name.match(/^(.+?) (?:for|of) /)?.[1];
 	let authors = '';
-	if (head && !head.includes(' and ')) authors = head.includes(' ') ? head : name;
+	if (office) authors = office;
+	else if (head && !head.includes(' and ')) authors = head.includes(' ') ? head : name;
 	else if (/ (?:Foundation|Project|Garden|Editors)$/.test(name)) authors = name;
 	else if (people.length === 1) authors = surname(people[0]);
 	else if (people.length === 2) authors = `${surname(people[0])} & ${surname(people[1])}`;

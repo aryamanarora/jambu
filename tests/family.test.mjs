@@ -108,6 +108,8 @@ test('ts, dz and zh are found as they are typed and as the letters that Jambu ha
 	assert.equal(spelledLike('tsovrang')('ʦovṛang'), 2);
 	assert.equal(spelledLike('batsa')('batsa'), 3);
 	assert.equal(spelledLike('tsovrang')('sovrang'), 0);
-	assert.deepEqual(typedSpellings('pazham'), ['pazham', 'pazam', 'param']);
-	assert.deepEqual(['*paẓam', 'paṛ̆am', 'ʒaba'].map((word, i) => spelledLike(['pazham', 'pazham', 'zhaba'][i])(word)), [2, 2, 2]);
+	assert.deepEqual(typedSpellings('pazham'), ['pazham', 'pazam']);
+	assert.deepEqual(['*paẓam', 'paṛ̆am', 'paɻam', 'mazhab', 'param'].map(spelledLike('pazham')), [2, 2, 2, 0, 0]);
+	assert.deepEqual(['mazhab', 'maẕhab', 'ʒaba'].map((word, i) => spelledLike(['mazhab', 'mazhab', 'zhaba'][i])(word)), [3, 3, 2]);
+	assert.deepEqual(['paṛ̆am', 'paṛ̆ama'].map(spelledLike('param')), [3, 1]);
 });

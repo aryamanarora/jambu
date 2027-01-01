@@ -11,7 +11,7 @@
 import Database from 'better-sqlite3';
 import * as compact from './compact_codec.ts';
 import * as site from '../src/lib/dbCodec.ts';
-import { looseSpelling } from '../src/lib/spelling.ts';
+import { wordSpellings } from '../src/lib/spelling.ts';
 
 const [compactPath, sitePath] = process.argv.slice(2);
 if (!compactPath || !sitePath) {
@@ -397,8 +397,7 @@ report('lists');
 		const head = word && lang && !redirected.has(rid) && headword(rid);
 		if (!head) continue;
 		if (rid !== head) append(descendants, head, rid);
-		const spelling = looseSpelling(word);
-		if (spelling) append(words, `${spelling} ${head}`, rid);
+		for (const spelling of wordSpellings(word)) append(words, `${spelling} ${head}`, rid);
 	}
 	for (const [spelling, head, word, lang, langs, loan, size, id, old] of each(now, 'SELECT * FROM spellings')) {
 		const rids = words.get(`${spelling} ${head}`) ?? [];

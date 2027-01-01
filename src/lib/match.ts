@@ -1,5 +1,5 @@
 /** match.ts — how the fields of a search strip compare what was typed with one part of an entry. */
-import { looseSpelling, typedSpellings } from './spelling.ts';
+import { typedSpellings, wordSpellings } from './spelling.ts';
 import { unicodeSearchFold } from './unicodeSearch.ts';
 
 /** Finds a text at the start of its words: ‘eat’ is in ‘to eat’ and ‘eats’, but not in ‘great’. */
@@ -28,7 +28,7 @@ export function glossedLike(typed: string): (gloss: string) => number {
 
 const bare = (word: string) => unicodeSearchFold(word).replace(/^[*√-]+/, '');
 /** The forms by which words are found. After each typed letter a search asks for the same ones again. */
-const known = new Map<string, { own: string; loose?: string }>();
+const known = new Map<string, { own: string; loose?: string[] }>();
 const KEPT = 100_000;
 
 /** How closely a word is spelled like the typed one: 3 the same without its accents, 2 one of the
@@ -44,8 +44,8 @@ export function spelledLike(typed: string): (word: string) => number {
 		}
 		const { own } = forms;
 		if (own === plain) return 3;
-		const spelling = loose.length ? (forms.loose ??= looseSpelling(word)) : '';
-		if (loose.includes(spelling)) return 2;
-		return own.startsWith(plain) || loose.some((start) => spelling.startsWith(start)) ? 1 : 0;
+		const spellings = loose.length ? (forms.loose ??= wordSpellings(word)) : [];
+		if (spellings.some((spelling) => loose.includes(spelling))) return 2;
+		return own.startsWith(plain) || spellings.some((spelling) => loose.some((start) => spelling.startsWith(start))) ? 1 : 0;
 	};
 }

@@ -36,13 +36,19 @@ export function looseSpelling(word: string): string {
 		.trim();
 }
 
+/** In words of Dravidian languages, two letters that count as r are the sound that most people write zh. */
+export const WRITTEN_ZH = ['ṛ\u0306', 'ɻ'];
+const ZH = new RegExp(WRITTEN_ZH.join('|'), 'gu');
+/** The spellings by which a word is found: Tamil paṛ̆am by param, and by pazam like Proto-Dravidian *paẓam. */
+export const wordSpellings = (word: string): string[] =>
+	[...new Set([word, word.normalize('NFC').replace(ZH, 'z')].map(looseSpelling))].filter(Boolean);
+
 /**
  * The spellings by which to look up what somebody typed, first the typed one itself. Many people write ts
- * and dz for ʦ and ʣ, which count as c and z: tsovrang is Pashto ʦovrang. And they write zh for a sound that
- * has z or r in Jambu: pazham is Proto-Dravidian *paẓam and Tamil paṛ̆am.
+ * for ʦ, which counts as c, and dz and zh for letters that count as z: tsovrang is Pashto ʦovrang, and
+ * pazham is Tamil paṛ̆am.
  */
 export function typedSpellings(typed: string): string[] {
 	const own = looseSpelling(typed);
-	const plain = own.replace(/ts/g, 'c').replace(/dz/g, 'z');
-	return own ? [...new Set([own, plain.replace(/zh/g, 'z'), plain.replace(/zh/g, 'r')])] : [];
+	return own ? [...new Set([own, own.replace(/ts/g, 'c').replace(/dz|zh/g, 'z')])] : [];
 }

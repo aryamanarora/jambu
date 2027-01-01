@@ -5,6 +5,7 @@
 	import type { Counted, WordSearch } from '$lib/wordSearch';
 	import type { WordsView } from '$lib/wordsView.svelte';
 	import CountMap from './CountMap.svelte';
+	import SourceName from './SourceName.svelte';
 
 	let { view, onfind }: { view: WordsView; onfind: (search: WordSearch) => void } = $props();
 
@@ -23,8 +24,10 @@
 	<section>
 		<h2>{title}</h2>
 		{#each list.slice(0, total > SHOWN ? SHOWN - 1 : SHOWN) as one (one.id)}
-			<button class="row" aria-pressed={view.search[key] === value(one)} title={one.name} onclick={() => choose(key, value(one))}
-				><span class="text" class:word-text={key === 'from'}>{one.name || '…'}</span><span class="n">{number(one.words)}</span></button
+			<button class="row" aria-pressed={view.search[key] === value(one)} title={[one.name, one.apart].filter(Boolean).join(', ')} onclick={() => choose(key, value(one))}
+				>{#if key === 'source'}<span class="source"
+						><SourceName name={one.name} />{#if one.apart}<span class="text muted">{one.apart}</span>{/if}</span
+					>{:else}<span class="text" class:word-text={key === 'from'}>{one.name || '…'}</span>{/if}<span class="n">{number(one.words)}</span></button
 			>
 		{/each}
 		{#if total > SHOWN && key !== 'from'}<p class="muted">and {number(total - SHOWN + 1)} others</p>{/if}
@@ -98,8 +101,19 @@
 		overflow-x: clip;
 		line-height: 1;
 	}
-	.map-key button.row:hover .text {
+	.map-key button.row:hover :is(.text, .source) {
 		color: var(--accent);
+	}
+	/* its second line says which of several with the same name it is */
+	.source {
+		min-width: 0;
+	}
+	.source .text {
+		display: block;
+		overflow: hidden;
+		padding-left: 0.8rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.map-key p {
 		line-height: 23px;

@@ -133,9 +133,9 @@
 	col:is(.from, .source) {
 		width: 18%;
 	}
-	/* wide enough for “Supplement” in a narrow window too */
+	/* wide enough for “Supplement” */
 	col.place {
-		width: max(11%, 5.9rem);
+		width: 6.2rem;
 	}
 	.alike col:is(.word, .place) {
 		width: 22%;

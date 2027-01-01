@@ -23,7 +23,7 @@ import {
 	type WordRow
 } from '$lib/meaning';
 import { ENOUGH, EVERYDAY, type Everyday, type PackedMeanings } from '$lib/pair';
-import { looseSpelling } from '$lib/spelling';
+import { wordSpellings } from '$lib/spelling';
 import { getDb, limit, once } from './db';
 
 const PATH = process.env.JAMBU_MEANINGS ?? '.dbwork/meanings.db';
@@ -209,8 +209,7 @@ const spelled = () =>
 		const parts = new Map<string, Map<string, Map<number, number>>>();
 		for (const [id, { words }] of chosen())
 			for (const [, word, , , , , ...others] of words)
-				for (const spelling of new Set([word, ...others.map(([other]) => other)].map(looseSpelling))) {
-					if (!spelling) continue;
+				for (const spelling of new Set([word, ...others.map(([other]) => other)].flatMap(wordSpellings))) {
 					const start = spellingStart(spelling);
 					const part = parts.get(start) ?? parts.set(start, new Map()).get(start)!;
 					const meanings = part.get(spelling) ?? part.set(spelling, new Map()).get(spelling)!;

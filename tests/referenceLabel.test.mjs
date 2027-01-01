@@ -32,7 +32,7 @@ test('a work without a known author goes by its abbreviation or its title', () =
 
 test('an institution is not named after the last word of its name', () => {
 	assert.equal(label('L2026', 'Living Tongues Institute for Endangered Languages\\.\nRemo living dictionary\\.\n2026\\.'), 'Living Tongues Institute 2026');
-	assert.equal(label('O2023', 'Office of the Registrar General, India, Language Division\\.\nLinguistic survey of india\\.\n2023\\.'), 'Office of the Registrar General 2023');
+	assert.equal(label('O2023', 'Office of the Registrar General, India, Language Division\\.\nLinguistic survey of india\\.\n2023\\.'), 'Registrar General 2023');
 	assert.equal(label('R2026', 'Rekhta Foundation\\.\nRekhta dictionary\\.\n2026\\.'), 'Rekhta Foundation 2026');
 	assert.equal(label('A1995', 'M\\. S\\. Andronov and Bible Society of India\\.\nKoya numeral list\\.\n1995\\.'), 'Andronov & India 1995');
 });

@@ -7,6 +7,7 @@
 	import FieldSearch from '$lib/components/FieldSearch.svelte';
 	import ListAndMap from '$lib/components/ListAndMap.svelte';
 	import SortedBy from '$lib/components/SortedBy.svelte';
+	import SourceName from '$lib/components/SourceName.svelte';
 	import { ENTERED, PERIODS, type SourceOrder, type SourceRow } from '$lib/sources';
 	import { SourcesView } from '$lib/sourcesView.svelte';
 
@@ -93,7 +94,7 @@
 			{#each view.listed as { source, words } (source.id)}
 				{@const { id, name, title, published, languages, texts } = source}
 				<tr class:pointed={view.pointed === source} onpointerenter={(event) => event.pointerType === 'mouse' && (view.pointed = source)}>
-					<td class="name"><a href="{base}/references/{encodeURIComponent(id)}" onfocus={() => (view.pointed = source)}>{name}</a></td>
+					<td class="name"><a href="{base}/references/{encodeURIComponent(id)}" onfocus={() => (view.pointed = source)}><SourceName {name} /></a></td>
 					<td class="title" title="{title}. {published}">{title}{#if published}<span class="muted">. {published}</span>{/if}</td>
 					<td class="spoken muted">
 						{#if languages.length === 1}{data.languages[languages[0][0]].name}{:else if languages.length}{number(languages.length)} languages{:else if texts}dates {count(texts, 'text')}{/if}
@@ -142,7 +143,7 @@
 		line-height: 24px;
 	}
 	col.name {
-		width: 25%;
+		width: 27%;
 	}
 	col.spoken {
 		width: 18%;

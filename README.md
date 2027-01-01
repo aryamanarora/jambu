@@ -1,8 +1,8 @@
 # Jambu (static)
 
 A static, **GitHub Pages–hostable** rebuild of the [Jambu](https://arxiv.org/abs/2306.02514)
-etymological dictionary of South Asian languages (40,233 entries / 430,038 reflexes / 1,458,447
-words / 607 languages / 916 references in version 47). No server, no Heroku — the browser runs
+etymological dictionary of South Asian languages (32,480 entries / 430,038 reflexes / 1,458,447
+words / 607 languages / 916 references in version 48). No server, no Heroku — the browser runs
 SQLite itself and fetches only the parts of the database that a page needs.
 
 ## How it works
@@ -28,10 +28,10 @@ SQLite itself and fetches only the parts of the database that a page needs.
   it does. The changes stay in that browser, and the page can copy them in the form of those files.
 - **Hybrid rendering** (SvelteKit + `adapter-static`):
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
-    `/entries/[id]` (49k), `/languages/[id]` (3,122 with dialects), `/references/[id]` (916),
+    `/entries/[id]` (40k), `/languages/[id]` (3,122 with dialects), `/references/[id]` (916),
     `/concepts/[id]` (3,431) and `/texts/[id]` (1,519) — each carries its headword, gloss, `<title>`,
     and meta so crawlers see content without JS. The page of a word gets the words that come from it
-    from a packed file that it shares with some 25 others (`/entries/words/[n].bin`, 25 KB on average).
+    from a packed file that it shares with some 20 others (`/entries/words/[n].bin`, 25 KB on average).
     The page of a language reads all its words from one packed file of its own,
     `/languages/[id]/words.bin`, and searches them without the database. So
     does the list of the headwords (`/entries/words.bin`, 0.9 MB), and the page of the isoglosses fetches

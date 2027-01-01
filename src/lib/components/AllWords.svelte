@@ -25,6 +25,11 @@
 		about?: Snippet;
 	} = $props();
 
+	$effect(() => {
+		const shown = view;
+		return () => shown.close();
+	});
+
 	const number = (n: number) => n.toLocaleString('en');
 	const orders = $derived<[WordOrder, string][]>([
 		['origin', 'old word'],
