@@ -16,15 +16,17 @@ SvelteKit 2 + **Svelte 5 runes** (`$state`/`$derived`/`$effect`/`$props`, `{#sni
 A finished page does without the browser's database wherever it can, because on a slow line its engine
 alone takes five seconds. What a page shows at once belongs into the page or into a small file beside it
 (`packedFile` and `pageFile` in `src/lib/pageFiles.ts`). The database starts with the first question: for
-the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`; a new
-page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
+the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`, with
+the addresses that need it; a new page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
 finished page, and on a fast line a second after the page is done (`preloadDb`).
 
 The words of each finished word page stand in one of 2,048 files, `/entries/words/<n>.bin`.
 `src/lib/wordPage.ts` says what is in them, asks the same of the database where there is no file, and is
-what everything on that page reads. To show something new there, add the field to its lists. The files are
-made while the site is built by the questions of `query.ts` themselves, which `src/lib/server/answers.ts`
-then answers from `.dbwork/site.db`.
+what everything on that page reads. To show something new there, add the field to its lists. In the same
+way `src/lib/firstWords.ts` has what the list of all words and those of a source or a text show of a word:
+the words with which they begin are in a file beside the page (`first.bin`), and a search, another order
+and more words come from the database. All these files are made while the site is built by the questions of
+`query.ts` themselves, which `src/lib/server/answers.ts` then answers from `.dbwork/site.db`.
 
 `src/lib/query.ts` is the **single source of query truth** for the client — a port of the old
 Flask `search.py` plus the entry/cognate grouping. Change query semantics there, once. Its header
@@ -197,7 +199,7 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
   a map of how often it occurs. A letter that is new in the data has to be added to the tables in
   `src/lib/transcription.ts`, or it stays out of the page without a word.
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
-  those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
+  those of a source (both through `AllWords.svelte`, see above), `/references` the sources. Each has a
   view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
   beside it and the counts below the map alike, and `addressedSearch` keeps that in the address and brings
   a reader back to the place they left.

@@ -35,10 +35,12 @@ SQLite itself and fetches only the parts of the database that a page needs.
     The page of a language reads all its words from one packed file of its own,
     `/languages/[id]/words.bin`, and searches them without the database. So
     does the list of the headwords (`/entries/words.bin`, 0.9 MB), and the page of the isoglosses fetches
-    one file for each way to compare the languages (`/isoglosses/Indo-Aryan.bin`, 0.14 MB).
+    one file for each way to compare the languages (`/isoglosses/Indo-Aryan.bin`, 0.14 MB). The lists of all
+    words, of a source and of a text have the words with which they begin in a small file
+    (`/references/[id]/first.bin`, 3 KB), and take everything else from SQLite.
   - **Client-rendered**, served the `404.html` SPA fallback: the 1.4 million other `/entries/[id]`, from
     SQLite, and `/languages/[one]/[other]`, which compares any two languages from the packed files of
-    both. The words in the lists of all words (`/reflexes`) and of a source come from SQLite as well.
+    both.
 
 ## Develop
 
