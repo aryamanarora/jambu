@@ -1,7 +1,8 @@
 /**
  * meaning.ts — what the page of a meaning shows: the word of each language for it, and the older
  * words that these come from. scripts/meaning_words.py chooses them. And how the meaning changed,
- * which scripts/meaning_changes.py finds out.
+ * which scripts/meaning_changes.py finds out, and since when its words are written down, from
+ * scripts/meaning_times.py.
  */
 
 /** Meanings are named in capitals in the data, such as TASTE (SOMETHING) or MONDAY. */
@@ -71,6 +72,30 @@ export interface MeaningChange {
 	words: ChangedWord[];
 }
 
+/** A word with this meaning, and the earliest text that a dictionary cites it from. */
+export interface DatedWord {
+	language: string;
+	/** of the language */
+	name: string;
+	word: string;
+	/** public id */
+	id: string;
+	text: string;
+	/** the years in which the text can have been written, negative before our era */
+	from: number;
+	to: number;
+}
+/** An old word with the first dated word of each language that comes from it, the earliest of them first. */
+export interface DatedOrigin {
+	/** its place in the list of origins; -1 if no language has it on the map */
+	origin: number;
+	/** public id of its entry; '' if it has none */
+	id: string;
+	word: string;
+	gloss: string;
+	words: DatedWord[];
+}
+
 export interface Meaning {
 	id: number;
 	name: string;
@@ -86,10 +111,12 @@ export interface Meaning {
 	before: MeaningChange[];
 	/** what its old words mean now */
 	after: MeaningChange[];
+	/** since when its words are written down, by origin, the most important first */
+	times: DatedOrigin[];
 }
 
 /** The same with everything that repeats written once: a page holds it as one short string. */
-export type PackedMeaning = Omit<Meaning, 'origins' | 'words' | 'before' | 'after'> & { packed: string };
+export type PackedMeaning = Omit<Meaning, 'origins' | 'words' | 'before' | 'after' | 'times'> & { packed: string };
 
 export type LanguageRow = [id: string, name: string, clade: string, long: number | null, lat: number | null, old: 0 | 1, words: number];
 type OtherRow = [word: string, origin: number, loan: 0 | 1];
@@ -102,13 +129,22 @@ export type ChangeRow = [
 	languages: number,
 	words: [id: string, word: string, gloss: string, now: [language: string, word: string][]][]
 ];
+/** As scripts/meaning_times.py writes it. */
+export type TimeRow = [
+	origin: number,
+	id: string,
+	word: string,
+	gloss: string,
+	words: [language: string, word: string, id: string, text: string, from: number, to: number][]
+];
 export interface PackedWords {
 	origins: OriginRow[];
 	words: WordRow[];
 	languages: LanguageRow[];
 	before: ChangeRow[];
 	after: ChangeRow[];
-	/** names of the languages that only the changes have */
+	times: TimeRow[];
+	/** names of the languages that only the changes and the dated words have */
 	others: [id: string, name: string][];
 }
 
@@ -116,7 +152,7 @@ const KNOWN = ['no', 'linked', 'guessed'] as const;
 const otherWord = ([word, origin, loan]: OtherRow): OtherWord => ({ word, origin, loan: !!loan });
 
 export function unpackMeaning({ packed, ...rest }: PackedMeaning): Meaning {
-	const { origins, words, languages, before, after, others }: PackedWords = JSON.parse(packed);
+	const { origins, words, languages, before, after, times, others }: PackedWords = JSON.parse(packed);
 	const byId = new Map(
 		languages.map(([id, name, clade, long, lat, old, words]): [string, MeaningLanguage] => [
 			id,
@@ -148,7 +184,14 @@ export function unpackMeaning({ packed, ...rest }: PackedMeaning): Meaning {
 			others: others.map(otherWord)
 		})),
 		before: before.map(change),
-		after: after.map(change)
+		after: after.map(change),
+		times: times.map(([origin, id, word, gloss, words]) => ({
+			origin,
+			id,
+			word,
+			gloss,
+			words: words.map(([language, word, id, text, from, to]) => ({ language, name: names.get(language)!, word, id, text, from, to }))
+		}))
 	};
 }
 

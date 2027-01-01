@@ -70,8 +70,9 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
   when pages that are still open could not read the new files.
 - It ends with `npm run db:meanings`, which writes `.dbwork/meanings.db` from `jambu.db`: for each
   meaning, the everyday word of every language and the older word that it comes from
-  (`scripts/meaning_words.py`), and how meanings turned into each other (`scripts/meaning_changes.py`).
-  The headers of the two scripts say how they choose. Only the build reads that file
+  (`scripts/meaning_words.py`), how meanings turned into each other (`scripts/meaning_changes.py`), and
+  in which old text the words of each language first stand (`scripts/meaning_times.py`).
+  The headers of the three scripts say how they choose. Only the build reads that file
   (`src/lib/server/meanings.ts`); the pages of the meanings carry their part of it. A dev server keeps
   it in memory, so restart it after a new `db:meanings`.
 - A false change of meaning on the site mostly has one of two causes. Two English words that say nearly

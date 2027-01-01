@@ -176,6 +176,8 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `scripts/meaning_changes.py` — finds how meanings turned into each other ('boy' into 'girl' in 57
   languages), for the pages of the meanings and `/changes`. `scripts/same_meanings.tsv` lists the pairs of
   meanings that are too close to count as a change; both are open to correction.
+- `scripts/meaning_times.py` — finds the earliest dated text of each language's words for a meaning, old
+  word by old word, for the timelines on the pages of the meanings.
 - `src/lib/sqlite.worker.ts` — the database thread: gets blocks from the device or the server.
   `engine.ts` runs queries, lists and searches on them, `pack.ts` finds and unpacks blocks,
   `pageCodec.ts` and `dbCodec.ts` read their contents, `blockStore.ts` keeps them on the device.

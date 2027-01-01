@@ -213,8 +213,7 @@ table('attestations', ['Form_ID', 'From', 'To', 'Earliest_Text_ID', 'Text_IDs'],
 run('python3', script('build_static_db.py'), join(folder, 'compact.db'), '--cldf', join(folder, 'cldf'));
 run('python3', script('site_db.py'), join(folder, 'compact.db'), join(folder, 'site.db'));
 run('node', script('pack_site_db.mjs'), join(folder, 'site.db'), join(folder, 'pack'));
-run('python3', script('meaning_words.py'), join(folder, 'compact.db'), join(folder, 'meanings.db'));
-run('python3', script('meaning_changes.py'), join(folder, 'compact.db'), join(folder, 'meanings.db'));
+for (const name of ['meaning_words.py', 'meaning_changes.py', 'meaning_times.py']) run('python3', script(name), join(folder, 'compact.db'), join(folder, 'meanings.db'));
 // so few languages show no change of meaning, so here is one as the script writes it
 const changes = new Database(join(folder, 'meanings.db'));
 changes.prepare('INSERT INTO changes VALUES (?, ?)').run(
@@ -400,6 +399,10 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		{ id: 0, name: 'lair', languages: 2, words: [{ id: '1', word: 'gr̥há', gloss: 'lair', now: [said('P', 'Punjabi', 'gharu'), said('Tamil', 'Tamil', 'kari')] }] }
 	]);
 	assert.deepEqual(house.after.map(({ id, name, words }) => [id, name, words[0].now]), [[HUT, 'hut', [said('H', 'Hindi', 'ghar')]]]);
+	const dated = (language, name, word, id, text, from, to) => ({ language, name, word, id, text, from, to });
+	assert.deepEqual(house.times, [
+		{ origin: 0, id: '1', word: 'gr̥há', gloss: 'house', words: [dated('Indo-Aryan', 'Indo-Aryan', 'gr̥há', '1', 'R̥gveda', -1500, -1000), dated('H', 'Hindi', 'ghar', 'h_house', 'Padmāvat', 1545, 1545)] }
+	]);
 	assert.deepEqual(server.changeList(), { topics: ['The house'], changes: [['lair', HOUSE, 'house', 0, 2, '1']] });
 	assert.equal(server.meaning(1), null, 'a meaning that no word has');
 	assert.deepEqual(server.meaningList().meanings.map(([id, name, , , languages]) => [id, name, languages]), [[HOUSE, 'HOUSE', 2], [HUT, 'HUT', 1]]);
