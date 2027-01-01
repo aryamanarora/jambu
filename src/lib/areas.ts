@@ -100,47 +100,6 @@ export function partWith(areas: Area[], all: Box, limits: { width: number; heigh
 	return x2 - x1 > (all[2] - all[0]) * most || y2 - y1 > (all[3] - all[1]) * most ? null : [x1, y1, x2, y2];
 }
 
-export interface Region {
-	/** what all its areas have */
-	value: number;
-	/** their places in the list */
-	areas: number[];
-	/** where there is room for a word about it, away from its edges */
-	middle: Point;
-}
-/** Neighbours that have the same are one region; the largest regions come first. */
-export function regionsOf(areas: Area[], borders: Border[], values: number[]): Region[] {
-	const leads = [...areas.keys()];
-	const find = (i: number): number => (leads[i] === i ? i : (leads[i] = find(leads[i])));
-	const edges: { a: number; b: number; line: Border }[] = [];
-	for (const line of borders) {
-		const [a, b] = line.between;
-		if (values[a] === values[b]) leads[find(a)] = find(b);
-		else edges.push({ a, b, line });
-	}
-	const regions = new Map<number, number[]>();
-	for (const i of areas.keys()) (regions.get(find(i)) ?? regions.set(find(i), []).get(find(i))!).push(i);
-	return [...regions]
-		.map(([lead, own]): Region => {
-			const [x, y] = [0, 1].map((axis) => own.reduce((sum, i) => sum + areas[i].middle[axis], 0) / own.length);
-			const around = edges.filter(({ a, b }) => find(a) === lead || find(b) === lead).map(({ line }) => line);
-			const room = ([px, py]: Point) => {
-				const free = Math.min(ROOMY, ...around.map(({ from, to }) => distanceTo([px, py], from, to)));
-				return free - 0.3 * Math.hypot(px - x, py - y);
-			};
-			const middles = own.map((i) => areas[i].middle).sort((a, b) => room(b) - room(a));
-			return { value: values[own[0]], areas: own, middle: middles[0] };
-		})
-		.sort((a, b) => b.areas.length - a.areas.length);
-}
-/** This far from the edge there is room for any word. */
-const ROOMY = 60;
-function distanceTo([x, y]: Point, from: Point, to: Point): number {
-	const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-	const along = Math.max(0, Math.min(1, ((x - from[0]) * dx + (y - from[1]) * dy) / (dx * dx + dy * dy || 1)));
-	return Math.hypot(x - from[0] - along * dx, y - from[1] - along * dy);
-}
-
 /** Languages recorded at the very same place share it: they are set a little apart, along a spiral. */
 function moveApart(sites: Site[]): Site[] {
 	const seen = new Map<string, number>();

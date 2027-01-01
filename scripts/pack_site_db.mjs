@@ -25,7 +25,7 @@ import { volumeFile } from '../src/lib/pack.ts';
 import { decodePages, encodePages } from '../src/lib/pageCodec.ts';
 
 /** Loaded with every visit: small, and needed by nearly every page. */
-const BOOT_TABLES = /^(sqlite_schema|meta|languages|mask_clades|text_kinds|text_formats|corr_seg)$/;
+const BOOT_TABLES = /^(sqlite_schema|meta|languages|mask_clades|text_kinds|text_formats)$/;
 /** Tables numbered by use: the first pages, which most words need, come with every visit too. */
 const BOOT_PAGES = { tags: 3, references: 5, cogsets: 2 };
 /** Not needed by most visits, so even their keys are only fetched when a query needs them. */

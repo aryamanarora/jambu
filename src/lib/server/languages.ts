@@ -15,21 +15,7 @@ import {
 	REL_BORROWED,
 	RELATION
 } from '$lib/dbCodec';
-import { oldLanguageOf } from '$lib/isoglosses';
-import {
-	BUILT,
-	ENOUGH_SOUNDS,
-	soundsOf,
-	UNLINKED,
-	unpackLexicon,
-	type Kind,
-	type LanguageDialect,
-	type LanguagePage,
-	type LanguageSource,
-	type LanguageText,
-	type Lexicon,
-	type PackedLexicon
-} from '$lib/language';
+import { BUILT, UNLINKED, type Kind, type LanguageDialect, type LanguagePage, type LanguageSource, type LanguageText, type PackedLexicon } from '$lib/language';
 import { closeness } from '$lib/pair';
 import { plainText, referenceLabel, referenceTitle } from '$lib/render';
 import { apartFrom } from '$lib/sourceNames';
@@ -246,8 +232,6 @@ interface Collected {
 	dialects: LanguageDialect[];
 	texts: LanguageText[];
 	example: LanguagePage['example'];
-	/** the language whose sounds are compared with those of its words, if enough is known of them */
-	old: Lexicon['old'];
 	/** the words as the page fetches them */
 	file: Buffer;
 }
@@ -260,18 +244,12 @@ interface WordOfLanguage {
 	refs: Uint8Array | null;
 }
 
-const pairs = () =>
-	once(
-		'sound pairs',
-		() => new Map((getDb().prepare('SELECT id, etymon, reflex FROM align_pair').raw().all() as [number, string, string][]).map(([id, ...pair]) => [id, pair]))
-	);
-
 /** The page and the file with the words are written at different times, and ask for the same. */
 const collect = (id: string): Collected => once(`language ${id}`, () => collectAnew(id));
 
 function collectAnew(id: string): Collected {
 	const lang = ridOf(id);
-	const { language, flags, etymon, main, counts } = words();
+	const { language, flags, main, counts } = words();
 	const { older, olderThan, sourceOf } = ancestry();
 	const rows = (
 		getDb()
@@ -324,26 +302,6 @@ function collectAnew(id: string): Collected {
 	};
 	const olderPlaces = from.map(({ from, giver }) => (from || giver ? place(from || giver) + 1 : 0));
 
-	// the sounds, next to those of an old language
-	const segments = new Map(
-		getDb()
-			.prepare('SELECT rid, segs FROM alignment WHERE rid IN (SELECT value FROM json_each(?))')
-			.raw()
-			.all(JSON.stringify(rows.map(({ rid }) => rid))) as [number, Uint8Array][]
-	);
-	const inherited = rows.flatMap(({ rid }, i) => (segments.has(rid) && !from[i].loan && etymon[rid] ? [{ rid, i }] : []));
-	const wordsFrom = new Map<string, number>();
-	for (const { rid } of inherited) {
-		const { id } = languages().get(language[etymon[rid]])!;
-		wordsFrom.set(id, (wordsFrom.get(id) ?? 0) + 1);
-	}
-	const old = ridOf(oldLanguageOf(FAMILIES[familyOf(languages().get(lang)!.clade)].name, wordsFrom) ?? '');
-	const pairPlace = new Map<number, number>();
-	const compared = inherited.filter(({ rid }) => language[etymon[rid]] === old && old !== lang);
-	const comparedPairs = compared.map(({ rid }) =>
-		readVarints(segments.get(rid)).map((pair) => pairPlace.get(pair) ?? pairPlace.set(pair, pairPlace.size).get(pair)!)
-	);
-	const comparedWith = compared.map(({ rid }) => place(etymon[rid]));
 	// and what lies above them, by which the words of two languages find each other
 	const olderOlder: number[] = [];
 	for (let i = 0; i < list.rids.length; i++) {
@@ -389,12 +347,7 @@ function collectAnew(id: string): Collected {
 		olderLanguages: list.languages,
 		olderHeirs: list.heirs,
 		olderOlder,
-		languages: names,
-		old: compared.length ? { id: languages().get(old)!.id, name: oldName(languages().get(old)!) } : null,
-		pairs: [...pairPlace.keys()].flatMap((pair) => pairs().get(pair)!).join('\n'),
-		compared: steps(compared.map(({ i }) => i)),
-		comparedWith,
-		comparedPairs
+		languages: names
 	};
 	return {
 		kinds,
@@ -402,7 +355,6 @@ function collectAnew(id: string): Collected {
 		dialects,
 		texts: textsOf(rows.map(({ rid }) => rid)),
 		example,
-		old: packed.old && soundsOf(unpackLexicon(packed).words, !timeOf(id)).length >= ENOUGH_SOUNDS ? packed.old : null,
 		file: deflateRawSync(JSON.stringify(packed), { level: 9 })
 	};
 }
@@ -466,8 +418,6 @@ function textsOf(rids: number[]): LanguageText[] {
 
 /** All words of a language, for /languages/…/words.bin. */
 export const languageWords = (id: string): Buffer | null => (ridOf(id) ? collect(id).file : null);
-/** The languages that show what became of enough sounds of this old one. */
-export const heirsWithSounds = (old: string): string[] => everyLanguage().flatMap(([id]) => (collect(id).old?.id === old ? [id] : []));
 
 // ---- other languages --------------------------------------------------------------
 

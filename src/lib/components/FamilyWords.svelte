@@ -1,28 +1,25 @@
 <script lang="ts">
 	// Every word that comes from the headword: by branch and language with what it means, or else with
-	// what became of its sounds.
+	// the sound laws that lead to it.
 	import { untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { BRANCHES, branchOf } from '$lib/branches';
-	import { around, type FamilyWord, type LanguageWords, type Sense } from '$lib/family';
+	import type { FamilyWord, LanguageWords, Sense } from '$lib/family';
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import { cladeFavRank, folds, langFavRank } from '$lib/prefs.svelte';
 	import { looseSpelling } from '$lib/spelling';
-	import { lawsOf } from '$lib/wordLaws';
 	import type { PageLanguage } from '$lib/wordPage';
+	import FamilyLaws from './FamilyLaws.svelte';
 	import FieldSearch from './FieldSearch.svelte';
-	import SoundChanges from './SoundChanges.svelte';
-	import WordsOrSounds, { SOUNDS } from './WordsOrSounds.svelte';
+	import WordsOrLaws, { LAWS } from './WordsOrLaws.svelte';
 
 	let {
 		view,
-		id,
 		head,
 		onopen
 	}: {
 		view: FamilyView;
-		/** of the headword, and how it is written */
-		id: string;
+		/** how the headword is written */
 		head: string;
 		/** asks for all about these words of one language, beside this element */
 		onopen: (words: FamilyWord[], language: PageLanguage, anchor: HTMLElement) => void;
@@ -35,16 +32,10 @@
 	const narrow = matchMedia('(max-width: 760px)').matches;
 	let closed = $state<string[]>([]);
 
-	let lawful = $state(false); // words without aligned sounds can still have sound laws
-	const both = $derived(view.aligned || lawful);
-	let colours = untrack(() => view.by); // of the map, before the sound changes were chosen
-	function onswitch(sounds: boolean) {
-		if (sounds) colours = view.by;
-		view.colourBy(sounds ? 'sound' : colours);
-	}
+	/** The colours of the map go with what stands below it. */
+	const onswitch = (laws: boolean) => view.colourBy(laws ? 'laws' : 'meaning');
 	untrack(() => {
-		if (view.aligned && folds.open(SOUNDS)) view.colourBy('sound');
-		if (!view.aligned && view.inherited) lawsOf(id).then((laws) => (lawful = !!laws), () => {});
+		if (view.inherited && folds.open(LAWS)) onswitch(true);
 	});
 
 	const words = $derived(view.family.words);
@@ -117,13 +108,7 @@
 
 {#snippet print(word: FamilyWord)}
 	{@const { ink, quiet } = view.colours(word)}
-	{@const parts = view.by === 'sound' && !quiet ? around(word, view.sound) : null}
-	{#if parts}<span class="word-text">{parts[0]}<span style:color="var({ink})">{parts[1]}</span>{parts[2]}</span
-		>{:else}<span
-			class="word-text"
-			class:quiet={!view.fits(word)}
-			style:color={view.by === 'meaning' && !quiet && ink !== '--ink' ? `var(${ink})` : undefined}>{word.word}</span
-		>{/if}
+	<span class="word-text" class:quiet={!view.fits(word)} style:color={!quiet && ink !== '--ink' ? `var(${ink})` : undefined}>{word.word}</span>
 {/snippet}
 
 {#snippet lines(items: LanguageWords[])}
@@ -158,11 +143,11 @@
 	Choose a word for its source.
 {/snippet}
 
-<WordsOrSounds {both} {onswitch}>
+<WordsOrLaws both={view.inherited} {onswitch}>
 	{#snippet tools()}
 		{#if words.length > 12}<button class="plain search" aria-pressed={fields} aria-expanded={fields} onclick={() => (fields = !fields)}>Search</button>{/if}
 	{/snippet}
-	{#snippet children(sounds)}
+	{#snippet children(laws)}
 		{#if words.length > 12 && (fields || view.searching)}
 			<div class="fields">
 				<FieldSearch
@@ -182,11 +167,11 @@
 				{count(found)}.
 				<button class="plain" onclick={() => view.showAll()}>Show all</button>
 			{:else}
-				{count(words.length)} in {view.languages.length} {view.languages.length === 1 ? 'language' : 'languages'}{#if !narrow && !sounds}. {@render legend()}{/if}
+				{count(words.length)} in {view.languages.length} {view.languages.length === 1 ? 'language' : 'languages'}{#if !narrow && !laws}. {@render legend()}{/if}
 			{/if}
 		</p>
-		{#if sounds}
-			<SoundChanges {id} {view} {groups} {onopen} />
+		{#if laws}
+			<FamilyLaws {view} />
 		{:else}
 			<div class="index-columns" class:few={view.languages.length < 9}>
 				{#each groups as { title, items } (title)}
@@ -214,9 +199,9 @@
 			</div>
 		{/if}
 		{#if !groups.length}<p class="muted">No word fits.</p>{/if}
-		{#if narrow && !sounds}<p class="muted">{@render legend()}</p>{/if}
+		{#if narrow && !laws}<p class="muted">{@render legend()}</p>{/if}
 	{/snippet}
-</WordsOrSounds>
+</WordsOrLaws>
 
 <style>
 	.plain,

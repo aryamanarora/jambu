@@ -4,6 +4,7 @@
  */
 import { base } from '$app/paths';
 import type { Searched } from './addressedSearch.svelte';
+import type { Snapshot } from './laws/labState.svelte';
 import {
 	rowsOf,
 	sorted,
@@ -54,6 +55,10 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	map = $state<'languages' | 'dialects' | null>(null);
 	/** the language or dialect that is pointed at, on the map or beside it */
 	hot = $state<string | null>(null);
+	/** Says where the reader is among the sound laws, while these are shown. */
+	lab: (() => Snapshot) | null = null;
+	/** where they were when they left the page */
+	labBefore = $state.raw<Snapshot | undefined>(undefined);
 
 	constructor(page: LanguagePage) {
 		this.page = page;
@@ -140,7 +145,7 @@ export class LanguageView implements Searched<LanguageSearch, Place> {
 	}
 	place() {
 		const { search, order, letter, blocks, map } = this;
-		return { search, order, letter, blocks, map, y: Math.round(scrollY) };
+		return { search, order, letter, blocks, map, labBefore: this.lab?.(), y: Math.round(scrollY) };
 	}
 	back({ y: _, ...place }: Place) {
 		Object.assign(this, place);

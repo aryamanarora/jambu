@@ -21,7 +21,6 @@ export function GET() {
 		'/references',
 		'/blogs',
 		'/laws',
-		'/correspondences',
 		'/isoglosses',
 		'/transcription',
 		'/about',

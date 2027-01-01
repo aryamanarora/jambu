@@ -1,18 +1,18 @@
 <script lang="ts">
 	// The large map of the isoglosses with its key: all languages at once, in colours that are the more
-	// alike the closer two of them are; how close all are to one of them; or what became of one sound.
+	// alike the closer two of them are; how close all are to one of them; or which of them have a sound law.
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { cladeTitle, COLOURS, groupColours } from '$lib/branches';
-	import { usual, type Cell } from '$lib/isoglosses';
-	import { LOST, ODDS, type IsoglossSearch, type IsoglossView, type Unit } from '$lib/isoglossView.svelte';
+	import { cladeTitle } from '$lib/branches';
+	import type { Cell } from '$lib/isoglosses';
+	import { ODDS, type IsoglossSearch, type IsoglossView, type Unit } from '$lib/isoglossView.svelte';
 	import { stepNames } from '$lib/language';
-	import { outcomeMarks } from '$lib/outcomeMarks';
 	import type { LanguageListRow } from '$lib/types';
 	import AreaMap, { type MapMark } from './AreaMap.svelte';
+	import IsoglossLaw from './IsoglossLaw.svelte';
 
 	let { view, find }: { view: IsoglossView; find: (search: IsoglossSearch) => void } = $props();
-	const { units, chosen, feature, groups, model } = $derived(view);
+	const { units, chosen, feature, model } = $derived(view);
 	const own = $derived<Unit | undefined>(units[chosen]);
 
 	const number = (n: number) => n.toLocaleString('en');
@@ -24,39 +24,26 @@
 
 	interface Mark extends MapMark {
 		language: LanguageListRow;
-		/** the place of its unit, or of what became of the sound in it */
+		/** the place of its unit, or of the law in it */
 		group: number;
 		cell?: Cell;
 	}
-	const place = $derived(new Map(groups.map(({ outcome }, i) => [outcome, i])));
-	const wordOf = (outcome: number) => feature!.outcomes[outcome].word || LOST;
-	const became = $derived(view.search.became);
-
-	/** the languages that show the sound, with the group that each belongs to */
-	const showing = $derived(
-		view.onMap.flatMap((one) => {
-			const cell = feature?.cells[one.place];
-			return cell ? [{ ...one, cell, group: place.get(cell.to[0][0])! }] : [];
-		})
-	);
-	const colours = (group: number, has: string[]) => (!became || has.includes(became) ? groupColours(group) : { fill: '--a0', ink: '--muted' });
-	const drawn = $derived(
-		outcomeMarks(
-			showing.map((one) => {
-				const has = usual(one.cell).map(wordOf);
-				return { ...one, has, ...colours(one.group, has) };
-			}),
-			({ group, has: [most] }) => colours(group, [most]).ink
-		)
-	);
-
+	const sizeOf = (words: number) => (words > 4000 ? 15 : words > 900 ? 14 : 13);
 	const marks = $derived.by((): Mark[] => {
-		if (feature) return drawn.marks;
+		if (feature) {
+			const coloursOf = view.coloursOf(feature);
+			return view.onMap.map(({ id, language, long, lat, place }): Mark => {
+				const [, name, , , , words] = language, cell = feature.cells[place]!, has = !!feature.outcomes[cell.outcome].id;
+				const { fill, ink } = coloursOf(cell.outcome);
+				const parts = has ? ([`${cut(name)} `, number(cell.words), ''] as MapMark['parts']) : null;
+				return { id, language, long, lat, group: cell.outcome, cell, words, text: parts ? parts.join('') : cut(name), parts, accent: ink, size: sizeOf(words), ink: has ? '--ink' : '--muted', fill, quiet: !has };
+			});
+		}
 		return view.languages.flatMap((language): Mark[] => {
 			const [id, name, , long, lat, words, time] = language;
 			const group = view.unitOf.get(id);
 			if (group === undefined || time || long === null || lat === null) return [];
-			const mark = { id, long, lat, language, group, words, text: cut(name), size: words > 4000 ? 15 : words > 900 ? 14 : 13 };
+			const mark = { id, long, lat, language, group, words, text: cut(name), size: sizeOf(words) };
 			if (!own) return [{ ...mark, ink: view.colours[group] ? '--ink' : '--muted', fill: view.colours[group] ?? undefined, quiet: !view.colours[group] }];
 			if (group === chosen) return [{ ...mark, size: view.grouped ? mark.size : 18, ink: '--accent', fill: '--s4' }];
 			const value = view.values[group];
@@ -68,7 +55,7 @@
 			return [{ ...mark, text, parts, accent: near ? '--ink' : '--muted', ink: near ? '--ink' : '--muted', fill, quiet: !near }];
 		});
 	});
-	/** Where two languages have different things, a dark line runs between them; it is a fine one between two groups. */
+	/** Where a law ends, a dark line runs between two languages; it is a fine one between two groups. */
 	function border(a: Mark, b: Mark) {
 		if (a.group === b.group) return null;
 		if (feature) return { colour: '--ink', width: 1.6 };
@@ -93,9 +80,6 @@
 	});
 	const closest = $derived(view.ranked.filter(({ unit }) => !unit.old).slice(0, ROWS));
 	const legend = $derived(stepNames(view.cuts, '%'));
-	const lines = $derived(feature ? view.lines.find((one) => one.feature === feature)?.lines : null);
-	const known = $derived(groups.reduce((sum, { languages }) => sum + languages.length, 0));
-	const GROUPS = 14;
 </script>
 
 <div class="map-spread">
@@ -104,11 +88,10 @@
 			{marks}
 			names
 			{border}
-			regions={feature ? drawn.regions : []}
 			focus={view.family ? marks.map(({ id }) => id) : undefined}
 			own={own && !view.grouped && !feature ? own.id : undefined}
 			label={feature
-				? `Map of what became of ${feature.name} in each language. All of them are listed below.`
+				? `Map of the languages that have the sound law “${feature.name}”. All of them are listed below.`
 				: own
 					? `Map of how close each language is to ${own.name}. The closest are listed beside it.`
 					: 'Map of the languages in colours that are the more alike the closer two of them are. All of them are listed below.'}
@@ -121,8 +104,7 @@
 				<div>{name}{#if title}<span class="muted">, {title}</span>{/if}</div>
 				{#if cell}
 					<div class="muted">
-						{#each cell.to as [outcome, words], i (outcome)}{i ? ', ' : ''}<span class="word-text">{wordOf(outcome)}</span> in {words}{/each}
-						of {number(cell.total)} old words
+						{#if feature!.outcomes[cell.outcome].id}{feature!.outcomes[cell.outcome].word}: seen on {number(cell.words)} {cell.words === 1 ? 'word' : 'words'}{:else}does not have it{/if}
 					</div>
 					<div class="again">Tap again for its page</div>
 				{:else if own && group !== chosen}
@@ -140,33 +122,7 @@
 
 	<div class="map-key">
 		{#if feature}
-			<section>
-				<h2>What became of <span class="word-text">{feature.name}</span></h2>
-				{#each groups.slice(0, GROUPS) as { outcome, languages }, i (outcome)}
-					{@const word = wordOf(outcome)}
-					<button class="row" aria-pressed={became === word} onclick={() => find({ ...view.search, became: became === word ? '' : word })}>
-						<i style:background="var({groupColours(i).fill})"></i>
-						<span class="text word-text" style:color="var({groupColours(i).ink})">{word}</span>
-						<span class="n">{number(languages.length)}</span>
-					</button>
-				{/each}
-				{#if groups.length > GROUPS}<p class="note">and {groups.length - GROUPS} others</p>{/if}
-				<p class="note">
-					What is usual in how many of {number(known)} languages. Beside the name of a language: what else is usual there, in a third of the old
-					words at the least.
-					{#if lines}{Math.round(lines.near)}% of neighbours have the same, but {Math.round(lines.any)}% of any two languages.{/if}
-				</p>
-			</section>
-			{#if feature.examples.length}
-				<section>
-					<h2>Old words that show it</h2>
-					{#each feature.examples as { id, word, gloss } (id)}
-						<a class="row old" href="{base}/entries/{id}"
-							><span class="text"><span class="word-text">{word}</span>{#if gloss}{' '}<span class="muted">‘{gloss}’</span>{/if}</span></a
-						>
-					{/each}
-				</section>
-			{/if}
+			<IsoglossLaw {view} {feature} />
 		{:else if own}
 			<section>
 				<h2>Closest to {#if view.grouped}{own.name}{:else}<a href={pageOf(own.id)}>{own.name}</a>{/if}</h2>
@@ -234,22 +190,15 @@
 		{:else if view.search.by}
 			In percent of the {number(view.features.length)} meanings for which the origin of the usual word is known in both.
 		{:else}
-			In percent of the sounds in the old words that live on in both. What nearly all languages have in common counts little.
+			In percent of the sound changes that at least one of the two has. A change counts as the same if only its conditions differ.
 		{/if}
 		{#if !view.grouped && !own}Without a colour: too little is known.{/if}
 	</p>
 {/snippet}
 
 <style>
-	section + section {
-		margin-top: 0.7rem;
-	}
 	h2 a {
 		color: inherit;
-	}
-	h2 .word-text {
-		color: var(--ink);
-		font-size: 1.12rem;
 	}
 	section .row {
 		text-decoration: none;
@@ -265,9 +214,6 @@
 	}
 	section .row.odds {
 		grid-template-columns: 13px minmax(0, 1fr) auto 3.2rem;
-	}
-	section .row.old {
-		grid-template-columns: minmax(0, 1fr);
 	}
 	.row > button {
 		padding: 0;
@@ -287,16 +233,8 @@
 	}
 	.row > button:hover,
 	.row > a:hover,
-	.row.hot > .text,
-	a.row:hover .text {
+	.row.hot > .text {
 		color: var(--accent);
-	}
-	/* the marks above a letter are higher than the line */
-	.row .word-text {
-		overflow: visible;
-		overflow-x: clip;
-		font-size: 1.05rem;
-		line-height: 1;
 	}
 	.n {
 		text-align: right;

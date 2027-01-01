@@ -148,8 +148,8 @@ function step(s: Slots, k: number, cur: number[], dev: Dev | null, fam: Family):
 
 const PRICE = { odd: 0.5, skip: 0.55 };
 
-/** `deep`: also tries two deviations at once, which takes longer. */
-export function explain(s: Slots, form: number[], target: number[], fam: Family, fold: (o: number[]) => number[], deep = true): Why {
+/** `deep`: also tries two deviations at once, which takes longer. `off`: how much an outcome differs from the word. */
+export function explain(s: Slots, form: number[], target: number[], fam: Family, fold: (o: number[]) => number[], deep = true, off: (out: number[], word: number[]) => number = distance): Why {
 	const K = s.laws.length;
 	const states: number[][] = [form];
 	const devs: Dev[] = [];
@@ -159,12 +159,12 @@ export function explain(s: Slots, form: number[], target: number[], fam: Family,
 		states.push(next);
 	}
 	const plain = fold(states[K]);
-	const d0 = distance(plain, target);
+	const d0 = off(plain, target);
 	let best: Why = { devs: [], rest: [], out: plain };
 	let bestCost = d0;
 	const consider = (set: Dev[], end: number[]) => {
 		const out = fold(end);
-		const d = distance(out, target);
+		const d = off(out, target);
 		const cost = d + set.reduce((x, v) => x + PRICE[v.how] + (v.site === undefined ? 0 : 0.02), 0);
 		if (cost < bestCost - 1e-9) { bestCost = cost; best = { devs: set, rest: [], out }; }
 		return d;

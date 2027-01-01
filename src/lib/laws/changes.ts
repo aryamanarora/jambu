@@ -1,7 +1,7 @@
 // What a reader changes: single laws, and the reasons for exceptions. The files stay as they are; the
 // changes are kept beside them and applied each time the laws are read.
 
-import { parseFile, writeLaw, type Family, type LawFile } from './laws.ts';
+import { parseFile, writeLaw, type Family, type Law, type LawFile } from './laws.ts';
 import type { Note } from './verdict.ts';
 
 /** One law that somebody has changed, added or removed. */
@@ -15,6 +15,24 @@ export type Keeper = {
 	saveLaw(id: string, change: LawChange | null): Promise<void>;
 	saveNote(form: string, note: Note | null): Promise<void>;
 };
+
+export const today = () => new Date().toISOString().slice(0, 10);
+/**
+ * What to keep of a law that somebody has changed or written; null if it stands as it did. `after`: the law that it
+ * comes after now, '' for the first place and null for its old one.
+ */
+export function changeOf(law: Law, after: string | null, original: LawFile): LawChange | null {
+	const odd = law.kind !== undefined, was = (odd ? original.odd : original.laws).find((l) => l.id === law.id);
+	return was && after === null && writeLaw(was) === writeLaw(law) ? null : { id: law.id, text: writeLaw(law), after, odd, gone: false, date: today() };
+}
+/** An id for a new law that no other one has. */
+export function freeId(name: string, files: LawFile[]): string {
+	const base = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'law';
+	const taken = new Set(files.flatMap((file) => [...file.laws, ...file.odd]).map((l) => l.id));
+	let id = base;
+	for (let n = 2; taken.has(id); n++) id = base + '-' + n;
+	return id;
+}
 
 /** The file with the changes that somebody has kept. */
 export function patch(file: LawFile, changes: LawChange[], fam: Family): LawFile {

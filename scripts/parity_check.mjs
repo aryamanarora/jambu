@@ -20,8 +20,6 @@ import {
 	readVarintPairs,
 	readDeltas,
 	expandCitationGroups,
-	readCorrCells,
-	readCellDict,
 	aliasGroupKey,
 	aliasLookup,
 	FLAG_SECTION,
@@ -253,76 +251,7 @@ const ctx = {
 
 }
 
-// ---- 7. alignment blobs ---------------------------------------------------
-
-{
-
-    const cellDict=readCellDict(new Uint8Array(newDb.prepare('SELECT data FROM cells').get().data));
-    const oldAlign=oldDb.prepare('SELECT a.pos,a.pair_id,a.context_id FROM alignment a JOIN lemmas l ON l.rowid=a.form_rid WHERE l.id=? ORDER BY a.pos');
-    let total=0,checked=0;
-    for(const r of newDb.prepare('SELECT form_rid,segs FROM alignment ORDER BY form_rid').iterate()){
-        if(total++%97)continue;
-        const id=ids.idOf(r.form_rid),got=readVarints(new Uint8Array(r.segs)).map(c=>[cellDict[c-1].pairId,cellDict[c-1].ctxId]);
-        eq(got,oldAlign.all(id).map(a=>[a.pair_id,a.context_id]),`alignment of ${id}`);checked++;
-    }
-    const nOld=oldDb.prepare('SELECT COUNT(DISTINCT form_rid) c FROM alignment').get().c;
-    if(total!==nOld)fail(`alignment form count ${total} vs ${nOld}`);
-    ok(`alignment blob parity on ${checked} sampled forms (${total} total)`);
-
-}
-
-// ---- 8. corr_lang2 + clade rollup reconstruction --------------------------
-
-{
-
-    const cellDict=readCellDict(new Uint8Array(newDb.prepare('SELECT data FROM cells').get().data));
-    const langClade=new Map(oldDb.prepare('SELECT rowid AS rid,clade FROM languages').all().map(r=>[r.rid,r.clade]));
-    // Prefixes are small; all cell collections are bounded to one (proto, segment).
-    const prefixes=new Map();
-    for(const [db,table] of [[oldDb,'corr_lang'],[oldDb,'corr'],[newDb,'corr_lang2']])
-        for(const r of db.prepare(`SELECT DISTINCT proto_rid,etymon_sid FROM ${table}`).iterate())prefixes.set(`${r.proto_rid}|${r.etymon_sid}`,[r.proto_rid,r.etymon_sid]);
-    const oldGroup=oldDb.prepare(`SELECT c.lang_rid,c.pair_id,c.context_id,c.n,l.id AS ex
-        FROM corr_lang c JOIN lemmas l ON l.rowid=c.example_rid WHERE c.proto_rid=? AND c.etymon_sid=?`);
-    const newGroup=newDb.prepare('SELECT lang_rid,data FROM corr_lang2 WHERE proto_rid=? AND etymon_sid=?');
-    const oldRoll=oldDb.prepare(`SELECT d.name AS clade,c.pair_id,c.context_id,c.n,l.id AS ex
-        FROM corr c JOIN clades d ON d.id=c.clade_rid JOIN lemmas l ON l.rowid=c.example_rid
-        WHERE c.proto_rid=? AND c.etymon_sid=?`);
-    let checked=0,bad=0,rollCells=0,rollBad=0;
-    for(const [prefix,args] of prefixes){
-        const wantGroups=new Map();
-        for(const r of oldGroup.iterate(...args)){
-            if(!wantGroups.has(r.lang_rid))wantGroups.set(r.lang_rid,[]);
-            wantGroups.get(r.lang_rid).push(`${r.pair_id},${r.context_id},${r.n},${r.ex}`);
-        }
-        const gotRoll=new Map();
-        for(const r of newGroup.iterate(...args)){
-            const cells=readCorrCells(new Uint8Array(r.data));
-            const got=cells.map(c=>`${cellDict[c.cellId-1].pairId},${cellDict[c.cellId-1].ctxId},${c.n},${ids.idOf(c.exampleRid)}`).sort();
-            const want=(wantGroups.get(r.lang_rid)??[]).sort();
-            if(JSON.stringify(got)!==JSON.stringify(want)){bad++;if(bad<=3)fail(`corr_lang group ${prefix}|${r.lang_rid}`);}
-            wantGroups.delete(r.lang_rid);checked++;
-            for(const c of cells){
-                const cell=cellDict[c.cellId-1],key=`${langClade.get(r.lang_rid)}|${cell.pairId}|${cell.ctxId}`;
-                const ex=ids.idOf(c.exampleRid),cur=gotRoll.get(key);
-                if(!cur)gotRoll.set(key,{n:c.n,ex});else{cur.n+=c.n;if(ex<cur.ex)cur.ex=ex;}
-            }
-        }
-        if(wantGroups.size)fail(`corr_lang: ${wantGroups.size} old groups missing in ${prefix}`);
-        let wanted=0;
-        for(const r of oldRoll.iterate(...args)){
-            const key=`${r.clade}|${r.pair_id}|${r.context_id}`,got=gotRoll.get(key);wanted++;
-            if(!got||got.n!==r.n||got.ex!==r.ex){rollBad++;if(rollBad<=3)fail(`corr rollup ${prefix}|${key}`);}
-            gotRoll.delete(key);
-        }
-        if(gotRoll.size)fail(`corr rollup: ${gotRoll.size} extra cells in ${prefix}`);
-        rollCells+=wanted;
-    }
-    if(!bad)ok(`corr_lang2 parity across ${checked} groups`);
-    if(!rollBad)ok(`corr clade rollup reconstruction matches old corr (${rollCells} cells)`);
-
-}
-
-// ---- 9. concepts ----------------------------------------------------------
+// ---- 7. concepts ----------------------------------------------------------
 
 {
 
@@ -336,7 +265,7 @@ const ctx = {
 
 }
 
-// ---- 10. per-language lex order + derivation + meta ------------------------
+// ---- 8. per-language lex order + derivation + meta ------------------------
 
 {
 	const langs = oldDb.prepare('SELECT rowid AS rid, id FROM languages').all();
@@ -374,7 +303,7 @@ const ctx = {
 	ok('meta counts parity');
 }
 
-// ---- 11. entries default page via the partial index ------------------------
+// ---- 9. entries default page via the partial index ------------------------
 
 {
 	const want = oldDb
@@ -401,7 +330,7 @@ const ctx = {
 	ok('entries default page parity (partial index usable)');
 }
 
-// ---- 12. per-reference lex order + language rollup -------------------------
+// ---- 10. per-reference lex order + language rollup -------------------------
 
 {
 
@@ -431,7 +360,7 @@ const ctx = {
 
 }
 
-// ---- 13. structured article-text dictionaries ------------------------------
+// ---- 11. structured article-text dictionaries ------------------------------
 
 {
 

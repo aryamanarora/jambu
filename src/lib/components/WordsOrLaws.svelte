@@ -1,10 +1,10 @@
 <script module lang="ts">
-	export const SOUNDS = 'Sound changes';
+	export const LAWS = 'Sound laws';
 </script>
 
 <script lang="ts">
-	// The main part of the page of a word or a language: its words, or what became of their sounds. Where
-	// there is both, one switch leads from one to the other, and the choice holds for the next page too.
+	// The main part of the page of a word or a language: its words, or the sound laws that lead to them.
+	// Where there is both, one switch leads from one to the other, and the choice holds for the next page too.
 	import type { Snippet } from 'svelte';
 	import { folds } from '$lib/prefs.svelte';
 
@@ -19,18 +19,18 @@
 		id?: string;
 		/** what stands there where there is nothing to choose */
 		title?: string;
-		/** there are sound changes too */
+		/** there is something to say about sound laws too */
 		both?: boolean;
-		onswitch?: (sounds: boolean) => void;
+		onswitch?: (laws: boolean) => void;
 		/** at the other end of the line */
 		tools?: Snippet;
-		children: Snippet<[sounds: boolean]>;
+		children: Snippet<[laws: boolean]>;
 	} = $props();
 
-	const sounds = $derived(both && folds.open(SOUNDS));
+	const laws = $derived(both && folds.open(LAWS));
 	function show(on: boolean) {
-		if (on === sounds) return;
-		folds.keep(SOUNDS, on);
+		if (on === laws) return;
+		folds.keep(LAWS, on);
 		onswitch?.(on);
 	}
 </script>
@@ -38,14 +38,14 @@
 <section class="map-below" {id}>
 	<header>
 		{#if both}
-			<h2><button aria-pressed={!sounds} onclick={() => show(false)}>Words</button></h2>
-			<h2><button aria-pressed={sounds} onclick={() => show(true)}>{SOUNDS}</button></h2>
+			<h2><button aria-pressed={!laws} onclick={() => show(false)}>Words</button></h2>
+			<h2><button aria-pressed={laws} onclick={() => show(true)}>{LAWS}</button></h2>
 		{:else}
 			<h2>{title}</h2>
 		{/if}
 		{@render tools?.()}
 	</header>
-	{@render children(sounds)}
+	{@render children(laws)}
 </section>
 
 <style>

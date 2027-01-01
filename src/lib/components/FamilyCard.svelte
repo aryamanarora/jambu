@@ -4,8 +4,8 @@
 	import type { FamilyWord } from '$lib/family';
 	import { cognatesetParts, md, safe } from '$lib/render';
 	import type { TextDates } from '$lib/types';
+	import type { Laws } from '$lib/wordLaws';
 	import type { PageLanguage } from '$lib/wordPage';
-	import Alignment from './Alignment.svelte';
 	import Card from './Card.svelte';
 	import EarliestText from './EarliestText.svelte';
 	import FormWord from './FormWord.svelte';
@@ -16,6 +16,7 @@
 		words,
 		language,
 		place,
+		laws,
 		texts,
 		anchor,
 		onclose
@@ -24,6 +25,8 @@
 		language: PageLanguage;
 		/** the name of a dialect, if they are the words of one */
 		place?: string;
+		/** how sound laws lead to these words, if they can */
+		laws?: Promise<Laws>;
 		/** the texts that old words are cited from, by the ids of the words */
 		texts?: Map<string, TextDates> | null;
 		anchor: HTMLElement;
@@ -46,7 +49,7 @@
 		</span>
 	{/snippet}
 	<ul>
-		{#each words as { lemma, kind, segs } (lemma.id)}
+		{#each words as { lemma, kind } (lemma.id)}
 			{@const { code, label } = cognatesetParts(lemma.cognateset)}
 			<li>
 				<a class="lemma" href="{base}/entries/{lemma.id}"><FormWord word={lemma.word} references={lemma.references} ocr={lemma.ocr} /></a>
@@ -61,7 +64,10 @@
 							>{/each}
 					</div>
 				{/if}
-				{#if segs.length}<Alignment {segs} />{/if}
+				{#await laws then laws}
+					{@const tested = laws?.lab?.of(lemma.id) ?? []}
+					{#if laws && tested.length}<laws.WordSteps {tested} />{/if}
+				{:catch}{/await}
 				{#if lemma.notes}<div class="markdown notes">{@html md(lemma.notes)}</div>{/if}
 				{#if texts?.get(lemma.id)?.texts[0].to != null}
 					<div><span class="muted">Earliest text cited:</span> <EarliestText dates={texts.get(lemma.id)} /></div>

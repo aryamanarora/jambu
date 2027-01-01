@@ -1,17 +1,16 @@
 <script lang="ts">
-	// The lines between languages: how alike all of them are, by what became of old sounds, by the origins
-	// of their everyday words or by the old words that live on in them. Then the sounds and meanings that
-	// draw the clearest lines, each on a small map, and all languages as a list.
+	// The lines between languages: how alike all of them are, by their sound laws, by the origins of their
+	// everyday words or by the old words that live on in them. Then the laws and meanings that draw the
+	// clearest lines, each on a small map, a table of all laws, and all languages as a list.
 	import { addressedSearch } from '$lib/addressedSearch.svelte';
 	import FieldSearch, { type Field } from '$lib/components/FieldSearch.svelte';
+	import IsoglossLaws from '$lib/components/IsoglossLaws.svelte';
 	import IsoglossLines from '$lib/components/IsoglossLines.svelte';
 	import IsoglossList from '$lib/components/IsoglossList.svelte';
 	import IsoglossMap from '$lib/components/IsoglossMap.svelte';
-	import IsoglossSounds from '$lib/components/IsoglossSounds.svelte';
 	import QueryError from '$lib/components/QueryError.svelte';
 	import { OLD_LANGUAGES } from '$lib/isoglosses';
-	import { IsoglossView, WAYS, type IsoglossSearch } from '$lib/isoglossView.svelte';
-	import { readPlaced } from '$lib/language';
+	import { IsoglossView, LAW_FAMILIES, WAYS, type IsoglossSearch } from '$lib/isoglossView.svelte';
 
 	const view = new IsoglossView();
 	$effect(() => void view.load());
@@ -24,23 +23,23 @@
 
 	const families = $derived.by(() => {
 		if (by === 'words') return [{ value: '', text: 'All families' }, ...['Indo-Aryan', 'Dravidian', 'Munda'].map((value) => ({ value, text: value === 'Munda' ? 'Munda and Nihali' : value }))];
-		return OLD_LANGUAGES.filter(({ sounds }) => sounds || by === 'old').map(({ family }) => ({ value: family === 'Indo-Aryan' ? '' : family, text: family }));
+		const names = by === 'old' ? OLD_LANGUAGES.map(({ family }) => family) : LAW_FAMILIES;
+		return names.map((family) => ({ value: family === 'Indo-Aryan' ? '' : family, text: family }));
 	});
 	const languages = $derived(
 		view.units.map(({ id, name }) => ({ value: id, text: name })).sort((a, b) => (view.grouped ? 0 : a.text.localeCompare(b.text)))
 	);
-	/** k-, -k- and -k beside each other */
-	const sounds = $derived(
-		view.features
-			.map(({ name }) => ({ name, ...readPlaced(name) }))
-			.sort((a, b) => a.sound.localeCompare(b.sound) || a.at - b.at)
-			.map(({ name }) => ({ value: name, text: name }))
-	);
+	/** those that set languages of today apart, and the chosen one, by their times */
+	const laws = $derived.by(() => {
+		const offered = new Set(view.lines.map(({ feature }) => feature));
+		if (view.feature) offered.add(view.feature);
+		return view.stages.flatMap(({ name, features }) => features.filter((feature) => offered.has(feature)).map((feature) => ({ value: feature.id, text: feature.name, group: name })));
+	});
 	const fields = $derived<(Field & { key: keyof IsoglossSearch })[]>([
 		{ key: 'by', label: 'Compared by', choices: Object.entries(WAYS).map(([value, text]) => ({ value, text })), always: true },
 		{ key: 'in', label: 'Languages', choices: families, always: true },
 		{ key: 'language', label: 'Closest to', choices: [{ value: '', text: view.grouped ? 'Choose a group' : 'Choose a language' }, ...languages] },
-		...(by === '' ? [{ key: 'sound' as const, label: `${view.old.name} sound`, choices: [{ value: '', text: 'Choose a sound' }, ...sounds] }] : []),
+		...(by === '' ? [{ key: 'law' as const, label: 'Sound law', choices: [{ value: '', text: 'Choose a law' }, ...laws] }] : []),
 		...(view.hasGroups
 			? [
 					{
@@ -78,12 +77,12 @@
 	<title>Isoglosses — Jambu</title>
 	<meta
 		name="description"
-		content="The lines between the languages of South Asia, on maps: what became of old sounds in each of them, which old words their everyday words come from, and which languages are closest to each other."
+		content="The lines between the languages of South Asia, on maps: which sound laws each of them has, which old words their everyday words come from, and which languages are closest to each other."
 	/>
 </svelte:head>
 
 <div class="page-strip">
-	<FieldSearch label="Choose what the map shows" {fields} bind:values={() => ({ ...view.search, language: own ? view.search.language : '' }), find} />
+	<FieldSearch label="Choose what the map shows" {fields} bind:values={() => ({ ...view.search, language: own ? view.search.language : '', law: view.feature?.id ?? '' }), find} />
 </div>
 
 <article data-sveltekit-preload-data="tap">
@@ -92,24 +91,22 @@
 		<p class="facts">
 			{#if view.complete && view.units.length}
 				{count(living, view.grouped ? 'group' : 'language')},
-				{#if by === 'old'}{count(view.oldWords, 'old word')}{:else}{count(view.features.length, by ? 'meaning' : 'sound')}{/if}
+				{#if by === 'old'}{count(view.oldWords, 'old word')}{:else}{count(view.features.length, by ? 'meaning' : 'sound change')}{/if}
 			{/if}
 		</p>
 		<p class="definition">
 			{#if view.feature}
-				{@const { sound, at } = readPlaced(view.feature.name)}
-				What became of <span class="word-text">{sound}</span>
-				{['at the start', 'in the middle', 'at the end'][at]} of {view.old.name} words.
+				In colour: the languages that have this sound law.
 			{:else if own}
 				{#if by === 'old'}The stronger the purple, the more often an old word that lives on in {own} lives on there too.
 				{:else if by}The darker the land, the more everyday words come from the same old ones as in {own}.
-				{:else}The darker the land, the more {view.old.name} sounds became the same as in {own}.{/if}
+				{:else}The darker the land, the more sound changes the language shares with {own}.{/if}
 			{:else if by === 'old'}
 				The closer two colours, the more often the same {view.old.name} words live on in both.
 			{:else if by}
 				The closer two colours, the more everyday words both have from the same old ones.
 			{:else}
-				The closer two colours, the more {view.old.name} sounds became the same in both.
+				The closer two colours, the more sound changes the two languages share.
 			{/if}
 		</p>
 	</div>
@@ -121,7 +118,7 @@
 		<p class="map-below waiting" aria-busy="true"><span class="muted">Fetching the comparison…</span></p>
 	{:else}
 		{#if view.lines.length}<IsoglossLines {view} />{/if}
-		{#if !by}<IsoglossSounds {view} />{/if}
+		{#if !by}<IsoglossLaws {view} />{/if}
 		<IsoglossList {view} {find} />
 	{/if}
 </article>

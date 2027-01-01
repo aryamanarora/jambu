@@ -1,51 +1,35 @@
 <script lang="ts">
-	// The head of a word's page: the word, sound by sound, what it means and where it comes from.
+	// The head of a word's page: the word, what it means and where it comes from.
 	import { base } from '$app/paths';
 	import { devanagari } from '$lib/devanagari';
-	import { cutWord } from '$lib/family';
-	import type { FamilyView } from '$lib/familyView.svelte';
-	import type { AlignSeg, AlternateEtymon, AncestorRef } from '$lib/query';
+	import type { AlternateEtymon, AncestorRef } from '$lib/query';
 	import { entryNumber, relationLabel, safe, striptags } from '$lib/render';
 	import { tagCategory } from '$lib/tags';
 	import type { TextDates } from '$lib/types';
 	import type { PageEntry, PageWord } from '$lib/wordPage';
-	import Alignment from './Alignment.svelte';
 	import EarliestText from './EarliestText.svelte';
 	import FormWord from './FormWord.svelte';
 	import Tags from './Tags.svelte';
 
 	let {
 		entry,
-		view,
 		ancestry,
 		alternates,
 		variants,
-		changes,
 		cited
 	}: {
 		entry: PageEntry;
-		view: FamilyView | null;
 		/** what it comes from, the nearest first */
 		ancestry: AncestorRef[][];
 		/** other origins that somebody has proposed */
 		alternates: AlternateEtymon[];
 		variants: PageWord[];
-		/** its own sounds beside those of the word that it comes from */
-		changes: AlignSeg[];
 		/** the texts that dictionaries cite it from, the earliest first */
 		cited?: TextDates;
 	} = $props();
 
 	const word = $derived(striptags(entry.word));
-	const starred = $derived(/^\*/.test(word));
-	/** the word cut into the sounds that its descendants are compared with */
-	const letters = $derived.by(() => {
-		if (!view?.aligned) return null;
-		const { sounds } = view.family;
-		const pieces = cutWord(word.replace(/^\*/, ''), sounds.map(({ seg }) => seg.replace(/^\*/, '')));
-		return pieces && pieces.map((text, i) => ({ text, idx: sounds[i].idx }));
-	});
-	const sanskrit = $derived(!starred && /^(Sk|Indo-Aryan)$/.test(entry.language_id) ? devanagari(word) : null);
+	const sanskrit = $derived(!/^\*/.test(word) && /^(Sk|Indo-Aryan)$/.test(entry.language_id) ? devanagari(word) : null);
 	const number = $derived(entryNumber(entry.id));
 	const label = $derived(relationLabel(entry).replace('Reflex of', 'From'));
 	/** a language is named where it is not that of the word before */
@@ -86,11 +70,7 @@
 
 <div class="map-head">
 	<h1 class="headword">
-		{#if letters}{#if starred}*{/if}{#each letters as { text, idx } (idx)}{#if text}<button
-						aria-pressed={view?.by === 'sound' && view.sound === idx}
-						title="What became of this sound"
-						onclick={() => view?.press(idx)}>{text}</button
-					>{/if}{/each}{#if entry.ocr}<FormWord word="" ocr />{/if}{:else if !word}<span class="none">No headword</span>{:else}<FormWord word={entry.word} ocr={entry.ocr} />{/if}{#if entry.native || sanskrit}<span class="script" lang={sanskrit ? 'sa' : undefined}
+		{#if word}<FormWord word={entry.word} ocr={entry.ocr} />{:else}<span class="none">No headword</span>{/if}{#if entry.native || sanskrit}<span class="script" lang={sanskrit ? 'sa' : undefined}
 				>{entry.native || sanskrit}</span
 			>{/if}
 	</h1>
@@ -128,7 +108,6 @@
 				{#if listedTexts.length < texts.length}<button class="more" onclick={() => (allTexts = true)}>and {texts.length - listedTexts.length} more</button>{/if}
 			</p>
 		{/if}
-		{#if changes.length}<Alignment segs={changes} />{/if}
 	</div>
 </div>
 
@@ -138,18 +117,6 @@
 		line-height: 1.25;
 		letter-spacing: 0;
 		overflow-wrap: anywhere;
-	}
-	.headword button {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--ink);
-		font: inherit;
-		cursor: pointer;
-	}
-	.headword button:hover,
-	.headword button[aria-pressed='true'] {
-		color: var(--accent);
 	}
 	.headword :global(.ocr-badge) {
 		font-size: 1rem;

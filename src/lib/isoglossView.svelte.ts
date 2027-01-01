@@ -1,11 +1,11 @@
 /**
  * isoglossView.svelte.ts — what is chosen on the page of the isoglosses: how the languages are compared
- * and which of them, and one language, group or sound among them. The map with its key, the small maps,
- * the table of sounds and the lists go by the same choices.
+ * and which of them, and one language, group or sound law among them. The map with its key, the small
+ * maps, the table of laws and the lists go by the same choices.
  */
 import { base } from '$app/paths';
 import type { Searched } from './addressedSearch.svelte';
-import { FAMILIES, familyOf, groupName } from './branches';
+import { FAMILIES, familyOf, groupColours, groupName } from './branches';
 import { CLADE_ORDER } from './clades';
 import { conditionalOdds, couplingModel } from './coupling';
 import {
@@ -23,6 +23,7 @@ import {
 	type PackedComparison
 } from './isoglosses';
 import { shadesOf } from './language';
+import { LAW_INDEX, lawFolder } from './laws/folder';
 import { bordersFor } from './mapPaint';
 import { once } from './once';
 import { packedFile, pageFile } from './pageFiles';
@@ -31,12 +32,12 @@ import type { LanguageListRow } from './types';
 import { fieldsFrom, fieldsQuery } from './urlParams';
 
 /** By what the languages are compared. */
-export const WAYS = { '': 'Sound changes', words: 'Everyday words', old: 'Reflexes' };
+export const WAYS = { '': 'Sound laws', words: 'Everyday words', old: 'Reflexes' };
 
-const NOTHING = { by: '', in: '', language: '', sound: '', became: '', areas: '', old: '', least: '' };
+const NOTHING = { by: '', in: '', language: '', law: '', areas: '', old: '', least: '' };
 export type IsoglossSearch = typeof NOTHING;
-/** Stands in the address for a sound that is lost. */
-export const LOST = '∅';
+/** The families whose languages can be compared by their sound laws. */
+export const LAW_FAMILIES = OLD_LANGUAGES.filter(({ laws }) => laws && (!LAW_INDEX || laws in LAW_INDEX)).map(({ family }) => family);
 
 /** What the model of the old words says about a language with fewer of them is mostly chance. Of the small
  *  families not so many are known. */
@@ -47,9 +48,13 @@ const FEW = 1000;
 const MOST = 200;
 /** a language or group with a colour of its own, as a part of all: it can be compared with so many */
 const KNOWN = 1 / 3;
+/** the colours of a language that does not have a change */
+const WITHOUT = { fill: '--a0', ink: '--muted' };
 /** The shades for the model: from how many times the odds on. */
 export const ODDS = [1.25, 2, 4];
 export const MAPS = 12;
+/** A law that can be seen on fewer words of each language draws no line that is worth a map. */
+const SEEN = 20;
 
 const files = new Map<string, () => Promise<unknown>>();
 function fetched<T>(name: string, ask: () => Promise<T>): Promise<T> {
@@ -57,7 +62,10 @@ function fetched<T>(name: string, ask: () => Promise<T>): Promise<T> {
 	return files.get(name)!() as Promise<T>;
 }
 const fetchComparison = (name: string) =>
-	fetched(name, async () => unpackComparison(await packedFile<PackedComparison>(`isoglosses/${name}.bin`)));
+	fetched(name, async () => {
+		const file = name === EVERYDAY_WORDS ? `isoglosses/${name}.bin` : `${await lawFolder(name)}/compared.bin`;
+		return unpackComparison(await packedFile<PackedComparison>(file));
+	});
 const fetchModel = (id: string) => fetched(`model ${id}`, () => getIsoglossData(id));
 
 /** What has a colour of its own on the map: a language, or a group of them. */
@@ -85,8 +93,8 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 	hot = $state<string | null>(null);
 	/** how many small maps are open */
 	maps = $state(MAPS);
-	/** all the sounds of the table are shown, the rare groups of them too */
-	everySound = $state(false);
+	/** all changes stand in the table, also those that can be seen on few words or are the same in all languages */
+	everyLaw = $state(false);
 
 	/** Fetches what the choices need. */
 	async load() {
@@ -109,9 +117,9 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 
 	/** '' for all of them, which can only be compared by their everyday words */
 	family = $derived(this.search.in || (this.search.by === 'words' ? '' : 'Indo-Aryan'));
-	/** the language that the old words and sounds are from */
+	/** the language that the old words are from and the laws start with */
 	old = $derived(OLD_LANGUAGES.find(({ family }) => family === this.family) ?? OLD_LANGUAGES[0]);
-	#file = $derived(this.search.by === 'words' ? EVERYDAY_WORDS : this.old.id);
+	#file = $derived(this.search.by === 'words' ? EVERYDAY_WORDS : this.search.by === 'old' ? this.old.id : this.old.laws);
 	comparison = $derived(this.search.by === 'old' ? null : (this.#comparisons[this.#file] ?? null));
 	model = $derived(this.search.by === 'old' ? (this.#models[this.#file] ?? null) : null);
 	get complete() {
@@ -200,7 +208,7 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 		const like = partOf(this.comparison.like, this.compared.map(({ place }) => place));
 		return this.grouped ? likeGroups(like, this.compared.map(({ id }) => this.unitOf.get(id) ?? -1), units.length) : like;
 	});
-	/** how many old words or meanings tell how close two units are; for a comparison of languages alone */
+	/** how many meanings tell how close two units are, or how many changes both have; for a comparison of languages alone */
 	common(a: number, b: number): number {
 		return this.comparison!.common[this.compared[a].place][this.compared[b].place];
 	}
@@ -256,14 +264,23 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 	}
 	coupling = (value: number): string => `${value <= -0.005 ? '−' : '+'}${Math.abs(value).toFixed(2)}`;
 
-	// ---- one sound, and the lines that each sound or meaning draws -----------------------------
+	// ---- one law, and the lines that each law or meaning draws -----------------------------------
 
 	features = $derived(this.comparison?.features ?? []);
-	feature = $derived(this.search.by === '' ? (this.features.find(({ name }) => name === this.search.sound) ?? null) : null);
-	/** what became of the sound, each with its languages on the map */
+	/** the changes by their times */
+	stages = $derived((this.comparison?.stages ?? []).map(({ name, date, from }, i, all) => ({ name, date, features: this.features.slice(from, all[i + 1]?.from) })));
+	feature = $derived(this.search.by === '' ? (this.features.find(({ outcomes }) => this.search.law && outcomes.some(({ id }) => id === this.search.law)) ?? null) : null);
+	/** the change under each of its conditions, and last that a language does not have it, each with its languages on the map */
 	groups = $derived(this.feature ? this.groupsOf(this.feature) : []);
 	groupsOf(feature: Feature) {
-		return groupsOf(feature, this.onMap.map(({ place }) => place));
+		const groups = groupsOf(feature, this.onMap.map(({ place }) => place));
+		return this.search.by ? groups : groups.sort((a, b) => a.outcome - b.outcome);
+	}
+	/** The colours of what a language has. The first is that of the change as most languages have it, or of the most widespread origin. */
+	coloursOf(feature: Feature): (outcome: number) => { fill: string; ink: string } {
+		if (!this.search.by) return (outcome) => (feature.outcomes[outcome].id ? groupColours(outcome) : WITHOUT);
+		const place = new Map(this.groupsOf(feature).map(({ outcome }, i) => [outcome, i]));
+		return (outcome) => groupColours(place.get(outcome)!);
 	}
 
 	#neighbours = $derived(bordersFor(this.onMap).map(({ between }) => between));
@@ -271,36 +288,38 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 	ownPlace = $derived(this.grouped || this.chosen < 0 ? -1 : (this.compared[this.chosen]?.place ?? -1));
 	/** what each language on the map has: its usual outcome, or whether that is the same as in the chosen one */
 	#valuesOf(feature: Feature): (number | null)[] | null {
-		const own = this.ownPlace < 0 ? null : feature.cells[this.ownPlace]?.to[0][0];
+		const own = this.ownPlace < 0 ? null : feature.cells[this.ownPlace]?.outcome;
 		if (own === undefined) return null;
 		return this.onMap.map(({ place }) => {
-			const outcome = feature.cells[place]?.to[0][0] ?? null;
+			const outcome = feature.cells[place]?.outcome ?? null;
 			return outcome === null || own === null ? outcome : Number(outcome === own);
 		});
 	}
-	/** all sounds or meanings, those with the clearest lines first */
-	lines = $derived(clearest(this.features, (feature) => this.#valuesOf(feature), this.#neighbours));
+	#often({ cells }: Feature): boolean {
+		return !!this.search.by || this.onMap.some(({ place }) => cells[place]!.words >= SEEN);
+	}
+	/** all changes or meanings that draw a line between languages, those with the clearest ones first */
+	lines = $derived(clearest(this.features.filter((feature) => this.#often(feature)), (feature) => this.#valuesOf(feature), this.#neighbours));
 
 	// ---- the address -------------------------------------------------------------------------
 
 	get searching() {
-		return !!(this.search.language || this.search.sound);
+		return !!(this.search.language || this.search.law);
 	}
-	/** A search has either a language or a sound, and another comparison has others to choose from. */
+	/** A search has either a language or a law, and another comparison has others to choose from. */
 	ask(search: IsoglossSearch) {
 		const next = { ...NOTHING, ...search }; // Clear leaves out what is no field
 		const changed = (...keys: (keyof IsoglossSearch)[]) => keys.some((key) => next[key] !== this.search[key]);
 		const clear = (...keys: (keyof IsoglossSearch)[]) => keys.forEach((key) => (next[key] = ''));
 		if (changed('by')) {
 			clear('areas', 'old', 'least');
-			if (!['Dravidian', 'Munda'].includes(next.in)) clear('in'); // the others are not in each of the comparisons
+			if (!LAW_FAMILIES.slice(1).includes(next.in)) clear('in'); // the others are not in each of the comparisons
 			if ([next.by, this.search.by].includes('old')) clear('language'); // it goes by groups
 		}
 		if (changed('in')) clear('least'); // the usual number is another one
 		if (changed('in', 'areas')) clear('language');
-		if (changed('by', 'in', 'language')) clear('sound');
-		else if (changed('sound')) clear('language');
-		if (changed('sound')) clear('became');
+		if (changed('by', 'in', 'language')) clear('law');
+		else if (changed('law')) clear('language');
 		this.search = next;
 		this.maps = MAPS;
 	}
@@ -319,7 +338,7 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 		this.maps = MAPS;
 	}
 	place() {
-		return { search: this.search, maps: this.maps, everySound: this.everySound, y: Math.round(scrollY) };
+		return { search: this.search, maps: this.maps, everyLaw: this.everyLaw, y: Math.round(scrollY) };
 	}
 	back({ y: _, ...place }: Place) {
 		Object.assign(this, place);

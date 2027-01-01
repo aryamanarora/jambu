@@ -77,8 +77,6 @@ differences between sorted values, zigzag marks a signed first value):
   comparisons  key of the word whose article they are printed in → cross-family comparisons, with
              what lists show of both words
   compared   key of the other word → the key in comparisons
-  alignment  rid → varints of align_pair ids, one per aligned segment
-  corr_langs  which languages have aligned words for each ancestor language
   root_langs  per ancestor language, for each of its headwords that has no origin itself: how many
              languages have a reflex of it, then which
   spellings  (loose spelling, headword) → what a search box shows of the headword's descendants that
@@ -91,8 +89,8 @@ differences between sorted values, zigzag marks a signed first value):
 The last few tables above and texts have several rows per word: key = rid * 4096 + n. All of a
 word's rows in every table can so be located without reading anything first.
 
-Tags, references, cognate sets and aligned pairs are numbered by how much they are used, so the
-first few pages of those tables are enough for most words; the packer sends them with every visit.
+Tags, references and cognate sets are numbered by how much they are used, so the first few pages
+of those tables are enough for most words; the packer sends them with every visit.
 """
 from __future__ import annotations
 
@@ -432,17 +430,6 @@ CREATE TABLE comparisons (
     compared_id TEXT NOT NULL, compared_word TEXT, compared_gloss TEXT, compared_lang_rid INTEGER
 );
 CREATE TABLE compared (key INTEGER PRIMARY KEY, comparison INTEGER NOT NULL);
-CREATE TABLE alignment (rid INTEGER PRIMARY KEY, segs BLOB NOT NULL);
-CREATE TABLE align_pair (
-    id INTEGER PRIMARY KEY, etymon TEXT NOT NULL, reflex TEXT NOT NULL, change TEXT NOT NULL
-);
-CREATE TABLE corr_seg (
-    proto_rid INTEGER NOT NULL, seg TEXT NOT NULL, total INTEGER NOT NULL,
-    PRIMARY KEY (proto_rid, seg)
-) WITHOUT ROWID;
-CREATE TABLE corr_langs (
-    proto_rid INTEGER NOT NULL, lang_rid INTEGER NOT NULL, PRIMARY KEY (proto_rid, lang_rid)
-) WITHOUT ROWID;
 CREATE TABLE root_langs (family_rid INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE spellings (
     spelling TEXT NOT NULL, rid INTEGER NOT NULL, word TEXT NOT NULL, lang_rid INTEGER NOT NULL,
@@ -1030,38 +1017,7 @@ def build(source: str, target: str) -> None:
         many(f"INSERT INTO {table} VALUES (?,?)", (r for k in sorted(lists) for r in list_rows(k, lists[k])))
     log(f"{len(attested):,} words cited from {len(cited_texts)} texts")
 
-    # 14. Sound alignments. A cell was a (pair, neighbours) id; the neighbours are simply the
-    #     segments next to it, so only the pair is kept.
-    cells = read_varints(src.execute("SELECT data FROM cells").fetchone()[0])
-    pair_of_cell = cells[0::2]
-    aligned = sorted(
-        (rid_of[form], [pair_of_cell[c - 1] for c in read_varints(segs)])
-        for form, segs in src.execute("SELECT form_rid, segs FROM alignment")
-    )
-    pair_uses: Counter[int] = Counter()
-    for _, pairs_ in aligned:
-        pair_uses.update(pairs_)
-    symbols = dict(src.execute("SELECT id, value FROM symbols"))
-    old_pairs = {
-        id_: [symbols[sid] for sid in sids]
-        for id_, *sids in src.execute("SELECT id, etymon_sid, reflex_sid, change_sid FROM align_pair ORDER BY id")
-    }
-    pair_id = by_use(pair_uses, old_pairs)
-    many("INSERT INTO align_pair VALUES (?,?,?,?)", ((new, *old_pairs[old]) for old, new in pair_id.items()))
-    many(
-        "INSERT INTO corr_seg VALUES (?,?,?)",
-        (
-            (proto, symbols[sid], total)
-            for proto, sid, total in src.execute("SELECT proto_rid, etymon_sid, total FROM corr_seg")
-        ),
-    )
-    many("INSERT INTO alignment VALUES (?,?)", ((r, varints(pair_id[p] for p in ps)) for r, ps in aligned))
-    many(
-        "INSERT INTO corr_langs VALUES (?,?)",
-        src.execute("SELECT DISTINCT proto_rid, lang_rid FROM corr_lang2 ORDER BY 1, 2"),
-    )
-    log(f"{len(aligned):,} alignments stored")
-
+    # 14. How many languages have a word from each headword of an ancestor language, and which.
     reflex_langs: dict[int, set[int]] = defaultdict(set)
     for rid in range(1, n + 1):
         if flags_of[rid] & 7 == REL_REFLEX and not origin_of[origin_of[rid]]:

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// All words of a language as in a dictionary, in columns: the word, its meaning, and the older word
-	// that it comes from. Beside their title stands the way to its sound laws.
+	// that it comes from. Or else its sound laws, which run on these words.
 	import { base } from '$app/paths';
 	import { languageAlone } from '$lib/branches';
 	import { tellsOrigin, type LexiconWord, type Order, type Placed, type Row } from '$lib/language';
@@ -8,18 +8,19 @@
 	import { getWordsByRow } from '$lib/query';
 	import type { Lemma } from '$lib/types';
 	import Card from './Card.svelte';
+	import LanguageLaws from './LanguageLaws.svelte';
 	import QueryError from './QueryError.svelte';
 	import SortedBy from './SortedBy.svelte';
 	import WordColumns from './WordColumns.svelte';
 	import WordRecord from './WordRecord.svelte';
-	import WordsOrSounds from './WordsOrSounds.svelte';
+	import WordsOrLaws from './WordsOrLaws.svelte';
 
 	let {
 		view,
 		laws
 	}: {
 		view: LanguageView;
-		/** the language that the page of sound laws opens at, '' if there are none yet */
+		/** the language at which the page of all sound laws opens, '' if there are none yet */
 		laws: string;
 	} = $props();
 	const { kinds, language } = $derived(view.page);
@@ -66,17 +67,19 @@
 	</div>
 {/snippet}
 
-<WordsOrSounds
+<WordsOrLaws
 	id="lexicon"
+	both={!!laws && !view.searching}
 	title={view.searching && view.lexicon ? `${view.count.toLocaleString('en')} of ${count(view.total, 'word')}` : undefined}
 >
 	{#snippet tools()}
 		{#if view.searching}<a class="beside" href={view.link()}>Show all</a>
-		{:else if laws}<a class="beside" href="{base}/laws?lang={encodeURIComponent(laws)}">Its sound laws</a>
-		{:else if inherits}<span class="beside muted">No sound laws yet</span>{/if}
+		{:else if !laws && inherits}<span class="beside muted">No sound laws yet</span>{/if}
 	{/snippet}
-	{#snippet children()}
-		{#if view.failure}
+	{#snippet children(shown)}
+		{#if shown}
+			<LanguageLaws {view} {laws} />
+		{:else if view.failure}
 			<QueryError error={view.failure} />
 		{:else if !view.lexicon}
 			<p class="muted waiting" aria-busy="true">Fetching the words…</p>
@@ -97,7 +100,7 @@
 			{/if}
 		{/if}
 	{/snippet}
-</WordsOrSounds>
+</WordsOrLaws>
 
 {#if open}
 	{@const { row, words, anchor } = open}

@@ -8,8 +8,9 @@
  * LAWS is the compact database, which holds the files of sound_laws/ in moli-mandala/data, or that
  * folder itself, to try a changed law before it is in the database. The browser runs the laws on the
  * words by itself (src/lib/laws/); only the search for the reasons of some ten thousand exceptions
- * takes long enough to be done here. OUT/index.json names the current folder of each family, and its
- * languages that have laws.
+ * takes long enough to be done here, and the comparison of all languages of a family by their laws,
+ * for the page of the isoglosses. OUT/index.json names the current folder of each family, its
+ * languages that have laws, and the languages of the dictionary that these lead from and to.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -20,16 +21,18 @@ import { deflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { decodeIdChunk, readVarints, RELATION, REL_REFLEX, REL_VARIANT } from '../src/lib/dbCodec.ts';
+import { compareByLaws, OLD_LANGUAGES, packComparison } from '../src/lib/isoglosses.ts';
 import { family } from '../src/lib/laws/classes.ts';
+import { changesOf, keepBest, seenIn } from '../src/lib/laws/compared.ts';
 import { slots } from '../src/lib/laws/explain.ts';
-import { packGiven, packHead, packWord } from '../src/lib/laws/files.ts';
-import { Lab } from '../src/lib/laws/lab.ts';
+import { packGiven, packHead, packWord, tell } from '../src/lib/laws/files.ts';
+import { Lab, addOlder } from '../src/lib/laws/lab.ts';
 import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { headOf, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
-import { account, packVerdict } from '../src/lib/laws/verdict.ts';
+import { account, olderIn, packVerdict } from '../src/lib/laws/verdict.ts';
 
 /** Laws ready to run, and what is wrong with them. */
 function readLaws(info, text) {
@@ -43,7 +46,7 @@ function readLaws(info, text) {
 	return { fam, file, errors };
 }
 
-/** How many words are regular, and for each of the others its account in short. */
+/** How many words are regular, for each of the others its account in short, and the old words on which each law can be seen. */
 function test(info, text, id, words) {
 	const { fam, file } = readLaws(info, text);
 	const language = info.languages.find((l) => l.id === id);
@@ -56,13 +59,21 @@ function test(info, text, id, words) {
 		regular++;
 		return '';
 	});
-	return { regular, why };
+	const best = new Map(), seen = new Map();
+	for (const word of words) keepBest(best, lab, word);
+	for (const [{ place }, one] of best) for (const { id } of seenIn(lab, one)) (seen.get(id) ?? seen.set(id, []).get(id)).push(place);
+	return { regular, why, seen };
+}
+
+/** The laws of each language, ready to run. */
+function labsOf(info, text) {
+	const { fam, file } = readLaws(info, text);
+	return new Map(info.languages.map(({ id, name, make }) => [id, new Lab(make(id, name, fam), lawsOf(file, id))]));
 }
 
 /** Reads each of these old words in the way with which the laws give a word of the most languages. */
 function decide(info, text, open) {
-	const { fam, file } = readLaws(info, text);
-	const labs = new Map(info.languages.map(({ id, name, make }) => [id, new Lab(make(id, name, fam), lawsOf(file, id))]));
+	const labs = labsOf(info, text);
 	for (const [head, words] of open) {
 		let most = -1, best;
 		for (const way of waysToRead(head.source, words.map(([lang, w]) => [lang, w.whole]))) {
@@ -89,10 +100,13 @@ if (!isMainThread) {
 async function main(laws, site, out) {
 	const files = lawFiles(laws);
 	// what the data says about single words: the reason for an exception, and the old form that one continues
-	const given = new Map(csv(files.get('exceptions.csv') ?? '').map((x) => [x.Form_ID, { kind: x.Kind, note: x.Note, by: x.By, date: x.Date }]));
+	const reason = (x) => ({ kind: x.Kind, note: x.Note, by: x.By, date: x.Date });
+	const given = new Map(csv(files.get('exceptions.csv') ?? '').map((x) => [x.Form_ID, reason(x)]));
 	const old = new Map(csv(files.get('old-forms.csv') ?? '').map((x) => [x.Form_ID, { form: x.Old_Form, name: x.Name }]));
+	// and about old words, for all later ones: a reason for the exceptions, and another form on which several languages agree
+	const entries = new Map(csv(files.get('entries.csv') ?? '').map((x) => [x.Entry, { ...(x.Kind && { given: reason(x) }), ...(x.Old_Form && { old: { form: x.Old_Form, name: '' } }) }]));
 	const dictionary = await openDictionary(site);
-	const unused = new Map([['exceptions.csv', new Set(given.keys())], ['old-forms.csv', new Set(old.keys())]]);
+	const unused = new Map([['exceptions.csv', new Set(given.keys())], ['old-forms.csv', new Set(old.keys())], ['entries.csv', new Set(entries.keys())]]);
 	const index = {};
 	for (const family of FAMILIES) {
 		const text = files.get(family.id + '.laws');
@@ -112,14 +126,24 @@ async function main(laws, site, out) {
 		}
 		if (open) console.log(`${info.id}: ${open} old words have no row in ${info.read} and are read as the laws fit them best`);
 		if (unread.length) console.log(`${info.id}: ${unread.length} rows of ${info.read} are about another form than the entry has now: ${unread.slice(0, 20).join(', ')}`);
-		const tested = await Promise.all(info.languages.map(({ id }) => inWorker({ family: info.id, text, lang: id, words: words.get(id) })));
 		const heads = [...new Set([...words.values()].flat().map((w) => w.head))].sort((a, b) => a.place - b.place);
+		addOlder([...labsOf(info, text)].map(([id, lab]) => [lab, words.get(id)]));
+		const told = heads.filter((h) => entries.has(h.id));
+		for (const h of told) tell(h, entries.get(h.id));
+		const tested = await Promise.all(info.languages.map(({ id }) => inWorker({ family: info.id, text, lang: id, words: words.get(id) })));
 		const at = new Map(heads.map((h, i) => [h, i]));
+		// only those other forms of an old word are kept that a later word continues
+		const continued = new Map(heads.map((h) => [h, new Set()]));
+		info.languages.forEach(({ id }, i) => words.get(id).forEach((w, j) => continued.get(w.head).add(olderIn(tested[i].why[j]))));
+		for (const h of heads) if (h.also) h.also = h.also.filter(({ form }) => continued.get(h).has(form));
+		const idle = told.filter((h) => entries.get(h.id).old && !h.also.some(({ from }) => !from));
+		if (idle.length) console.log(`entries.csv: no word goes back to the form of ${idle.length} entries: ${idle.slice(0, 20).map(({ id }) => id).join(', ')}`);
 		const written = [
 			['laws.txt', text],
 			['old.bin', lines(heads.map(packHead))],
-			['given.bin', lines(noted.map(packGiven))],
-			...info.languages.flatMap(({ id }, i) => [[`${id}.bin`, lines(words.get(id).map((w) => packWord(w, at)))], [`${id}-why.bin`, lines(tested[i].why)]])
+			['given.bin', lines([...noted, ...told.map(({ id }) => ({ id, ...entries.get(id) }))].map(packGiven))],
+			...info.languages.flatMap(({ id }, i) => [[`${id}.bin`, lines(words.get(id).map((w) => packWord(w, at)))], [`${id}-why.bin`, lines(tested[i].why)]]),
+			...(OLD_LANGUAGES.some(({ laws }) => laws === info.id) ? [['compared.bin', compared(info, file, heads, tested)]] : [])
 		];
 		// a folder of its own for each version, so that a page never mixes the files of two
 		const hash = createHash('sha256');
@@ -132,15 +156,22 @@ async function main(laws, site, out) {
 			writeFileSync(join(out, folder, name), file);
 			size += file.length;
 		}
-		index[info.id] = { folder, languages: info.languages.map(({ id }) => id) };
-		for (const { id } of noted) for (const ids of unused.values()) ids.delete(id);
+		const through = info.through ?? [];
+		index[info.id] = {
+			folder,
+			languages: info.languages.map(({ id }) => id),
+			// the languages of the dictionary that its old words belong to, and those of the words that the laws lead to
+			from: [info.old, ...(info.branches ?? []), ...through],
+			to: [...new Set([...info.languages.map(languageOf), ...through])]
+		};
+		for (const { id } of [...noted, ...told]) for (const ids of unused.values()) ids.delete(id);
 		info.languages.forEach(({ name }, i) => {
 			const { regular, why } = tested[i];
 			console.log(`${info.id}: ${name}, ${why.length} words, ${((100 * regular) / why.length).toFixed(1)}% of them regular`);
 		});
 		console.log(`${info.id}: ${heads.length} old words, ${(size / 1e6).toFixed(1)} MB in ${folder}`);
 	}
-	for (const [file, ids] of unused) if (ids.size) console.log(`${file}: ${ids.size} rows are about no test word: ${[...ids].slice(0, 20).join(', ')}`);
+	for (const [file, ids] of unused) if (ids.size) console.log(`${file}: ${ids.size} rows are about no ${file === 'entries.csv' ? 'old' : 'test'} word: ${[...ids].slice(0, 20).join(', ')}`);
 	mkdirSync(out, { recursive: true });
 	writeFileSync(join(out, 'index.json'), JSON.stringify(index) + '\n');
 	// earlier versions, and nothing else that may lie here
@@ -148,6 +179,14 @@ async function main(laws, site, out) {
 		const mine = FAMILIES.some(({ id }) => name.startsWith(id + '-') && /^[0-9a-f]{12}$/.test(name.slice(id.length + 1)));
 		if (mine && !Object.values(index).some(({ folder }) => folder === name)) rmSync(join(out, name), { recursive: true });
 	}
+}
+
+/** How alike the languages are and where the lines between them run. */
+function compared(info, file, heads, tested) {
+	const by = new Map(heads.map((h) => [h.place, h]));
+	const languages = info.languages.map(({ id }, i) => ({ id, seen: new Map([...tested[i].seen].map(([law, places]) => [law, places.map((place) => by.get(place))])) }));
+	const { changes, stages } = changesOf(file, languages);
+	return JSON.stringify(packComparison(compareByLaws(info.languages.map(languageOf), changes, stages)));
 }
 
 function lines(rows) {

@@ -1,14 +1,17 @@
 <script lang="ts">
 	// The reason for one exception: what the lab suggests, and a line to write a better one.
 	import { onDestroy, untrack } from 'svelte';
-	import { today, type LabState, type Row } from '$lib/laws/labState.svelte';
-	import { KINDS, kindNames, reasons } from '$lib/laws/verdict';
+	import { today } from '$lib/laws/changes';
+	import type { LabState, Row } from '$lib/laws/labState.svelte';
+	import { headword } from '$lib/laws/language';
+	import { KINDS, author, kindNames, reasons } from '$lib/laws/verdict';
 
 	let { lab, row }: { lab: LabState; row: Row } = $props();
 
 	const saved = $derived(lab.noteOf(row));
 	const own = $derived(!!lab.notes[row.word.id]); // written here, not given with the data
 	const found = $derived.by(() => { void lab.tick; return lab.look(row); });
+	const general = $derived(found?.built && found.built === row.word.head.given?.note ? row.word.head.given : null); // the same for every word of this entry
 	const place = untrack(() => 'reason:' + row.word.id);
 	const was = untrack(() => lab.typed<{ kind: string; note: string }>(place));
 	let editing = $state(!!was);
@@ -46,11 +49,11 @@
 {:else}
 	<p>
 		{#if saved}
-			<span class="muted">Reason:</span> {kindNames(saved.kind)}{saved.kind && saved.note ? ', ' : ''}{saved.note} <span class="faint">({own ? 'noted ' + saved.date : 'suggested by ' + saved.by})</span>
+			<span class="muted">Reason:</span> {kindNames(saved.kind)}{saved.kind && saved.note ? ', ' : ''}{saved.note} <span class="faint">({own ? 'noted ' + saved.date : 'suggested by ' + author(saved.by)})</span>
 			<button type="button" class="plain" onclick={edit}>Change</button>
 			{#if own}<button type="button" class="plain" onclick={() => lab.note(row.word.id, null)}>Remove</button>{/if}
 		{:else if found?.kind}
-			<span class="muted">Reason found by the lab:</span> {kindNames(found.kind)}: {reasons(found, lab.inv).join('; ')}
+			<span class="muted">{#if general}Reason for the words from <span class="word-text">{headword(row.word.head)}</span>{:else}Reason found by the lab{/if}:</span> {kindNames(found.kind)}: {reasons(found, lab.inv).join('; ')}{#if general}{' '}<span class="faint">(suggested by {author(general.by)})</span>{:else if found.older && !found.older.also.from}{' '}<span class="faint">(no text has this form, but several languages agree on it)</span>{/if}
 			<button type="button" class="plain" onclick={edit}>Write another reason</button>
 		{:else}
 			<span class="muted">Unexplained{#if found}: <span class="word-text">{reasons(found, lab.inv).join('; ')}</span>{/if}</span>

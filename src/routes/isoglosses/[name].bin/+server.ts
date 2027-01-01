@@ -1,10 +1,11 @@
 import { error } from '@sveltejs/kit';
-import { comparisonFile, comparisonNames } from '$lib/server/isoglosses';
+import { EVERYDAY_WORDS } from '$lib/isoglosses';
+import { comparisonFile } from '$lib/server/isoglosses';
 import type { EntryGenerator, RequestHandler } from './$types';
 
-// All languages compared with each other, by their everyday words or by the sounds of an old language.
+// All languages compared with each other by their everyday words.
 export const prerender = true;
-export const entries: EntryGenerator = () => comparisonNames.map((name) => ({ name }));
+export const entries: EntryGenerator = () => [{ name: EVERYDAY_WORDS }];
 
 export const GET: RequestHandler = ({ params }) => {
 	const packed = comparisonFile(params.name);

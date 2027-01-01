@@ -14,7 +14,6 @@
  *   status[id]    = { kind, ocr, section, loan }  (v2 'local' normalized to 'unlinked')
  *   entries[]     = ordered entries listing (partial-index query)
  *   counts[id]    = packed reflex/lang counts on entries
- *   alignDigest[id] = sha1 of the decoded per-form alignment cell sequence
  *   graphEdges[]  = v2: derivation rows (order-preserved); v3: typed edge rows
  *
  * All maps are keyed by public text id. The Phase-3 comparator diffs two dumps and applies
@@ -22,9 +21,8 @@
  * reclassification) with exact expected counts.
  */
 import Database from 'better-sqlite3';
-import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { IdIndex, readCellDict, readVarints, relationName } from './compact_codec.ts';
+import { IdIndex, relationName } from './compact_codec.ts';
 
 const [dbPath, outPath] = process.argv.slice(2);
 if (!dbPath || !outPath) {
@@ -121,35 +119,6 @@ const entries = db
 	.all()
 	.map((r) => idOf(r.rid));
 
-// ---- alignment digest --------------------------------------------------------------------
-
-// Digest the DECODED per-position symbol strings, not the raw blob: cell/pair/context/symbol
-// ids are interned per build (frequency-ranked cells), so raw blobs are not comparable.
-const symbol = new Map(db.prepare('SELECT id, value FROM symbols').all().map((r) => [r.id, r.value]));
-const pair = new Map(
-	db.prepare('SELECT id, etymon_sid, reflex_sid, change_sid FROM align_pair').all()
-		.map((r) => [r.id, [r.etymon_sid, r.reflex_sid, r.change_sid]])
-);
-const context = new Map(
-	db.prepare('SELECT id, prev_sid, next_sid FROM align_context').all()
-		.map((r) => [r.id, [r.prev_sid, r.next_sid]])
-);
-const cells = readCellDict(new Uint8Array(db.prepare('SELECT data FROM cells').get().data));
-const alignDigest = {};
-for (const r of db.prepare('SELECT form_rid, segs FROM alignment').all()) {
-	const parts = [];
-	for (const cellId of readVarints(new Uint8Array(r.segs))) {
-		const c = cells[cellId - 1];
-		const p = pair.get(c.pairId);
-		const x = context.get(c.ctxId);
-		parts.push([...p.map((s) => symbol.get(s)), ...x.map((s) => symbol.get(s))].join('\u0001'));
-	}
-	alignDigest[idOf(r.form_rid)] = createHash('sha1')
-		.update(parts.join('\u0002'))
-		.digest('hex')
-		.slice(0, 16);
-}
-
 // ---- graph edges (raw; interpreted by the comparator) ------------------------------------
 
 let graphEdges;
@@ -182,11 +151,10 @@ const dump = {
 	status,
 	counts,
 	entries,
-	alignDigest,
 	graphEdges
 };
 writeFileSync(outPath, JSON.stringify(dump));
 console.log(
 	`wrote ${outPath}: ${lems.length} nodes, ${entries.length} entries, ` +
-		`${Object.keys(alignDigest).length} aligned forms, ${graphEdges.length} graph edges`
+		`${graphEdges.length} graph edges`
 );

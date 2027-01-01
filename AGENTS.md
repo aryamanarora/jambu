@@ -82,7 +82,7 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
   (~78.4 MB for the 2026-08-18 corpus, guarded at 80 MB): binary-ranked lemma ids
   (`lem` rowid = id rank; the `ids` blob is
   the only id index), interned tags/cognatesets/citations, bit-flag relations, varint blobs for
-  children/citations/alignments/corr summaries, and grouped alias blobs. The codecs live in
+  children and citations, and grouped alias blobs. The codecs live in
   `scripts/compact_codec.ts` and MUST stay in sync with `compact_db.py`. After any change to either,
   run `node scripts/parity_check.mjs OLD.db NEW.db` (OLD = a v1 build via
   `JAMBU_SKIP_COMPACT=1`) — it verifies the compaction end to end. For schema-semantics changes,
@@ -141,16 +141,37 @@ add up what something new takes on all pages of its kind.
 
 ## Sound laws
 
-- `/laws` and the sound changes on a word page (`lawsOf` in `src/lib/wordLaws.ts`) run the same laws on the same words:
-  `src/lib/laws/testWords.ts` decides for both which words are tested and how they are spelled.
+- No page compares words sound by sound. What became of a sound is always said by a law that runs, and where a
+  language has no laws yet, the page says so (`lawless` in `src/lib/laws/site.ts`). So the database holds no
+  alignments, and the build does not read the `alignments.csv` of the data.
+- `/laws`, the pages of words, of languages and of two languages, and `/isoglosses` run the same laws on the same words:
+  `src/lib/laws/testWords.ts` decides for all of them which words are tested and how they are spelled.
 - A law has no exceptions and knows only sounds. Never let it ask for a word, a meaning or a source.
   What is irregular belongs after `%irregular` or into `exceptions.csv`, in the folder `sound_laws/` of
   the data repository. Where a word continues another form of the old word than the dictionary gives, and no rule
   finds it (*naṣṭa-* beside *náśyati*), `old-forms.csv` there names that form. Outcomes are computed and never stored.
+- An exception is also tried from the Pali and Prakrit words of its entry (`addOlder` in `lab.ts`). It stays an
+  exception, and the page names the form from which it is regular. `entries.csv` in that folder, which the data may
+  lack, says more about an old word, for all that became of it: another form of it, on which several languages agree
+  (*cʰappara* beside *cʰattvará*), or a reason for the exceptions among its later words.
+- `account` in `verdict.ts` chooses the reason of an exception, the smallest first. With enough recurring exceptions
+  any word could be explained from any other, so `node scripts/check_reasons.mjs static/laws indo-aryan H B` counts
+  how often that happens: of Hindi and Bengali words that are two sounds off, 80 in 100 have a reason from their own
+  old word and 7 to 9 from an unrelated one. Run it after you have added a way to explain something.
+- On the page of a word every law can be reworded, switched off or added (`WordLab` in `wordLab.svelte.ts`,
+  `LawCard.svelte`). The laws then run again on the words of that page at each letter typed, and the map and the
+  lists follow. What a reader keeps there is kept for `/laws` and the page of the language too (`inBrowser` in
+  `changes.ts`).
+- Languages are compared by their laws (`compared.ts`): two are as alike as the share of the sound changes of either
+  that both have. A law whose id goes on from that of another one with a hyphen (`three`, `three-s`) is the same change
+  under other conditions, unless a language has both. Laws marked `? never` only change the notation and do not count.
 - `jambu.db` carries the files of that folder in its table `law_files`. After each `db:stage`, npm runs
-  `scripts/build_laws.mjs` (half a minute), which makes `static/laws/<family>-<hash>/` from them. To try a
-  changed law of a data checkout on all words, run
-  `node scripts/build_laws.mjs ../data/sound_laws .dbwork/site.db static/laws`.
+  `scripts/build_laws.mjs` (about two minutes), which makes `static/laws/<family>-<hash>/` from them, and in it
+  `compared.bin`, the comparison of all languages of the family. To try a changed law of a data checkout on all words,
+  run `node scripts/build_laws.mjs ../data/sound_laws .dbwork/site.db static/laws`.
+- `static/laws/index.json` says which families and languages have laws. The build puts it into the program
+  (`__JAMBU_LAWS__`, read only in `src/lib/laws/folder.ts`), so nothing in `src/lib/server` may import that file or
+  `site.ts`; a route hands over what it needs from there.
 - A new family or language goes into `src/lib/laws/source.ts`, with the same names as in the data. For a modern
   Indo-Aryan language it says how the dictionaries write its verbs, and which old verbal noun their infinitive
   continues (`noun`: Hindi *calnā* from *calanaka-*, Gujarati *karvũ* from *karitavyakam*). Which old ending a noun
@@ -186,16 +207,16 @@ add up what something new takes on all pages of its kind.
 ## Page model invariants
 
 - **Unified entry page.** `/entries/[id]` renders **any node** in the etymon graph — an etymon, a
-  section form, a reflex, or a borrowed form (ancestry chain + its own alignment + its children).
+  section form, a reflex, or a borrowed form (ancestry chain + its children).
   `/reflexes/[id]` is a **308 redirect** to `/entries/[id]`; don't add logic to the reflex route.
 - Children of a node = `origin_lemma_id = ? AND relation IN ('reflex','borrowed')`.
 - Its page is a row of components that each show nothing if they have nothing. First the word itself
   (`WordHead`) and the map (`FamilyMap`), whose key is the only list of the meanings. Then what only some
   readers need, each a closed line (`Fold`): what scholars say (`WordNotes`), the old texts (`Timeline`),
   the words built from it (`BuiltWords`) and the sources (`WordSources`). Then all words that come from it
-  (`FamilyWords`), open, and in the same place, by one switch, their sound changes (`SoundChanges`: what the
-  sound laws make of the old word, and every word sound by sound). A word that nothing comes from has the
-  map of its relatives, and the laws that lead to it in a closed line (`Derivation`).
+  (`FamilyWords`), open, and in the same place, by one switch, the sound laws that made them (`FamilyLaws`).
+  A word that nothing comes from has the map of its relatives, and the laws that lead to it in a closed line
+  (`Derivation`).
 - What a visitor chooses there is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`), so that
   the letters of the headword, the map and the lists always agree. Which lines are open, and the switch, go
   on to the next page (`folds` in `prefs.svelte.ts`).
@@ -206,37 +227,28 @@ add up what something new takes on all pages of its kind.
   number that lists words is a link and not a button.
 - It is built like the page of a word: the map, then a closed line each for where its words come from, its
   dialects, texts, sources and codes (`LanguageRecord`), then its words (`LanguageWords`). Both pages have
-  the same frame for them (`WordsOrSounds`). Beside their title a link opens the sound laws of the language,
-  or the page says that there are none yet (`lawLanguage` in its `+page.server.ts`). It has no table of
-  sounds: what became of them is shown by laws that run, and not compared sound by sound.
-- Where sounds are counted, old words count and not records, and new endings are left out: no -nā of a Hindi
-  verb, no -ā or -ī after a lost -a (`outcomesOf` in `src/lib/language.ts`).
+  the same frame for them (`WordsOrLaws`), whose switch leads to the sound laws: those that lead to the language,
+  or for an old one those that begin with it (`LanguageLaws`, `lawsAbout` in `src/lib/laws/site.ts`).
 - **Page of two languages.** `/languages/[lang1]/[lang2]` is worked out in the browser, because there are
   180,000 pairs. It takes the `words.bin` of both, their words for each meaning (`meanings.bin`) and the
   origins of the 150 commonest meanings in every language (`/languages/everyday.bin`, 18 KB), which say
   which of the two each other language is closer to. `src/lib/pair.ts` compares, `PairView`
-  (`src/lib/pairView.svelte.ts`) keeps what is searched. Its sounds are aligned with each other through the
-  old word (`correspondences`), and counted once for each old word.
+  (`src/lib/pairView.svelte.ts`) keeps what is searched. What sets the two apart in sound are their laws
+  (`PairLaws.svelte`, `lawsOfTwo` in `src/lib/laws/site.ts`): those that only one has and those that both have,
+  each with the old words on which both languages show it.
 - The origin of a word for a meaning is often only a guess from a similar word nearby, right in 92 of 100
   cases. Say so where it decides something: the page of two languages marks such words with “?”.
 - **Isoglosses.** `/isoglosses` gives alike colours to alike languages, or groups of them, and compares
-  them in one of three ways: by what became of the old sounds in them (a packed file for each old
-  language), by the origins of their everyday words (one for all languages), or by the old words that live
-  on in them, with Aryaman's coupling model (`src/lib/coupling.ts`, in the browser). `IsoglossView`
+  them in one of three ways: by their sound laws (`compared.bin`, one file for each family that has laws for
+  enough languages), by the origins of their everyday words (one file for all languages), or by the old words that
+  live on in them, with Aryaman's coupling model (`src/lib/coupling.ts`, in the browser). `IsoglossView`
   (`src/lib/isoglossView.svelte.ts`) keeps what is chosen, for the large map, the small maps, the table of
-  sounds and the lists alike.
-- Two languages are compared by sounds old word by old word, and what nearly all languages have counts
-  little (`likeSounds`). To count the sounds that have the same usual outcome in both looks simpler, but
-  then a language with a short word list comes out close to all others with one.
-- The sounds of a language are compared with those of the old language of its whole family, also where
-  more of its words stand under the reconstruction of one branch (`oldLanguageOf`).
+  the laws and the lists alike.
+- A law counts once there, however many words show it, so a short word list does not make a language look close
+  to others with one. But the map only shows languages that have laws, and is only as good as these are.
 - The small maps begin with the clearest lines: neighbours mostly have the same, any two languages often
   do not (`clearest`).
-- **Sound correspondences.** `/correspondences` reads all words with an old sound at once, and the table,
-  the map and the lists of words count the same rows (`SoundsView` in `src/lib/soundsView.svelte.ts`, more
-  in `docs/sound-correspondences.md`). Its counts come straight from the alignments, while the isoglosses
-  correct them (`outcomesOf`), so the two differ a little: here a doubled consonant is two sounds, one of
-  which often counts as lost, and there it is one.
+- `/correspondences` was a table of old sounds and what became of them. Its addresses lead to `/laws`.
 - **Transcription.** `/transcription` shows each letter with its IPA, the spellings of it in the sources and
   a map of how often it occurs. A letter that is new in the data has to be added to the tables in
   `src/lib/transcription.ts`, or it stays out of the page without a word.
@@ -310,7 +322,7 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
 - A page says each thing once. What most readers come for is open, set further in than the lines around it
   and with room between its groups. What only some need is one line that opens on a tap (`Fold.svelte`),
   with a few words of what is in it. Two views of the same data share one place and a switch
-  (`WordsOrSounds.svelte`).
+  (`WordsOrLaws.svelte`).
 - `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
   of every page (what it finds comes from `src/lib/suggest.ts`).
 - A search inside a page stands apart from its contents, in a strip with one field for each part of
@@ -319,15 +331,12 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
 - A page with a list has a map beside it that stays in sight, and on a phone the choice between the two
   (`ListAndMap.svelte`). Lists are either short lines in columns (`WordColumns.svelte`: headwords, the
   words of a language) or a table in which the parts of the entries stand below each other
-  (`WordTable.svelte`). What a list is sorted by is chosen in `SortedBy.svelte`. The sounds of an old
-  language stand as in its grammar, with what became of each (`SoundGrid.svelte`).
+  (`WordTable.svelte`). What a list is sorted by is chosen in `SortedBy.svelte`.
 - `AreaMap.svelte` draws the maps of the meanings and of the languages: a pale area for each language
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. A dark line
-  stands only where neighbours differ in what the map shows (`border`), and what a whole region has stands
-  once in the middle of it, in large letters (`regions`; `outcomeMarks.ts` does both for the maps of what
-  became of a sound). `SmallMap.svelte` shows the same areas and lines
-  without words, for many maps in a row, with a legend below each. The frame
+  stands only where neighbours differ in what the map shows (`border`). `SmallMap.svelte` shows the same areas
+  and lines without words, for many maps in a row, with a legend below each. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`. `CountMap.svelte` puts
   a number for each language on it, with darker land for higher ones. The map of a source moves in on its
   main languages (`focus`), and their neighbours are light dots with small names (`aside`). The map of
