@@ -1,5 +1,6 @@
 import { Marked, Renderer } from 'marked';
 import type { BlogChart } from './charts';
+import { researchFile } from './files.ts';
 
 function validateChart(chart: BlogChart) {
 	if (!/^[a-z0-9-]+$/.test(chart.id) || !chart.views.length) throw new Error('Invalid blog chart');
@@ -50,10 +51,11 @@ export const escapeHtml = (value: string) => value.replaceAll('&', '&amp;')
 export function renderPost(markdown: string, resolve: (kind: RecordKind, id: string) => BlogRecord, options: { basePath?: string; charts?: Record<string, BlogChart> } = {}) {
 	const records = new Map<string, BlogRecord>();
 	const chartSlots: BlogChart[] = [];
+	const address = (href: string) => researchFile(href) ?? (/^\/(?!\/)/.test(href) ? (options.basePath || '') + href : href);
 	const parser = new Marked({
 		renderer: {
 			image(token) {
-				if (/^\/(?!\/)/.test(token.href)) token.href = (options.basePath || '') + token.href;
+				token.href = address(token.href);
 				return false;
 			},
 			table(token) {
@@ -72,7 +74,7 @@ export function renderPost(markdown: string, resolve: (kind: RecordKind, id: str
 				const match = /^(entry|form|concept|language|ref):(.+)$/.exec(token.href);
 				if (!match) {
 					if (/^(?:javascript|data|vbscript):/i.test(token.href)) throw new Error('Unsafe blog link');
-					if (/^\/(?!\/)/.test(token.href)) token.href = (options.basePath || '') + token.href;
+					token.href = address(token.href);
 					return false;
 				}
 				const kind = match[1] as RecordKind;

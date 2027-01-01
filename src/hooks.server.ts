@@ -24,6 +24,7 @@ const files = (() => {
 /** The pages that have their words, or the first of them, in a file, by its address from there. */
 const WORDS_OF: Record<string, (params: Record<string, string | undefined>) => string> = {
 	'/entries/[entry]': ({ entry }) => `words/${wordFileOf(entry!)}.bin`,
+	'/concepts/[id]': ({ id }) => `${id}/words.bin`,
 	'/references/[ref]': ({ ref }) => (wordsOfSource(ref!) ? `${encodeURIComponent(ref!)}/first.bin` : ''),
 	'/texts/[text]': ({ text }) => `${encodeURIComponent(text!)}/first.bin`,
 	'/reflexes': () => 'reflexes/first.bin'

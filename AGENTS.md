@@ -34,6 +34,10 @@ the words with which they begin are in a file beside the page (`first.bin`), and
 and more words come from the database. All these files are made while the site is built by the questions of
 `query.ts` themselves, which `src/lib/server/answers.ts` then answers from `.dbwork/site.db`.
 
+A finished page names in its head what it will ask for, so that it is on its way while the scripts load
+(`early` in `src/hooks.server.ts`). The page of a meaning gets everything from `/concepts/<id>/words.bin`:
+`meaning` in `src/lib/server/meanings.ts` says what is in it, and `src/lib/meaning.ts` unpacks it.
+
 `src/lib/query.ts` is the **single source of query truth** for the client — a port of the old
 Flask `search.py` plus the entry/cognate grouping. Change query semantics there, once. Its header
 says how to write queries for a database that is mostly not on the device yet: find rids first and
@@ -128,6 +132,12 @@ Until the scripts and the words are there, it shows the head of the site, copied
 Every one of the 60,000 finished pages repeats `src/app.html`, where a line of 100 letters is 6 MB of the
 site. So it holds no remarks. Its script only sets the dark version before the first paint, for readers
 who chose it. A class such as `s31` in a finished page is the number of a component (`svelte.config.js`).
+What `load` returns in a `+page.server.ts` is stored twice more, in the page and in a `__data.json` beside
+it, so words that a page shows come from a packed file instead. GitHub officially serves 1 GB for a site:
+add up what something new takes on all pages of its kind.
+
+`static/research/`, the evidence of the blog posts, is not published. The posts link the files on GitHub
+(`src/lib/blog/files.ts`), so a picture that a post shows belongs into another folder of `static/`.
 
 ## Sound laws
 

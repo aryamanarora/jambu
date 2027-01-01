@@ -20,7 +20,7 @@ export const changelog: ChangelogEntry[] = [
 	{
 		date: '2027-01-01',
 		label: '1 January 2027',
-		title: 'A shorter list of headwords, and lists that open faster on slow connections',
+		title: 'Searches in ten scripts, a shorter list of headwords, and room for more dictionaries',
 		changes: [
 			"What scholars say about a word stands beside its map now, such as Turner’s remarks on the origin of gʰōṭa ‘horse’. Long texts and the scans of Mayrhofer’s dictionary stay at the end of the page, with a link to them beside the map.",
 			"The pages of the sources and texts and the list of all words show their first words after about 3 seconds on a slow connection, where they took 11 to 15.",
@@ -31,6 +31,9 @@ export const changelog: ChangelogEntry[] = [
 			"The search box puts the closest words first. Who types kaam gets kām ‘work’ before kam ‘less’, and each word stands there in its most widespread form.",
 			"The search box knows the numbers of the entries in Turner’s dictionary and the DEDR: 4516 leads to gʰōṭa ‘horse’. They also work in the field “Comes from” of the list of all words.",
 			"Sources with the same short name can be told apart. The eleven word lists “Bailey 1908” have their language below the name, and the volumes of the census their state. A name that is too long for its column keeps its year.",
+			"The site takes up a sixth less space, so that more dictionaries fit.",
+			"The tables, scripts and pictures behind the blog posts are on GitHub, where the posts link them. The site no longer holds a second copy, and the old addresses lead there.",
+			"Where the connection drops for a moment, a page now asks for its words again instead of showing an error."
 		]
 	},
 	{
@@ -74,7 +77,8 @@ export const changelog: ChangelogEntry[] = [
 			"Added the Old Avestan Dictionary of Uesugi and Catt (1,198 headwords and 164 alternants) and Kamioka and Yamada’s Lari Basic Vocabulary (1,946 forms). The Lari forms were read from a scan, and unreviewed readings are marked uncertain.",
 			"Expanded Dhakal’s Darai and Niranjan’s Chakma to the whole books, and extended Kholosi, Kurux of Nepal, Koya, Turi, Korwa and Kodaku, and Bailey’s Baghi, Bilaspuri, Kagani, North Jubbal, Rampur and Rohru material.",
 			"Pages load faster: the typeface used for words, Charis SIL, now comes in smaller files: 0.18 MB instead of 0.63 MB on a word page. Words look exactly as before, and a rare letter still fetches the complete typeface.",
-			"All pages are lighter, so that there is room for more dictionaries: a word page is a seventh smaller and starts from six files instead of ten. Nothing looks different.",
+			"All pages are lighter, so that there is room for more dictionaries: a word page is a quarter smaller and starts from six files instead of ten, and the page of a meaning is two fifths smaller. Nothing looks different.",
+			"The tables, scripts and pictures behind the blog posts are on GitHub, where the posts link them. The site no longer holds a second copy, and the old addresses lead there.",
 			"Added the Birhor and Keraʔ Mundari Living Dictionaries, Grierson’s Kui, Kolami of Basim and Naiki, Fawcett’s Saora vocabulary, and thirteen of Nair’s 2013 wordlists from Kerala.",
 			"In word lists, words that were borrowed rather than inherited are now labelled “loanword” even where their source has no such tag. Until now only the word’s own page said so.",
 			"Avestan, Middle Persian, Sogdian, Latin, Greek and other historical languages are now marked with the diamond used for historical and reconstructed languages. Added labels for grammatical tags such as preverb, inchoative, habitual and converb types.",
