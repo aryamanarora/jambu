@@ -15,7 +15,7 @@ import { openSite } from '../scripts/node_query.mjs';
 import { changesAsText, patch } from '../src/lib/laws/changes.ts';
 import { family } from '../src/lib/laws/classes.ts';
 import { pieces } from '../src/lib/laws/cited.ts';
-import { inLines, sideBySide } from '../src/lib/laws/derive.ts';
+import { columnsOf, inLines, sideBySide } from '../src/lib/laws/derive.ts';
 import { dravidianRoot } from '../src/lib/laws/dravidian.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
@@ -28,7 +28,7 @@ import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { inOrder } from '../src/lib/laws/testWords.ts';
-import { account, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
+import { account, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
 	const fam = family(new Inventory(sounds));
@@ -239,7 +239,7 @@ function reader(cites, text = ENDINGS) {
 	const { fam, file } = read(text);
 	const lang = typeof cites === 'string' ? new MiddleIndoAryan(cites, 'x', fam) : new NewIndoAryan('x', 'x', fam, cites);
 	lang.use(file.laws);
-	const say = ({ basis, target, as }) => `${basis.form} ${basis.label}`.trim() + (as ? ` : ${fam.inv.spell(target)} ${as}` : '');
+	const say = ({ basis, target, as, rest }) => `${basis.form} ${basis.label}`.trim() + (as ? ` : ${fam.inv.spell(target)} ${as}` : '') + (rest ? ` : ${fam.inv.spell(target)} without ${rest}` : '');
 	const ask = (old, form, gloss = '', meant = '') => lang.readings({ form: lang.spell(form), gloss, head: { form: old, gloss: meant } }).map(say);
 	return Object.assign(ask, { named: (old, form) => say(lang.named({ form: lang.spell(form), old: { form: old, name: 'causative' } })) });
 }
@@ -256,19 +256,41 @@ test('the ending of a modern word shows which form of the old word it continues'
 	assert.deepEqual(['śīśu', 'dūr'].map((form) => nepali.spell(form)), ['sisu', 'dur'], 'differences that only the script makes');
 });
 
-test('an infinitive is tested from the noun that it continues, and then from the 3rd person', () => {
+test('a verb is tested in the 3rd person, and beside it in the infinitive from the noun that this continues', () => {
 	const third = 'in the 3rd person singular';
 	const hindi = reader({ verb: /nā$/, noun: 'anaka' });
-	assert.deepEqual(hindi('cálati', 'calnā', 'to move'), ['calanaka -ana-ka-', `cálati : cale ${third}`]);
-	assert.deepEqual(hindi('cárati', 'carnā', 'to graze')[0], 'caraṇaka -ana-ka-', 'n after r');
-	assert.deepEqual(hindi('cálati', 'calānā', 'to set in motion'), ['calāpanaka -āpana-ka-', `calāpayati -āpaya- : calāe ${third}`], 'a causative');
-	assert.equal(hindi('karṓti', 'karānā', 'to cause to do')[0], 'karāpaṇaka -āpana-ka-', 'the ō is no part of its root');
-	assert.deepEqual(hindi('ghana', 'gʰanā', 'dense'), ['ghanaka -ka-', 'ghananaka as a verb, -ana-ka-', `ghanati as a verb, -ati : gʰae ${third}`], 'a noun or a verb: the laws decide');
-	assert.deepEqual(reader({ verb: /v[ũu]$/, noun: 'itavyakam', cases: true })('cálati', 'calvũ', 'to move')[0], 'calitavyakam -itavya-kam');
-	assert.deepEqual(reader({ verb: /(?<=ā)no$|ā$/, noun: 'aka', causal: 'āpana', last: /(?<=ān)o$/, alike: true })('cálati', 'calāno', 'to drive')[0], 'calāpana -āpana- : calān without its last vowel');
+	assert.deepEqual(hindi('cálati', 'calnā', 'to move'), [`cálati : cale ${third}`, 'calanaka -ana-ka-']);
+	assert.deepEqual(hindi('cárati', 'carnā', 'to graze')[1], 'caraṇaka -ana-ka-', 'n after r');
+	assert.deepEqual(hindi('cálati', 'calānā', 'to set in motion'), [`calāpayati -āpaya- : calāe ${third}`, 'calāpanaka -āpana-ka-'], 'a causative');
+	assert.equal(hindi('karṓti', 'karānā', 'to cause to do')[1], 'karāpaṇaka -āpana-ka-', 'the ō is no part of its root');
+	assert.deepEqual(hindi('ghana', 'gʰanā', 'dense'), ['ghanaka -ka-', `ghanati as a verb, -ati : gʰae ${third}`, 'ghananaka as a verb, -ana-ka-'], 'a noun or a verb: the laws decide');
+	assert.deepEqual(reader({ verb: /v[ũu]$/, noun: 'itavyakam', cases: true })('cálati', 'calvũ', 'to move')[1], 'calitavyakam -itavya-kam');
+	assert.deepEqual(reader({ verb: /(?<=ā)no$|ā$/, noun: 'aka', causal: 'āpana', last: /(?<=ān)o$/, alike: true })('cálati', 'calāno', 'to drive')[1], 'calāpana -āpana- : calān without o');
 	assert.deepEqual(reader({ verb: /ibā$/, noun: 'itavya', stem: true })('cálati', 'cal', 'to move').slice(0, 2), ['cala imperative -a', 'calāpaya imperative -āpaya'], 'a verb that is cited by its stem');
 	const assamese = reader({ verb: /iba$/, noun: 'itavya', last: /a$/ });
-	assert.deepEqual([assamese.named('cālitavya', 'cāliba'), assamese.named('cālaka', 'cālā')], ['cālitavya causative : cālib without its last vowel', 'cālaka causative'], 'from a form that the data names');
+	assert.deepEqual([assamese.named('cālitavya', 'cāliba'), assamese.named('cālaka', 'cālā')], ['cālitavya causative : cālib without a', 'cālaka causative'], 'from a form that the data names');
+});
+
+test('a verb is regular if one of its two forms is, and the other one then follows it', () => {
+	const { fam, file } = read(`${ENDINGS}
+## shorter | A long vowel before two consonants is short |
+ū > u / _ C C`);
+	const lab = new Lab(new NewIndoAryan('x', 'x', fam, { verb: /nā$/, noun: 'anaka' }), file.laws);
+	const word = (old, form, gloss) => ({ id: form, form, source: form, gloss, head: { id: old, form: old, gloss: '', source: old } });
+	const said = (w) => {
+		const r = lab.test(w), forms = lab.forms(w, r);
+		return [r.ok, ...forms.map((f) => `${f.reading.basis.form} > ${fam.inv.spell(f.out)} ${f.ok ? '✓' : '×'}`), levelled(forms)];
+	};
+	assert.deepEqual(said(word('calati', 'calnā', 'to move')), [true, 'calati > cale ✓', 'calanaka > calnā ✓', '']);
+	assert.deepEqual(said(word('pūcati', 'pūcnā', 'to ask')), [true, 'pūcati > pūce ✓', 'pūcanaka > pucnā ×', 'infinitive by analogy with the 3rd person']);
+	assert.deepEqual(said(word('pūcati', 'pucnā', 'to ask')), [true, 'pūcati > pūce ×', 'pūcanaka > pucnā ✓', '3rd person by analogy with the infinitive']);
+	assert.deepEqual(said(word('pūcati', 'picnā', 'to ask')), [false, 'pūcati > pūce ×', 'pūcanaka > pucnā ×', ''], 'irregular in both');
+	assert.equal(lab.test(word('pūcati', 'picnā', 'to ask')).reading.beside, undefined, 'and then judged in the 3rd person');
+	assert.deepEqual(said(word('gʰōṭa', 'gʰoṭā', 'horse')), [true, 'gʰōṭaka > gʰoṭā ✓', ''], 'a noun has one form');
+	// a word page shows the two forms together: one column of laws for the 3rd person, another for the infinitive
+	const [column, ...more] = columnsOf(lab, [word('calati', 'calnā', 'to move')]);
+	assert.deepEqual([more.length, column.form, column.beside.form, fam.inv.spell(column.out), fam.inv.spell(column.beside.out)], [0, 'calati', 'calanaka', 'cale', 'calnā']);
+	assert.ok(column.steps.size && column.beside.steps.size);
 });
 
 test('participles, gerunds and nouns made from a verb are tested with their own endings', () => {
@@ -292,7 +314,7 @@ test('words that the sources write by letters or by sounds stand in one spelling
 	assert.deepEqual(spelled('Ku', 'ʦɔ̌kũṛ̃', 'nɔ̄̃ṛ̃ⁱ', 'pɔ̌ṛʌ̃ṛ̃', 'bā̃ṛ̃ə', 'loi'), ['caukuṇ', 'nauṇ', 'pauṛaṇ', 'bāṇ', 'loī']);
 	assert.deepEqual(spelled('P', 'āiā', 'bʰāī'), ['āyā', 'bʰāī']);
 	const stem = (id, form) => {
-		const { target, verb } = info(id).make(id, '', fam).readings({ form, gloss: 'to earn', head: { form: 'karmāpayati' } }).at(-1);
+		const { target, verb } = info(id).make(id, '', fam).readings({ form, gloss: 'to earn', head: { form: 'karmāpayati' } }).find((r) => r.as);
 		return verb && fam.inv.spell(target.slice(0, -1));
 	};
 	assert.deepEqual([stem('H', 'kamānā'), stem('Ku', 'kamūṇo'), stem('Ku', 'kamauṇo'), stem('Mth', 'kamāeb')], ['kamā', 'kamāv', 'kamāv', 'kamā'], 'the suffix of causatives changes before the ending of the infinitive');
@@ -312,6 +334,7 @@ test('a Dravidian word is cut to its root, and to the vowel after it', () => {
 		['Telugu', 'rēyi', 'rē', 'i', 'moved'],
 		['Telugu', 'koḍku', 'koḍ', '', 'joined'],
 		['Kota', 'kayṛ', 'kaṛ', 'i'], // the vowel after the root is heard before its last consonant
+		['Toda', 'oz̡', 'oz', ''], // the hook only marks where the tongue stands
 		['Malto', 'ṭónḍ', 'ṭōṇḍ', ''],
 		['Kurux', 'xaṛnā', 'xaṛ', ''] // -nā is how the dictionary cites a verb
 	])

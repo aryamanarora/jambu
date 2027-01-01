@@ -1,8 +1,8 @@
 // What the lab has to know about each language: which old form a word is tested from, and how its
 // words are written. The dictionary gives a headword (hásta-); the word itself often continues it with
 // a suffix (hastaka-). Which one it was shows in the ending of the word, so that decides, and the page
-// always says so. The dictionary gives an old verb in the 3rd person singular and a modern one in the
-// infinitive, which continues a verbal noun: calnā is tested from calanaka-.
+// always says so. An old verb stands there in the 3rd person singular and a modern one in the infinitive,
+// which continues a verbal noun. So verbs are tested in both: cale from cálati, and calnā from calanaka-.
 
 import type { Family, Law } from './laws.ts';
 import { run } from './laws.ts';
@@ -17,8 +17,12 @@ export type Reading = {
 	/** it takes the word for a verb; `sure` if the old word or the meaning says that it is one */
 	verb: boolean;
 	sure: boolean;
+	/** it is the infinitive of a verb, which stands beside the 3rd person singular */
+	beside?: boolean;
 	/** in which form the word is compared, if the dictionary gives another one: in the nominative */
 	as?: string;
+	/** what the word has after the part that is compared: a last vowel, as in caliba */
+	rest?: string;
 };
 export type Head = {
 	id: string;
@@ -274,13 +278,12 @@ const FORMED = ['ana', 'anaka', 'anikā', 'anta', 'antaka', 'antikā', 'āpa', '
 const written = (suffix: string) => '-' + suffix.replace(/(?<=..)k(a|ā|aḣ|am)$/, '-$&').replace('ḣ', 'ḥ') + (CASE.test(suffix) ? '' : '-');
 /** nikalnā, where its stem is that of the 3rd person: nikle continues niṣkalati. */
 const THIRD = 'in the 3rd person singular';
-const SHORT = 'without its last vowel';
 
 /**
  * A modern language whose laws themselves say which ending a word continues: gʰoṛā has the one that they
- * make of -aka-. An infinitive is tested from the old verbal noun, calnā from calanaka-. Where that does not
- * give it, its stem may be the one of the 3rd person singular, as the laws would have shortened that of ā̃knā
- * but not that of ā̃ke.
+ * make of -aka-. A verb is tested in the 3rd person singular, as the dictionary gives the old one, cale from
+ * cálati, and beside it in the infinitive, calnā from the verbal noun calanaka-. Often only one of the two
+ * comes out right and the other has its stem: the laws shorten the vowel of ā̃knā but not that of ā̃ke.
  */
 export class NewIndoAryan extends Language {
 	private cites: Modern;
@@ -351,9 +354,9 @@ export class NewIndoAryan extends Language {
 		return h.replace(/r̩$/, '').replace(/(an|in|as|us|is|ant|at|ar)$/, '').replace(/[aāiīuūēō]$/, '') || h;
 	}
 	/** An infinitive as it is compared: without a last vowel that it has and the laws take away. */
-	private infinitive({ form }: Word): Pick<Reading, 'target' | 'as'> {
+	private infinitive({ form }: Word): Pick<Reading, 'target' | 'rest'> {
 		const short = this.cites.last ? form.replace(this.cites.last, '') : form;
-		return { target: this.fold(this.cut(short)), ...(short === form ? {} : { as: SHORT }) };
+		return { target: this.fold(this.cut(short)), ...(short === form ? {} : { rest: form.slice(short.length) }) };
 	}
 	named(w: Word): Reading {
 		return { ...super.named(w), ...(this.cites.verb.test(w.form) && this.infinitive(w)) };
@@ -379,12 +382,12 @@ export class NewIndoAryan extends Language {
 		if (sure || (cited && !alike)) {
 			const third = this.verb(head.form, h, w.form);
 			const { form, label } = third.basis;
+			out.push({ ...third, verb: true, sure, as: THIRD });
 			if (noun) {
 				const made = /^-āp/.test(label), suffix = !made ? noun : (causal ?? 'āp' + noun);
 				const root = made ? form.replace(/āpayati$/, '') : verbStem(bare(form));
-				out.push({ basis: { form: onStem(root, suffix), label: (/^as/.test(label) ? 'as a verb, ' : '') + written(suffix) }, ...this.infinitive(w), verb: true, sure });
+				out.push({ basis: { form: onStem(root, suffix), label: (/^as/.test(label) ? 'as a verb, ' : '') + written(suffix) }, ...this.infinitive(w), verb: true, sure, beside: true });
 			}
-			out.push({ ...third, verb: true, sure, as: THIRD });
 		}
 		return out;
 	}

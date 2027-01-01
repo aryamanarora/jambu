@@ -156,6 +156,9 @@ add up what something new takes on all pages of its kind.
   continues (`noun`: Hindi *calnā* from *calanaka-*, Gujarati *karvũ* from *karitavyakam*). Which old ending a noun
   continues follows from the laws, so no list of endings is needed. A language appears on the site when its `%lang`
   line stands in the data's file of laws, and not before.
+- A verb runs in the 3rd person singular, *cálati* to *cale*, although the dictionaries give *calnā*. The infinitive, from its
+  verbal noun, stands beside it (`beside` in a `Reading`, both together in `Lab.forms`). One of the two is enough for a
+  regular verb, and then `levelled` says that the other follows it by analogy. Exceptions are judged in the 3rd person.
 - Where a family needs more than that, it has a file of its own: `dravidian.ts` cuts words to their roots, the
   only part that is compared there, and `munda.ts` brings the spellings of its sources into one. Both also say
   which suffix or spelling keeps a word from coming out right (`because`).

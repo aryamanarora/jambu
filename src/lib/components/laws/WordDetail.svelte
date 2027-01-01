@@ -1,11 +1,12 @@
 <script lang="ts">
 	// One word, unfolded: every step from the old word, beside it the way that the attested word took,
-	// and the reason for the difference.
+	// and the reason for the difference. A verb that has no such other way shows its infinitive beside the 3rd person.
 	import { reveal, type LabState, type Row } from '$lib/laws/labState.svelte';
-	import { path, type Step } from '$lib/laws/explain';
+	import { path, type Dev, type Step } from '$lib/laws/explain';
+	import type { Result } from '$lib/laws/lab';
 	import type { Law } from '$lib/laws/laws';
-	import { headword, newWord, setOf, starred } from '$lib/laws/language';
-	import { brief, kindNames, reasons } from '$lib/laws/verdict';
+	import { headword, newWord, setOf, starred, type Reading } from '$lib/laws/language';
+	import { brief, kindNames, levelled, reasons } from '$lib/laws/verdict';
 	import Reason from './Reason.svelte';
 	import Family from './Family.svelte';
 
@@ -25,23 +26,29 @@
 	};
 
 	const w = $derived(row.word);
-	const reading = $derived(row.r.reading);
+	const main = $derived(row.forms[0]);
+	const reading = $derived(main.reading);
 	const form = $derived(reading.as);
 	const v = $derived.by(() => { void lab.tick; return lab.look(row); });
 	const two = $derived(!!v?.why.devs.length || !!v?.suffix); // a second way beside the plain one
-	type Line = { law: Law | null; plain: Step | null; other: Step | null };
-	const lines = $derived.by((): Line[] => {
-		const form = lab.inv.cut(reading.basis.form);
-		const a = path(lab.slots!, form, [], lab.fam);
-		if (!two) return a.map((s) => ({ law: s.law, plain: s, other: null }));
-		const b = path(lab.slots!, v!.suffix ? lab.inv.cut(v!.suffix.basis.form) : form, v!.why.devs, lab.fam);
-		// both ways side by side, law by law
+	const beside = $derived(two ? undefined : row.forms[1]);
+	type Way = { name: string; steps: Step[]; end: string; ok: boolean };
+	/** The ways that stand side by side, two at most. */
+	const ways = $derived.by((): Way[] => {
+		const from = (r: Reading, devs: Dev[] = []) => path(lab.slots!, lab.inv.cut(r.basis.form), devs, lab.fam);
+		const byLaws = ({ reading: r, out, ok }: Result, name = 'by the laws'): Way => ({ name, steps: from(r), end: spell(ok ? r.target : out) + dash + (ok && r.rest ? `(${r.rest})` : ''), ok });
+		if (beside) return [byLaws(main, '3rd person'), byLaws(beside, 'infinitive')];
+		if (!two) return [byLaws(main)];
+		return [byLaws(main), { name: v!.suffix ? `with ${v!.suffix.basis.label}` : 'the way it took', steps: from(v!.suffix ?? reading, v!.why.devs), end: spell(reading.target) + dash, ok: !v!.why.rest.length }];
+	});
+	/** Law by law: the step of each way, if it has one there. */
+	const lines = $derived.by((): { law: Law | null; steps: (Step | undefined)[] }[] => {
 		const s = lab.slots!;
-		const order = new Map<Law, number>();
+		const order = new Map<Law | null, number>([[null, -1]]);
 		lab.laws.forEach((l, i) => order.set(l, i * 3 + 1));
-		for (const d of v!.why.devs) if (d.how === 'odd') order.set(d.law, d.at * 3 + (s.before[d.at].includes(d.law) ? 0 : s.instead[d.at].includes(d.law) ? 1.5 : 2));
-		const all = [...new Set([...a, ...b].map((s) => s.law))].sort((x, y) => (x ? order.get(x)! : -1) - (y ? order.get(y)! : -1));
-		return all.map((law) => ({ law, plain: a.find((s) => s.law === law) ?? null, other: b.find((s) => s.law === law) ?? null }));
+		for (const d of v?.why.devs ?? []) if (d.how === 'odd') order.set(d.law, d.at * 3 + (s.before[d.at].includes(d.law) ? 0 : s.instead[d.at].includes(d.law) ? 1.5 : 2));
+		const all = [...new Set(ways.flatMap(({ steps }) => steps.map((x) => x.law)))].sort((x, y) => order.get(x)! - order.get(y)!);
+		return all.map((law) => ({ law, steps: ways.map(({ steps }) => steps.find((x) => x.law === law)) }));
 	});
 	const spell = (f: number[]) => lab.inv.spell(f);
 	const dash = $derived(lab.source.roots ? '-' : '');
@@ -59,25 +66,27 @@
 
 <div class="detail">
 	<table>
-		<thead class:visually-hidden={!two}><tr><th>law</th><th>by the laws</th>{#if two}<th>{v?.suffix ? `with ${v.suffix.basis.label}` : 'the way it took'}</th>{/if}</tr></thead>
+		<thead class:visually-hidden={ways.length < 2}><tr><th>law</th>{#each ways as { name }}<th>{name}</th>{/each}</tr></thead>
 		<tbody>
-			{#each lines as l}
-				<tr class:turn={l.other?.how}>
-					<td>{#if l.law}<button type="button" class="plain" onclick={() => openLaw(l.law!)}>{l.law.name}</button>{:else}<span class="muted">{lab.source.from}{reading.basis.label ? ', ' + reading.basis.label : ''}</span>{/if}</td>
-					<td class="word-text">{l.plain ? spell(l.plain.form) : ''}</td>
-					{#if two}<td class="word-text">{#if l.other?.how === 'skip'}{#if v?.why.devs.some((d) => d.law === l.law && d.site !== undefined)}{spell(l.other.form)} <span class="not">not everywhere</span>{:else}<span class="not">does not apply</span>{/if}{:else if l.other}{spell(l.other.form)}{/if}</td>{/if}
+			{#each lines as { law, steps }}
+				<tr class:turn={steps.some((x) => x?.how)}>
+					<td>{#if law}<button type="button" class="plain" onclick={() => openLaw(law)}>{law.name}</button>{:else}<span class="muted">{lab.source.from}{reading.basis.label ? ', ' + reading.basis.label : ''}</span>{/if}</td>
+					{#each steps as x}
+						<td class="word-text">{#if x?.how !== 'skip'}{x ? spell(x.form) : ''}{:else if v?.why.devs.some((d) => d.law === law && d.site !== undefined)}{spell(x.form)} <span class="not">not everywhere</span>{:else}<span class="not">does not apply</span>{/if}</td>
+					{/each}
 				</tr>
 			{/each}
 			<tr class="end">
-				<td class="muted">{starred(w) ? 'reconstructed' : 'attested'}{form ? ', ' + form : ''}</td>
-				<td class="word-text">{#if row.r.ok}{spell(reading.target)}{dash} <span class="ok">✓</span>{:else}{spell(row.r.out)}{dash} <span class="no">✗</span>{/if}</td>
-				{#if two}<td class="word-text">{spell(reading.target)}{dash} {#if v?.why.rest.length}<span class="no">✗</span>{:else}<span class="ok">✓</span>{/if}</td>{/if}
+				<td class="muted">{starred(w) ? 'reconstructed' : 'attested'}{form && !beside ? ', ' + form : ''}</td>
+				{#each ways as { end, ok }}<td class="word-text">{end} {#if ok}<span class="ok">✓</span>{:else}<span class="no">✗</span>{/if}</td>{/each}
 			</tr>
 		</tbody>
 	</table>
 	{#if !row.r.ok}
 		{#if !two}<p>{starred(w) ? 'Reconstructed' : 'Attested'} is <span class="word-text">{starred(w) ? newWord(w) : w.form + dash}</span>{#if form}, {form} <span class="word-text">{spell(reading.target)}</span>{/if}.</p>{/if}
 		{#key row.word.id}<Reason {lab} {row} />{/key}
+	{:else if levelled(row.forms)}
+		<p>Attested is <span class="word-text">{main.ok ? w.form : spell(reading.target)}</span>, {levelled(row.forms)}.</p>
 	{/if}
 	<p class="about">
 		{#if w.head.about}<span>{w.head.about}</span>{/if}
@@ -109,10 +118,11 @@
 	.detail { display: grid; gap: 0.6rem; padding: 0.2rem 0 1rem 1rem; margin-left: 0.1rem; border-left: 1.5px solid var(--accent); margin-bottom: 0.6rem; }
 	table { width: auto; max-width: 44rem; border-collapse: collapse; font-size: 0.98rem; }
 	th { padding: 0.1rem 1.2rem 0.1rem 0; color: var(--muted); font-weight: 400; text-align: left; }
-	td { padding: 0.1rem 1.2rem 0.1rem 0; vertical-align: baseline; }
+	td { padding: 0.1rem 1.2rem 0.1rem 0; vertical-align: top; }
 	.turn td { color: var(--accent); }
 	.not { font-family: var(--font-text); }
-	.end td { padding-top: 0.25rem; border-top: 1px solid var(--border-strong); white-space: nowrap; }
+	.end td { padding-top: 0.25rem; border-top: 1px solid var(--border-strong); }
+	.end td + td { white-space: nowrap; }
 	.ok { color: var(--ok); }
 	.no { color: var(--bad); }
 	p { margin: 0; }

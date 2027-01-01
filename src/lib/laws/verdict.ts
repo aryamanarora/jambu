@@ -103,6 +103,9 @@ export function reasons(v: Verdict, inv: Inventory): string[] {
 	];
 }
 export const kindNames = (kinds: string) => kinds.split('+').filter(Boolean).map(kindName).join(', ');
+/** Of a verb that comes out right in one of its two forms only, the other has the stem: what to say about that. */
+export const levelled = ([third, infinitive]: Result[]) =>
+	!infinitive || third.ok === infinitive.ok ? '' : third.ok ? 'infinitive by analogy with the 3rd person' : '3rd person by analogy with the infinitive';
 
 /** ‘ ’ around meanings, whatever was typed. */
 export const quotes = (s: string) => s.replace(/(^|[\s(])'([^']+)'/g, '$1‘$2’');

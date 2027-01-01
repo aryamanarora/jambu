@@ -56,7 +56,8 @@ export type LabSource = {
 	href?(head: string): string;
 } & Keeper;
 
-export type Row = { word: Word; r: Result; v: Verdict | null };
+/** A word with its outcome and the account of it; `forms`: a verb in both its forms (see Lab.forms). */
+export type Row = { word: Word; r: Result; forms: Result[]; v: Verdict | null };
 export type Moved = { row: Row; out: number[]; reading: Result['reading'] };
 export type Effect = { gained: Moved[]; lost: Moved[]; touched: number; done: boolean };
 export type Place = { after: string; name: string; ok: number };
@@ -256,7 +257,7 @@ export class LabState {
 		const old = new Map(this.rows.map((r) => [r.word, r]));
 		const done = await this.sweep(words.length, mine, (i) => {
 			const r = lab.test(words[i]);
-			rows[i] = { word: words[i], r, v: null };
+			rows[i] = { word: words[i], r, forms: lab.forms(words[i], r), v: null };
 		});
 		if (!done) return;
 		this.laws = laws;
@@ -563,7 +564,7 @@ export class LabState {
 		const by = new Map<string, Counts>();
 		const at = (id: string) => { let c = by.get(id); if (!c) by.set(id, (c = { changes: 0, breaks: 0, against: 0 })); return c; };
 		for (const row of this.counted) {
-			for (const k of row.r.fired) at(this.laws[k].id).changes++;
+			for (const k of new Set(row.forms.flatMap((f) => f.fired))) at(this.laws[k].id).changes++;
 			for (const d of row.v?.why.devs ?? []) {
 				at(d.law.id).breaks++;
 				if (d.named) at(d.named.id).breaks++;
@@ -611,7 +612,7 @@ export class LabState {
 			// the sets that are only proposed stay apart, except for somebody who searches
 			if (fresh ? !row.word.head.fresh : row.word.head.fresh && !want) return false;
 			if (status && this.status(row) !== status) return false;
-			if (law && how === 'changes' && !row.r.fired.includes(k)) return false;
+			if (law && how === 'changes' && !row.forms.some((f) => f.fired.includes(k))) return false;
 			if (law && how !== 'changes' && !row.v?.why.devs.some((d) => d.law.id === law || d.named?.id === law)) return false;
 			if (kind && !this.kind(row).split('+').includes(kind)) return false;
 			if (change && !row.v?.why.rest.some((d) => changeName(d, this.inv) === change)) return false;

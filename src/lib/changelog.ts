@@ -31,6 +31,7 @@ export const changelog: ChangelogEntry[] = [
 			"The search box puts the closest words first. Who types kaam gets kām ‘work’ before kam ‘less’, and each word stands there in its most widespread form.",
 			"The search box knows the numbers of the entries in Turner’s dictionary and the DEDR: 4516 leads to gʰōṭa ‘horse’. They also work in the field “Comes from” of the list of all words.",
 			"Sources with the same short name can be told apart. The eleven word lists “Bailey 1908” have their language below the name, and the volumes of the census their state. A name that is too long for its column keeps its year.",
+			"The sound laws run on a verb in the 3rd person singular again, so that cálati ‘moves’ becomes Hindi cale, Gujarati caḷe and Marathi ʦaḷe side by side. The infinitive stands beside it with the old noun that it comes from: calnā, from calanaka. Where the laws give only one of the two, the page says that the other follows it by analogy, as Hindi pūcʰnā ‘to ask’ has the long vowel of pūcʰe.",
 			"The site takes up a sixth less space, so that more dictionaries fit.",
 			"The tables, scripts and pictures behind the blog posts are on GitHub, where the posts link them. The site no longer holds a second copy, and the old addresses lead there.",
 			"Where the connection drops for a moment, a page now asks for its words again instead of showing an error.",
