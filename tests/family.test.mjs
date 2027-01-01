@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { devanagari } from '../src/lib/devanagari.ts';
-import { around, bestFirst, cutWord, familyFrom, liveliest, outcome, sensesOf } from '../src/lib/family.ts';
+import { around, bestFirst, cutWord, familyFrom, liveliest, outcome, sensesOf, variantsOf } from '../src/lib/family.ts';
 import { spelledLike } from '../src/lib/match.ts';
 import { dated } from '../src/lib/periods.ts';
 import { typedSpellings } from '../src/lib/spelling.ts';
@@ -55,6 +55,12 @@ test('an inherited word with the old meaning stands for its language', () => {
 	]);
 	assert.deepEqual(bestFirst(words, oldSense).map(({ word }) => word), ['gā̃v', 'gāũ', 'gavaī', 'grām']);
 	assert.deepEqual(words.map(({ kind }) => kind), ['loan', 'inherited', 'inherited', 'inherited']);
+});
+
+test('a variant keeps the meaning of its word, and nothing is said about its sounds', () => {
+	const { words: [goat] } = family('goat', [reflex('Burushaski', 'ʦʰī̌r', 'goat', { sounds: [['ʦʰ', 'ʦʰ']], variants: [{ id: 'nager', word: 'ʦʰigír', gloss: '' }] })]);
+	assert.deepEqual(variantsOf(goat).map(({ word, gloss, sense, segs, lemma }) => [lemma.id, word, gloss, sense, segs]), [['nager', 'ʦʰigír', 'goat', goat.sense, []]]);
+	assert.deepEqual(variantsOf({ ...goat, lemma: { ...goat.lemma, variants: undefined } }), []);
 });
 
 test('a word is cut into its sounds with the accents that are printed on it', () => {

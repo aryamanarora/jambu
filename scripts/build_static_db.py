@@ -499,12 +499,14 @@ def load_lemmas(
 
     # A canonical-language entry may be represented only by dialect attestations.  Carry those
     # dialect tokens onto the parent when parent and child share the canonical language, so
-    # entries-mode dialect filters describe where the lemma is actually attested.
+    # entries-mode dialect filters describe where the lemma is actually attested.  A word that has
+    # dialects of its own keeps to them: the others say another form.
     by_id = {r["ID"]: r for r in rows}
+    placed = {r["ID"] for r in rows if "dialect:" in (r.get("Tags") or "")}
     for r in rows:
         e = rank1.get(r["ID"])
         parent = by_id.get(e[0]) if e else None
-        if not parent or parent["Language_ID"] != r["Language_ID"]:
+        if not parent or parent["ID"] in placed or parent["Language_ID"] != r["Language_ID"]:
             continue
         dialect_tags = [t for t in (r.get("Tags") or "").split() if t.startswith("dialect:")]
         if not dialect_tags:
