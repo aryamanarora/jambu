@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
-import { decodeIdChunk, readVarints, RELATION, REL_REFLEX } from '../src/lib/dbCodec.ts';
+import { decodeIdChunk, readVarints, RELATION, REL_REFLEX, REL_VARIANT } from '../src/lib/dbCodec.ts';
 import { family } from '../src/lib/laws/classes.ts';
 import { slots } from '../src/lib/laws/explain.ts';
 import { packGiven, packHead, packWord } from '../src/lib/laws/files.ts';
@@ -26,12 +26,12 @@ import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
-import { headOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
+import { headOf, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
 import { account, packVerdict } from '../src/lib/laws/verdict.ts';
 
 /** Laws ready to run, and what is wrong with them. */
 function readLaws(info, text) {
-	const fam = family(new Inventory({ diphthongs: info.diphthongs }));
+	const fam = family(new Inventory(info));
 	const file = parseFile(text, fam);
 	const all = [...file.laws, ...file.odd];
 	const errors = all.flatMap((l, i) => [
@@ -100,6 +100,10 @@ async function main(laws, site, out) {
 		if (errors.length) throw new Error(errors.join('\n'));
 		const read = info.read ? new Map(csv(files.get(info.read)).map((row) => [row.Entry, row])) : null;
 		const { words, noted, unread, open } = dictionary.testWords(info, text, given, read);
+		if (![...words.values()].some((w) => w.length)) {
+			console.log(`${info.id}: the tables have no old words yet that the laws could be tested on`);
+			continue;
+		}
 		if (open) console.log(`${info.id}: ${open} old words have no row in ${info.read} and are read as the laws fit them best`);
 		if (unread.length) console.log(`${info.id}: ${unread.length} rows of ${info.read} are about another form than the entry has now: ${unread.slice(0, 20).join(', ')}`);
 		const tested = await Promise.all(info.languages.map(({ id }) => inWorker({ family: info.id, text, lang: id, words: words.get(id) })));
@@ -202,18 +206,24 @@ async function openDictionary(path) {
 					heads.set(r.rid, Object.assign(head, { rid: r.rid }, old === info.old ? {} : { from: name }));
 				}
 			}
-			const inherited = wordsWhere(`c.lang_rid = ? AND c.flags & ${RELATION} = ${REL_REFLEX}`);
+			const [inherited, variants] = [REL_REFLEX, REL_VARIANT].map((relation) => wordsWhere(`c.lang_rid = ? AND c.flags & ${RELATION} = ${relation}`));
 			for (const id of info.through ?? [])
 				for (const r of inherited.all(languages.get(id)?.rowid)) if (heads.has(r.origin)) heads.set(r.rid, heads.get(r.origin));
 			const { fam } = readLaws(info, '');
 			const found = new Map(info.languages.map((l) => [l.id, []]));
 			const noted = []; // the words that the data give a reason for
-			for (const { id, name, make, ...from } of info.languages) {
-				if (languages.get(id)?.name !== name) throw new Error(`src/lib/laws/source.ts calls ${id} ${name}, the data ${languages.get(id)?.name}`);
-				const language = make(id, name, fam);
-				for (const r of inherited.iterate(languages.get(id).rowid)) {
+			for (const tested of info.languages) {
+				const { id, name } = tested, here = languages.get(languageOf(tested));
+				if (!here || (!tested.dialect && here.name !== name)) throw new Error(`src/lib/laws/source.ts calls ${languageOf(tested)} ${name}, the data ${here?.name}`);
+				const language = tested.make(id, name, fam);
+				const rows = inherited.all(here.rowid);
+				if (info.variants) {
+					const origin = new Map(rows.map((r) => [r.rid, r.origin]));
+					for (const r of variants.iterate(here.rowid)) if (origin.has(r.origin)) rows.push({ ...r, origin: origin.get(r.origin) });
+				}
+				for (const r of rows) {
 					const head = heads.get(r.origin);
-					const word = head && wordOf(entry(r), head, language, from);
+					const word = head && wordOf(entry(r), head, language, tested);
 					if (!word) continue;
 					if (given.has(word.id)) {
 						word.given = given.get(word.id);

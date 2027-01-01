@@ -19,12 +19,18 @@ export type LanguageInfo = {
 	skip?: string[];
 	/** the sources whose words are tested; all if it is left out */
 	only?: string[];
+	/** For a dialect that is tested like a language: the language of its words in the dictionary, and what its sources call it. */
+	dialect?: { of: string; codes: string[] };
 };
 /** A family of languages: where its laws and words come from and where changes are kept. No two families have a language id in common. */
 export type LabSource = {
 	id: string;
 	from: string; // the old language
 	diphthongs: string[];
+	/** a long vowel counts as two, because the accent can stand on either half */
+	halves?: boolean;
+	/** "-" in a word is a sign for something that it needs, such as a prefix; it is not compared, and the word itself is kept beside */
+	signs?: boolean;
 	/** characters that few keyboards have, for writing a law */
 	keys: string[];
 	/** an old word to search for, as an example */
@@ -125,7 +131,7 @@ export class LabState {
 
 	constructor(source: LabSource) {
 		this.source = source;
-		this.fam = family(new Inventory({ diphthongs: source.diphthongs }));
+		this.fam = family(new Inventory(source));
 	}
 
 	get info() {

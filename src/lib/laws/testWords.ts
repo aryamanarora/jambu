@@ -1,6 +1,7 @@
 // Which words of the dictionary the laws are tested on, and how they are written for the laws. The
 // build (scripts/build_laws.mjs) asks this for whole languages, a word's page for one old word.
 
+import type { LanguageInfo } from './labState.svelte.ts';
 import { newWord, type Head, type Language, type Word } from './language.ts';
 
 /** What the lab has to know about a word of the dictionary. */
@@ -28,13 +29,18 @@ export function headOf(e: Entry, spell: OldSpelling, read?: Record<string, strin
 	return old && { id: e.id, stem: false, ...old, source: same(e.word, old.form) ? '' : e.word, gloss: e.gloss.replace(/^[;,\s]+/, ''), star: e.word.startsWith('*') };
 }
 
+/** The language under which the dictionary has the words. */
+export const languageOf = (l: Pick<LanguageInfo, 'id' | 'dialect'>) => l.dialect?.of ?? l.id;
+
 /**
  * A test word, or null: loans do not have to follow the laws, and a part of a word cannot show
  * whether it does. `skip` names sources whose words are really those of another language, `only` the
  * sources that a family is tested on.
  */
-export function wordOf(e: Entry, head: Head, lang: Language, { skip = [], only }: { skip?: string[]; only?: string[] } = {}): Word | null {
+export function wordOf(e: Entry, head: Head, lang: Language, { skip = [], only, dialect }: Pick<LanguageInfo, 'skip' | 'only' | 'dialect'> = {}): Word | null {
 	if (tagged(e, 'loanword') || e.sources.some((s) => skip.includes(s.id)) || (only && !e.sources.some((s) => only.includes(s.id)))) return null;
+	// the tag of a dialect: dialect:Bur:Berger-HZ:Hunza
+	if (dialect && !e.tags.split(' ').some((t) => t.startsWith(`dialect:${dialect.of}:`) && dialect.codes.includes(t.split(':')[2]))) return null;
 	const form = lang.spell(e.word, e.sources[0]?.id);
 	if (!form) return null;
 	const whole = lang.whole(e.word);

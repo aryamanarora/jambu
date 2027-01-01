@@ -1590,11 +1590,11 @@ async function descendantsOf(entryRid: number) {
 	return { rids: unique([...children, ...proposed, ...formed.keys()]).sort((a, b) => a - b), sort };
 }
 
-export async function getEntryReflexes(entryId: string): Promise<EntryReflexes> {
+export async function getEntryReflexes(entryId: string, variants = false): Promise<EntryReflexes> {
 	const entryRid = await currentRid(entryId);
 	if (!entryRid) return { groups: [], langGroups: [], total: 0 };
 	const { rids, sort } = await descendantsOf(entryRid);
-	const { reflexes } = sort(await lemmasByRids(rids, { subCounts: true }));
+	const { reflexes } = sort(await lemmasByRids(rids, { subCounts: true, variants }));
 
 	const byLanguage = (rows: HLemma[]): Array<[Language, Lemma[]]> => {
 		const out: Array<[Language, Lemma[]]> = [];

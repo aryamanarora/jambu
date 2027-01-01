@@ -4,11 +4,12 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
 import { openSite } from '../scripts/node_query.mjs';
 import { changesAsText, patch } from '../src/lib/laws/changes.ts';
 import { family } from '../src/lib/laws/classes.ts';
@@ -26,8 +27,8 @@ import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { account, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
-const read = (text, diphthongs = ['ai', 'au']) => {
-	const fam = family(new Inventory({ diphthongs }));
+const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
+	const fam = family(new Inventory(sounds));
 	return { fam, file: parseFile(text, fam) };
 };
 /** What a file of laws makes of an old word. */
@@ -266,6 +267,17 @@ test('Munda words from all sources stand in one spelling', () => {
 		assert.deepEqual(mundaSpellings(word, lang, source), spellings, `${lang} ${word}`);
 });
 
+test('where the accent stands on one half of a long vowel, the vowel counts as two', () => {
+	const inv = new Inventory({ halves: true });
+	for (const [word, ...sounds] of [['bā̂lt', 'b', 'á', 'a', 'l', 't'], ['bō̌', 'b', 'o', 'ó'], ['sẹ̄', 's', 'ẹ', 'ẹ'], ['juá', 'j', 'u', 'á']]) {
+		assert.deepEqual(inv.cut(word).map((x) => inv.spell([x])), sounds.map((x) => x.normalize('NFC')));
+		assert.equal(inv.spell(inv.cut(word)), word.normalize('NFC'));
+	}
+	assert.equal(inv.spell(inv.cut('aẹ')), 'aẹ', 'two vowels that only share a letter');
+	assert.equal(inv.spell(inv.cut('eẹ')), 'eẹ', 'two vowels that only share a letter');
+	assert.equal(new Inventory({}).cut('bā̂lt').length, 4);
+});
+
 test('in the table of a word, languages with the same history stand side by side', () => {
 	const [first, second] = [{ id: 'first' }, { id: 'second' }];
 	const column = (lang, ...steps) => ({ lang, form: 'a', steps: new Map(steps) });
@@ -345,6 +357,18 @@ word('kh_water', 'kh', 'ḍaʔ', 'water', 'm1');
 word('k1', 'PKher', '*daʔ', 'water', 'm1', { Source: 'dictionary' });
 word('ho_water', 'ho', 'daʔk', 'water', 'k1'); // from Proto-Munda by way of Proto-Kherwarian
 word('kh_water2', 'kh', 'ডাʔ', 'water', 'm1'); // the laws do not read Indian scripts
+// one language in the dictionary, whose dialects the lab tests like languages
+const berger = (...dialects) => ({ Source: 'berger-auto', Tags: dialects.map((d) => `dialect:Bur:Berger-${d}`).join(' ') });
+word('b1', 'PBr', '*-yẹ́k', 'name'); // "-" stands for the prefix that the word needs
+word('hz_name', 'Bur', 'ík', 'name', 'b1', berger('NH:Hunza'));
+word('ng_name', 'Bur', 'yík', 'name', 'hz_name', berger('NG:Nager'), 'variant');
+word('ys_name', 'Bur', 'yék', 'name', 'b1', berger('YS:Yasin'));
+word('bur_name', 'Bur', 'yīk', 'name', 'b1'); // from another source
+word('b2', 'PBr', '*ʦ̣u', 'brother');
+word('hz_brother', 'Bur', '\u0307ʦ̣o', 'brother', 'b2', berger('HZ:Hunza', 'NG:Nager')); // the tables cut off the hyphen of -̇ʦ̣o
+word('b3', 'PBr', '*baú-', 'to alight');
+word('hz_alight', 'Bur', 'bō̌', 'to alight', 'b3', berger('HZ:Hunza'));
+word('ys_alight', 'Bur', 'vaú man-', 'to alight', 'b3', berger('YS:Yasin')); // v is Berger's w
 
 const table = (name, columns, rows) => {
 	const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -354,12 +378,12 @@ for (const name of ['cldf', 'sound_laws', 'static/laws']) mkdirSync(join(folder,
 table('cldf/forms.csv', ['ID', 'Language_ID', 'Form', 'Gloss', 'Native', 'Phonemic', 'Original', 'Cognateset', 'Description', 'Tags', 'Source', 'Etymology', 'Redirect', 'Status'], words);
 table('cldf/edges.csv', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'], links);
 table('cldf/languages.csv', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'],
-	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['L', 'Lahnda', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ...FAMILIES.flatMap((f) => f.languages).map((l) => [l.id, l.name, 'MIA'])]
+	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['L', 'Lahnda', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ['PBr', 'Proto-Burushaski', 'Burushaski'], ['Bur', 'Burushaski', 'Burushaski'], ...FAMILIES.flatMap((f) => f.languages).map((l) => [l.id, l.name, 'MIA'])]
 		.map(([ID, Name, Clade]) => ({ ID, Name, Clade })));
 table('cldf/dialects.csv', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], []);
 table('cldf/tags.csv', ['Tag', 'Name', 'Category', 'Note'], []);
 table('cldf/references.csv', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor', 'OCR', 'Etymology_Provenance'],
-	[['CDIAL', 'Turner', 1966], ['dedr', 'Burrow', 1984], ['survey', 'Regmi', 1990], ['dictionary', 'Platts', 1884], ['kannauji', 'Dwivedi', 2010]]
+	[['CDIAL', 'Turner', 1966], ['dedr', 'Burrow', 1984], ['survey', 'Regmi', 1990], ['dictionary', 'Platts', 1884], ['kannauji', 'Dwivedi', 2010], ['berger-auto', 'Berger', 1998]]
 		.map(([ID, name, year]) => ({ ID, Short: name[0] + year, Source: `${name}, A. ${year}. *A book*.`, OCR: 'No' })));
 table('cldf/alignments.csv', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'],
 	[{ Form_ID: 'h_hand', Origin_ID: '1', Pos: 0, Etymon_Idx: 0, Etymon_Seg: 'h', Reflex_Seg: 'h', Change: 'cons', Prev_Seg: '#', Next_Seg: '#' }]);
@@ -391,6 +415,31 @@ d > ɖ
 ## glottal | A checked k becomes ʔ | kh
 ˀk > ʔ
 `);
+writeFileSync(join(folder, 'sound_laws/burushaski.laws'), `%sound - = laryngeal prefix
+%lang Berger-HZ = hn
+%lang Berger-NG = hn
+%lang Berger-YS = ys
+
+## o-final | An unaccented u at the end becomes o | hn
+u[-acc] > o / _ #
+
+## yi | y is lost after a prefix | hn
+y > ∅ / - _
+
+## au-oo | aú becomes a long o | hn
+a u[acc] > o o[acc]
+
+## raising | ẹ becomes i | hn
+ẹ[acc] > i[acc]
+
+## mid | ẹ becomes e | ys
+ẹ[acc] > e[acc]
+
+%stage cut | Only for the comparison
+
+## prefix-sign | The sign of the prefix is left out |
+- > ∅
+`);
 table('sound_laws/exceptions.csv', ['Form_ID', 'Law', 'Kind', 'Note', 'By', 'Date'],
 	[{ Form_ID: 'h_lamp', Law: 'p-v', Kind: 'loan', Note: 'learned, "dīpa"', By: 'Claude', Date: '2026-12-31' }, { Form_ID: 'h_loan', Kind: 'loan', By: 'Claude', Date: '2026-12-31' }]);
 
@@ -410,7 +459,7 @@ const sourceOf = (family, folders = index, path = at('static/laws')) =>
 /** One language as the page shows it: each word with what the laws make of it, and the reason if it is another. */
 async function labOf(source, lang) {
 	const { id, name, make } = source.languages.find((l) => l.id === lang);
-	const { fam, file } = read(await source.laws(), source.diphthongs);
+	const { fam, file } = read(await source.laws(), source);
 	const lab = new Lab(make(id, name, fam), lawsOf(file, id));
 	const places = slots(lab.laws, oddOf(file, id), file.laws);
 	const [found, why] = await Promise.all([source.words(id), source.reasons(id)]);
@@ -474,6 +523,22 @@ test('a Munda word is tested in the spelling of all sources, and a suffix that i
 	assert.deepEqual(await rows('ho'), [['ho_water', 'daˀk', 'daʔk', 'daˀk', true, null]], 'by way of Proto-Kherwarian');
 });
 
+test('a dialect is tested like a language, on its own words of the dictionary', async () => {
+	const rows = async (lang) => (await labOf(sourceOf('burushaski'), lang)).map((x) => [x.word.id, x.word.whole ?? '', x.word.form, x.out, x.ok]).sort();
+	assert.deepEqual(await rows('Berger-HZ'), [['hz_alight', '', 'bō̌', 'bō̌', true], ['hz_brother', '-̇ʦ̣o', 'ʦ̣o', 'ʦ̣o', true], ['hz_name', '', 'ík', 'ík', true]]);
+	assert.deepEqual(await rows('Berger-NG'), [['hz_brother', '-̇ʦ̣o', 'ʦ̣o', 'ʦ̣o', true], ['ng_name', '', 'yík', 'ík', false]], 'also where the dictionary has the word as a variant of another dialect’s');
+	assert.deepEqual(await rows('Berger-YS'), [['ys_alight', 'waú man-', 'waú', 'baú', false], ['ys_name', '', 'yék', 'yék', true]]);
+});
+
+test('a family is left out as long as the tables have no old words for it', () => {
+	copyFileSync(at('site.db'), at('earlier.db'));
+	const db = new Database(at('earlier.db'));
+	db.exec("DELETE FROM lem_core WHERE lang_rid = (SELECT rowid FROM languages WHERE id = 'PBr')");
+	db.close();
+	command('node', script('build_laws.mjs'), at('sound_laws'), at('earlier.db'), at('earlier'));
+	assert.deepEqual(Object.keys(JSON.parse(readFileSync(at('earlier/index.json'), 'utf8'))), ['indo-aryan', 'dravidian', 'munda']);
+});
+
 test('a word’s own page says the same as the page of laws', async () => {
 	const { queries } = await openSite(at('static/db'), { also: ['./laws/site'] });
 	globalThis.fetch = async (path) => new Response(readFileSync(at(`static${path}`)));
@@ -482,10 +547,10 @@ test('a word’s own page says the same as the page of laws', async () => {
 	assert.deepEqual(hand.langs.map((l) => l.name), ['Pali', 'Hindi-Urdu']);
 	const shown = (d) => d.cols.flatMap((c) => c.words.map(({ word: w, r }) => [c.lang, w.id, w.form, d.fam.inv.spell(r.out), r.ok, w.ref, w.given?.kind ?? ''])).sort();
 	const listed = (await Promise.all(
-		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh']]
+		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh'], ...['HZ', 'NG', 'YS'].map((d) => ['burushaski', `Berger-${d}`])]
 			.map(async ([family, lang]) => (await labOf(sourceOf(family), lang)).map((x) => [x.word.head.id, lang, x.word.id, x.word.form, x.out, x.ok, x.word.ref, x.word.given?.kind ?? '']))
 	)).flat();
-	for (const id of ['1', '2', '3', 'd2', 'm1'])
+	for (const id of ['1', '2', '3', 'd2', 'm1', 'b1', 'b2', 'b3'])
 		assert.deepEqual((await queries.derivationsOf(id)).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
 	assert.equal((await queries.derivationsOf('h_hand'))[0].form, 'h_hand');
 	assert.equal((await queries.derivationsOf('h_hand2'))[0].form, 'h_hand', 'another source for the same word');
@@ -495,7 +560,8 @@ test('a word’s own page says the same as the page of laws', async () => {
 	assert.deepEqual([inLines(pit.head, pit.langs.length), inLines(hand.head, hand.langs.length)], [true, false]);
 	assert.deepEqual(pit.cols.map((c) => [c.lang, ...c.words.map((w) => w.word.form)]), [['Tamil', 'kuẓ'], ['Telugu', 'goḍ', 'goḍ'], ['Telugu', 'gur']], 'words with the same outcome of the root stand together, whatever vowel came after it');
 	assert.deepEqual((await queries.derivationsOf('ho_water')).map((d) => [d.head.id, d.form]), [['m1', 'ho_water']]);
-	for (const id of ['4', 'l_seven', 'h_loan', 'h_part', 'h_sister', 'd1', 'te_elsewhere', 'kh_water2', 'no such word']) assert.deepEqual(await queries.derivationsOf(id), [], id);
+	assert.deepEqual((await queries.derivationsOf('ng_name')).map((d) => [d.head.id, d.form]), [['b1', 'ng_name']], 'a variant of an inherited word');
+	for (const id of ['4', 'l_seven', 'h_loan', 'h_part', 'h_sister', 'd1', 'te_elsewhere', 'kh_water2', 'bur_name', 'no such word']) assert.deepEqual(await queries.derivationsOf(id), [], id);
 });
 
 // ── the laws that the site is built with, where npm run db:stage has prepared them ──────────
@@ -505,10 +571,10 @@ const staged = existsSync(join(live, '../db/pack.json'));
 test('the site has laws, and the page can use what the build prepared for it', { skip: !staged && 'npm run db:stage has not run' }, async () => {
 	const folders = JSON.parse(readFileSync(join(live, 'index.json'), 'utf8'));
 	assert.ok(folders['indo-aryan'], 'the commit in data-version.json needs the folder sound_laws/ of moli-mandala/data');
-	for (const [family, lang, share] of [['indo-aryan', 'Pa', 0.5], ['dravidian', 'Parji', 0.3], ['munda', 'kh', 0.3]]) {
+	for (const [family, lang, share] of [['indo-aryan', 'Pa', 0.5], ['dravidian', 'Parji', 0.3], ['munda', 'kh', 0.3], ['burushaski', 'Berger-NG', 0.5]]) {
 		if (!folders[family]) continue;
 		const source = sourceOf(family, folders, live);
-		const { file } = read(await source.laws(), source.diphthongs);
+		const { file } = read(await source.laws(), source);
 		assert.deepEqual([...file.laws, ...file.odd].flatMap((law) => law.errors), []);
 		const words = await labOf(source, lang);
 		assert.ok(words.filter((x) => x.ok).length > words.length * share, `${share * 100}% of the words of ${family}, ${lang} are regular`);
