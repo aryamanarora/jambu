@@ -241,9 +241,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   reads 0.4 to 1 MB the first time. Only a word in a script that is not read here, such as that of Urdu, is
   looked for in all that is written beside the words (3 MB), and so is one in a script of India that is found
   fewer than ten times.
-- The finished site is 0.70 GB with 1.65 million words. Half of that are the word pages and the files
-  with their words, a fifth the database, and a seventh the pages of the meanings. There are 60,000 pages,
-  so what all of them repeat adds up: 0.39 GB, if they named forty small scripts and style sheets each,
+- The finished site is 0.61 GB with 1.46 million words. Nearly half of that are the word pages and the
+  files with their words, a fifth the database, and a sixth the pages of the meanings. There are 49,000
+  pages, so what all of them repeat adds up: 0.3 GB, if they named forty small scripts and style sheets each,
   held the rows of the “More” menu, kept their indentation and had Svelte’s long names for components.
   What a word page needs is therefore one script and one style sheet (`vite.config.ts`), the menu gets
   its rows once the page runs (`SiteNav.svelte`), the indentation is taken out (`src/hooks.server.ts`),

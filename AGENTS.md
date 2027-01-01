@@ -129,7 +129,7 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
 Until the scripts and the words are there, it shows the head of the site, copied from a finished word page
 (`meanwhile` in `src/hooks.server.ts`).
 
-Every one of the 60,000 finished pages repeats `src/app.html`, where a line of 100 letters is 6 MB of the
+Every one of the 49,000 finished pages repeats `src/app.html`, where a line of 100 letters is 5 MB of the
 site. So it holds no remarks. Its script only sets the dark version before the first paint, for readers
 who chose it. A class such as `s31` in a finished page is the number of a component (`svelte.config.js`).
 What `load` returns in a `+page.server.ts` is stored twice more, in the page and in a `__data.json` beside
