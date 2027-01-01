@@ -60,7 +60,7 @@ export class Lab {
 	}
 	readings(w: Word): Reading[] {
 		let r = this.read.get(w);
-		if (!r) this.read.set(w, (r = this.lang.readings(w)));
+		if (!r) this.read.set(w, (r = w.old ? [this.lang.named(w)] : this.lang.readings(w)));
 		return r;
 	}
 	private guess(form: string) {
@@ -88,7 +88,7 @@ export class Lab {
 	}
 	/** The suffix with which the word would be regular, if there is one. */
 	suffixed(w: Word): Reading | null {
-		return this.lang.others(w).find((r) => equal(this.outcome(r.basis.form).out, r.target)) ?? null;
+		return (w.old ? [] : this.lang.others(w)).find((r) => equal(this.outcome(r.basis.form).out, r.target)) ?? null;
 	}
 	/** What the build or the spelling of a word says about why it does not come out right. */
 	because(w: Word, r: Result): Built | null {
