@@ -52,6 +52,9 @@ family('taṭa', 'slope, shore', [], ['ABC', 'bank', 'BANK']); // the second wor
 family('maśaka', 'mosquito', [], ['ABC', 'fly', FLY]);
 family('ḍī', 'jumps', [], ['ABC', 'to fly', FLY]);
 family('bʰāraka', 'bearer', [], ['ABC', 'ass', 'BUTTOCKS']);
+// a set that is headed by a word of today, because no old form is known: nobody knows its old meaning either
+family('gadhā', 'boy', ['BOY'], ['ABC', 'donkey', 'DONKEY']);
+forms.find(({ ID }) => ID === 'gadhā').Tags = 'not-reconstructed';
 // for the texts: a second word for 'boy' in E, and one in F that only mentions him
 word('cʰōkaraka', 'E', 'boy', ['BOY'], 'cʰōkara');
 word('cʰōkaratva', 'F', 'way of a boy', ['BOY'], 'cʰōkara');

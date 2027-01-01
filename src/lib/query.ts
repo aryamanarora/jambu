@@ -2031,11 +2031,12 @@ export async function suggestWords(typed: string, limit = 9): Promise<WordHits> 
 	return { heads: heads.map(hit), headCount: count(0), later: later.map(hit), laterCount: count(1) };
 }
 
-/** The entries of this number: 4516 is gʰōṭa in Turner's dictionary, and d4516 is in the DEDR. */
+/** The entries of this number: 4516 is gʰōṭa in Turner's dictionary, d4516 is in the DEDR, and j4516
+ *  would be one of Jambu's own sets. */
 export async function suggestNumbered(typed: string): Promise<WordHit[]> {
-	const [, number] = /^d?(\d+\S*)$/i.exec(typed.trim()) ?? [];
-	const ids = number ? new Set([typed.trim().toLowerCase(), `d${number}`]) : [];
-	const rids = unique(await Promise.all([...ids].map(canonicalRid)));
+	const [, letter, number] = /^([dj]?)(\d+\S*)$/.exec(typed.trim().toLowerCase()) ?? [];
+	const ids = !number ? [] : letter ? [letter + number] : [number, `d${number}`, `j${number}`];
+	const rids = unique(await Promise.all(ids.map(canonicalRid)));
 	const shown = await headwordsShown(rids);
 	return rids.flatMap((rid) => {
 		const { id, old, gloss, lang_rid, counts } = shown.get(rid) ?? {};

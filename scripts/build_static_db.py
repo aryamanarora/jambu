@@ -730,19 +730,14 @@ def load_lemmas(
             for pos, content in enumerate(blocks)
             if content not in explicit_content_by_owner.get(lemma_id, set())
         )
-    # Dialect/attestation compaction above can alias two source nodes that carry the same
-    # independently installed text block (NurED's two PNur *kur siblings are one example).
-    # Coalesce that exact duplicate, but keep the position key strict so genuinely conflicting
-    # prose can never be discarded silently.
-    distinct_text_rows = {}
-    for text_row in text_rows:
-        key = text_row[:2]
-        previous = distinct_text_rows.setdefault(key, text_row)
-        if previous != text_row:
-            raise ValueError(
-                f"conflicting structured text blocks for lemma row {key[0]}, position {key[1]}"
-            )
-    text_rows = list(distinct_text_rows.values())
+    # Rows that became one word above can bring two texts to the same place. One that both carry is kept once
+    # (NurED's two PNur *kur siblings); another moves to the next free place, so that no text is lost (Platts's
+    # two entries miśi 'fennel' are alike but for the entry to which they refer).
+    places: dict[tuple[int, int], list] = {}
+    for rid, position, *block in text_rows:
+        while places.setdefault((rid, position), block) != block:
+            position += 1
+    text_rows = [(*place, *block) for place, block in places.items()]
     con.executemany(
         "INSERT INTO lemma_text (lemma_rid,pos,kind,format,content,reference_rid,locator) "
         "VALUES (?,?,?,?,?,?,?)",

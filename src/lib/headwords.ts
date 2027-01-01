@@ -9,7 +9,8 @@ import { glossKey, letterOf } from './language.ts';
 /** The language of the headwords of Turner's dictionary, Sanskrit words and reconstructed ones. */
 export const OLD_INDO_ARYAN = 'Indo-Aryan';
 
-/** Where a Sanskrit word is first found, and what is known of the others. */
+/** Where a Sanskrit word is first found, and what is known of the others. Words of today can share an
+ *  entry although no old form of theirs is known. One of them stands at its head then. */
 export const EARLIEST = [
 	'Rigveda',
 	'Later Vedic texts',
@@ -17,8 +18,10 @@ export const EARLIEST = [
 	'Medieval texts',
 	'Only in old lexica',
 	'No text cited',
-	'Reconstructed'
+	'Reconstructed',
+	'No old form known'
 ];
+export const NO_OLD_FORM = EARLIEST.length - 1;
 
 export interface HeadwordLanguage {
 	id: string;
