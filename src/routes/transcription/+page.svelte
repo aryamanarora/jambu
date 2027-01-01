@@ -1,455 +1,471 @@
 <script lang="ts">
-	import chart from '$lib/transcriptionChart.json';
+	// The letters that Jambu writes, in the order of their sounds. Beside them, a map shows how often the
+	// chosen one stands in the words of each language; for a chosen language, the table says it of every
+	// letter. Below, how the sources write them.
+	import { afterNavigate } from '$app/navigation';
+	import { base } from '$app/paths';
+	import { addressedSearch } from '$lib/addressedSearch.svelte';
+	import CountMap from '$lib/components/CountMap.svelte';
+	import FieldSearch from '$lib/components/FieldSearch.svelte';
+	import ListAndMap from '$lib/components/ListAndMap.svelte';
+	import QueryError from '$lib/components/QueryError.svelte';
+	import { LettersView } from '$lib/lettersView.svelte';
 	import {
-		CONSONANT_PLACES,
-		CONSONANT_ROWS,
-		CLUSTER_GROUPS,
-		VOWEL_BACKNESS,
-		VOWEL_ROWS,
-		VOWEL_EXTRAS
-	} from '$lib/ipaChart';
+		ambiguous,
+		CONSONANT_COLUMNS,
+		CONSONANT_GROUPS,
+		CONSONANTS,
+		MARKS,
+		NOTES,
+		soundName,
+		spellingsOf,
+		VOWEL_COLUMNS,
+		VOWELS,
+		type Letter,
+		type LetterRow
+	} from '$lib/transcription';
+	import chart from '$lib/transcriptionChart.json';
 
-	type Entry = {
-		house: string;
-		profiles: number;
-		agreement: number;
-		variants: { house: string; profiles: number; examples: string[] }[];
+	const view = new LettersView(chart.letters);
+	$effect(() => void view.load());
+	const { find, snapshot: kept } = addressedSearch(() => view);
+	export const snapshot = kept;
+
+	const number = (n: number) => n.toLocaleString('en');
+	const FEW = 24;
+	/** what a phone has room for */
+	let shows = $state<'list' | 'map'>('list');
+	// a link to a letter is one to its map
+	afterNavigate(() => {
+		if (view.search.letter && !view.search.language) shows = 'map';
+	});
+	let all = $state(false);
+
+	const bySource = spellingsOf(chart.letters);
+	const byAnother = ambiguous(chart.letters);
+	const letters = [...CONSONANTS, ...VOWELS].flatMap(({ cells }) => cells.flat());
+	const choices = [
+		...letters.map(({ letter }) => ({ value: letter, text: `${letter}  ${soundName(letter)}` })),
+		...MARKS.map(({ key, sign, name }) => ({ value: key, text: `${sign}  ${name}` }))
+	];
+	const languages = $derived(view.languages.map(([id, name]) => ({ value: id, text: name })));
+	const mark = $derived(MARKS.find(({ key }) => key === view.letter));
+	const own = $derived(view.own?.[1]);
+
+	function choose(letter: string) {
+		find({ ...view.search, letter });
+		shows = 'map';
+	}
+	/** of 1,000 words */
+	const share = (key: string) => {
+		const n = view.ofOwn.get(key.normalize('NFC')) ?? 0;
+		return n >= 1 ? number(Math.round(n)) : n ? '<1' : '';
 	};
-
-	const map = chart.map as Record<string, Entry>;
-
-	function lookup(ipa: string): Entry | null {
-		return ipa ? (map[ipa] ?? null) : null;
-	}
-
-	/** A symbol the profiles render as something other than itself is the interesting case. */
-	function isRespelt(ipa: string, entry: Entry | null): boolean {
-		return !!entry && entry.house !== ipa;
-	}
-
-	function isContested(entry: Entry | null): boolean {
-		return !!entry && entry.variants.length > 0;
-	}
-
-	function title(ipa: string, entry: Entry | null): string {
-		if (!entry) return `${ipa} — no profile maps this symbol`;
-		const parts = [
-			`${ipa} → ${entry.house} in ${entry.agreement} of ${entry.profiles} profiles`
-		];
-		for (const variant of entry.variants) {
-			parts.push(
-				`${variant.house} in ${variant.profiles} (${variant.examples.join(', ')})`
-			);
-		}
-		return parts.join('; ');
-	}
-
-	// Every disagreement in one place, so the tables stay readable and nothing is hidden. The
-	// space grapheme is excluded: profiles map it to the word-boundary marker rather than to a
-	// sound, and it renders as a blank row that reads like a bug.
-	const contested = Object.entries(map)
-		.filter(
-			([ipa, entry]) => ipa.trim() !== '' && entry.variants.length > 0 && entry.profiles >= 5
-		)
-		.sort((a, b) => b[1].profiles - a[1].profiles);
-
-	let showAllContested = $state(false);
-	const shownContested = $derived(showAllContested ? contested : contested.slice(0, 12));
+	const ipaOf = ({ letter, ipa }: Letter) => ipa.filter((one) => one !== letter).join(' ');
+	const written = $derived(Object.entries((chart.letters as Record<string, Record<string, number>>)[view.letter.normalize('NFC')] ?? {}).slice(0, 8));
 </script>
-
-{#snippet symbol(ipa: string, boxed = false)}
-	{@const entry = lookup(ipa)}
-	{#if ipa}
-		<span class="sym" class:boxed class:respelt={isRespelt(ipa, entry)} class:unmapped={!entry} title={title(ipa, entry)}>
-			<span class="ipa">{ipa}</span>
-			{#if entry}<span class="house">{entry.house}{#if isContested(entry)}<span class="dagger">†</span>{/if}</span>{/if}
-		</span>
-	{:else}<span class="sym empty"></span>{/if}
-{/snippet}
 
 <svelte:head>
 	<title>Transcription — Jambu</title>
 	<meta
 		name="description"
-		content="The IPA consonant and vowel charts with Jambu's house transcription overlaid on each symbol, generated from the sound profiles of every ingested source."
+		content="The letters with which Jambu writes the words of all its sources, their sounds in IPA, how each source writes them, and maps of the languages that have them."
 	/>
 </svelte:head>
 
-<h1>Transcription</h1>
-<p class="lead">
-	The IPA charts, with the glyph <em>Jambu</em> writes for each sound laid over the symbol itself.
-</p>
-
-<p>
-	Every source in the dictionary carries a <strong>sound profile</strong> — a mapping from that
-	source's own notation onto a shared house transcription, so that a Halbi form and a Kashmiri one
-	can be read side by side. This page is those profiles turned inside out: for each IPA symbol, the
-	house glyph that
-	{chart.profileCount} profiles agree on, drawn from {chart.graphemeCount.toLocaleString()} mapped
-	graphemes.
-</p>
-
-<div class="legend">
-	<span class="key"><span class="swatch respelt"></span> respelt in the house transcription</span>
-	<span class="key"><span class="swatch same"></span> written as the IPA symbol itself</span>
-	<span class="key"><span class="swatch none"></span> not mapped by any profile</span>
-	<span class="key"><span class="dagger">†</span> profiles disagree — hover for the split</span>
-</div>
-
-<h2>Pulmonic consonants</h2>
-<div class="scroller">
-	<table class="ipa">
-		<thead>
-			<tr>
-				<th scope="col" class="manner-col"></th>
-				{#each CONSONANT_PLACES as place}
-					<th scope="col"><span class="place">{place}</span></th>
-				{/each}
-			</tr>
-		</thead>
-		<tbody>
-			{#each CONSONANT_ROWS as row}
-				<tr>
-					<th scope="row" class="manner-col">{row.manner}</th>
-					{#each row.cells as cell}
-						{#if cell === null}
-							<td class="impossible" aria-label="impossible articulation"></td>
-						{:else}
-							<td>
-								<div class="pair">
-									{#each cell as ipa}
-										{@render symbol(ipa)}
-									{/each}
-								</div>
-							</td>
-						{/if}
-					{/each}
-				</tr>
+{#snippet one(letter: Letter)}
+	{@const below = own ? share(letter.letter) : ipaOf(letter)}
+	<button class="letter" class:absent={own && !below} aria-pressed={view.letter === letter.letter} title={soundName(letter.letter)} onclick={() => choose(letter.letter)}
+		><span class="word-text">{letter.letter}</span><span class="below">{below}</span></button
+	>
+{/snippet}
+{#snippet rows(table: LetterRow[])}
+	{#each table as { name, cells } (name)}
+		<tr>
+			<th scope="row">{name}</th>
+			{#each cells as letters, i (i)}
+				<td>{#each letters as letter (letter.letter)}{@render one(letter)}{/each}</td>
 			{/each}
-		</tbody>
-	</table>
-</div>
-<p class="caption">
-	Each cell pairs the voiceless symbol with the voiced one. Shaded cells are articulations the IPA
-	judges impossible.
-</p>
+		</tr>
+	{/each}
+{/snippet}
 
-<h2>Vowels</h2>
-<div class="scroller">
-	<table class="ipa vowels">
-		<thead>
-			<tr>
-				<th scope="col" class="manner-col"></th>
-				{#each VOWEL_BACKNESS as backness}
-					<th scope="col"><span class="place">{backness}</span></th>
-				{/each}
-			</tr>
-		</thead>
-		<tbody>
-			{#each VOWEL_ROWS as row}
-				<tr>
-					<th scope="row" class="manner-col">{row.height}</th>
-					{#each row.cells as cell}
-						<td>
-							<div class="pair">
-								{#each cell as ipa}
-									{@render symbol(ipa)}
-								{/each}
-							</div>
-						</td>
-					{/each}
+<ListAndMap listed="Letters" bind:shows --map-width="36vw">
+	{#snippet search()}
+		<FieldSearch
+			label="Find a letter"
+			bind:values={() => ({ ...view.search, language: own ? view.search.language : '' }), find}
+			fields={[
+				{ key: 'written', label: 'Written in a source', hint: 'sh, or ɳ' },
+				{ key: 'letter', label: 'Languages that have', choices: [{ value: '', text: 'Choose a letter' }, ...choices] },
+				{ key: 'language', label: 'Letters of', choices: [{ value: '', text: 'Choose a language' }, ...languages] }
+			]}
+		/>
+	{/snippet}
+	{#snippet head()}
+		<h1>Transcription</h1>
+		<p class="muted">{letters.length} letters for the words of every source</p>
+	{/snippet}
+	{#snippet about()}
+		<p class="muted" aria-live="polite">
+			{#if view.search.written.trim()}
+				{#if view.meant.length}
+					{@const typed = view.search.written.trim()}
+					<span class="word-text typed">{typed}</span> is
+					{#each view.meant as { letter, key, tables }, i (letter)}
+						{i ? (i === view.meant.length - 1 ? ' and ' : ', ') : ''}<button class="text" onclick={() => choose(key)}><span class="word-text">{letter}</span></button>
+						in {number(tables)}{/each}
+					of the {chart.profiles} tables that turn the spelling of a source into these letters.
+				{:else}
+					No source writes that, as far as the {chart.profiles} tables say that turn their spelling into these letters.
+				{/if}
+			{:else if own}
+				Below each letter stands how many of 1,000 words of <a href="{base}/languages/{encodeURIComponent(view.own![0])}">{own}</a> have it.
+			{:else}
+				Below each letter stand its sounds in IPA. Choose one to see which languages have it.
+			{/if}
+		</p>
+	{/snippet}
+
+	<div class="wide">
+		<table class="consonants">
+			<caption class="visually-hidden">Consonants</caption>
+			<colgroup><col style:width="84px" />{#each CONSONANT_COLUMNS as { width }, i (i)}<col style:width="{width}px" />{/each}</colgroup>
+			<thead>
+				<tr class="groups">
+					<td></td>
+					{#each CONSONANT_GROUPS as [title, columns] (title)}<th scope="colgroup" colspan={columns}>{title}</th>{/each}
 				</tr>
+				<tr>
+					<td></td>
+					{#each CONSONANT_COLUMNS as { title }, i (i)}{#if title}<th scope="col">{title}</th>{:else}<td></td>{/if}{/each}
+				</tr>
+			</thead>
+			<tbody>{@render rows(CONSONANTS)}</tbody>
+		</table>
+	</div>
+	<div class="two">
+		<table class="vowels">
+			<caption class="visually-hidden">Vowels</caption>
+			<thead>
+				<tr><td></td>{#each VOWEL_COLUMNS as title (title)}<th scope="col">{title}</th>{/each}</tr>
+			</thead>
+			<tbody>{@render rows(VOWELS)}</tbody>
+		</table>
+		<ul class="signs">
+			{#each MARKS as { key, sign, name } (key)}
+				<li>
+					<button class="sign" class:absent={own && !share(key)} aria-pressed={view.letter === key} onclick={() => choose(key)}
+						><span class="word-text">{sign}</span><span class="name">{name}</span><span class="n">{own ? share(key) : ''}</span></button
+					>
+				</li>
 			{/each}
-		</tbody>
-	</table>
-</div>
-<p class="caption">Each cell pairs the unrounded vowel with the rounded one.</p>
+		</ul>
+	</div>
 
-<h2>Beyond the chart</h2>
-<p>
-	South Asian sources write affricates, aspirates and nasal vowels as units, and the profiles map
-	them as units too rather than composing them from their parts.
-</p>
-
-{#each [...CLUSTER_GROUPS, ...VOWEL_EXTRAS] as group}
-	<section class="group">
-		<h3>{group.label}</h3>
-		<p class="caption">{group.note}</p>
-		<div class="strip">
-			{#each group.symbols as ipa}
-				{@render symbol(ipa, true)}
+	<section>
+		<h2>How the sources write them</h2>
+		<p class="muted">With the number of spelling tables for each. What a source writes like Jambu in all of them is left out.</p>
+		<div class="columns">
+			{#each bySource as { letter, written } (letter)}
+				<p>
+					<button class="text" onclick={() => choose(letter)}><span class="word-text">{letter}</span></button>
+					<span>{#each written as [spelling, tables], i (spelling)}{i ? ', ' : ''}<span class="nowrap"><span class="word-text">{spelling}</span>{' '}<span class="n">{tables}</span></span>{/each}</span>
+				</p>
 			{/each}
 		</div>
 	</section>
-{/each}
-
-<h2>Where the profiles disagree</h2>
-<p>
-	A minority reading is usually not an error but a property of the source: a transcription that
-	marks vowel length by quality rather than by a macron will send <span class="phon">a</span> to
-	<span class="phon">ā</span>, while one that marks it explicitly will not. These are the symbols
-	whose treatment is genuinely split.
-</p>
-<div class="scroller">
-	<table class="contested">
-		<thead>
-			<tr>
-				<th scope="col">IPA</th>
-				<th scope="col">Majority</th>
-				<th scope="col">Also written</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each shownContested as [ipa, entry]}
-				<tr>
-					<td class="phon big">{ipa}</td>
-					<td>
-						<span class="phon big">{entry.house}</span>
-						<span class="count">{entry.agreement}/{entry.profiles}</span>
-					</td>
-					<td>
-						{#each entry.variants as variant, index}
-							{#if index > 0}<span class="sep">·</span>{/if}
-							<span class="phon">{variant.house || '∅'}</span>
-							<span class="count">{variant.profiles}</span>
-							<span class="examples">{variant.examples.join(', ')}</span>
-						{/each}
-					</td>
-				</tr>
+	<section>
+		<h2>The same sign for different sounds</h2>
+		<p class="muted">What a sign of the sources stands for, and in how many of the tables.</p>
+		<div class="columns">
+			{#each all ? byAnother : byAnother.slice(0, FEW) as { spelling, meant } (spelling)}
+				<p>
+					<span class="word-text">{spelling}</span>
+					<span>{#each meant as { letter, tables }, i (letter)}{i ? ', ' : ''}<span class="nowrap"><span class="word-text">{letter}</span>{' '}<span class="n">{tables}</span></span>{/each}</span>
+				</p>
 			{/each}
-		</tbody>
-	</table>
-</div>
-{#if contested.length > shownContested.length || showAllContested}
-	<button class="more" onclick={() => (showAllContested = !showAllContested)}>
-		{showAllContested ? 'Show fewer' : `Show all ${contested.length}`}
-	</button>
-{/if}
+		</div>
+		{#if !all}<button class="text more" onclick={() => (all = true)}>Show {byAnother.length - FEW} more</button>{/if}
+	</section>
 
-<p class="provenance">
-	Generated from <code>data/conversion/*.txt</code> by
-	<code>scripts/build_transcription_chart.py</code>. A symbol mapped by only one or two profiles is
-	still shown, but says less about the house convention than one mapped by fifty.
-</p>
+	{#snippet map()}
+		<div class="chosen">
+			<span class="word-text big">{mark?.sign ?? view.letter}</span>
+			<div>
+				<h2>{mark?.name ?? soundName(view.letter)}</h2>
+				<p class="muted" aria-live="polite">
+					{#if view.waiting}Fetching its words…{:else if view.total.words}
+						{number(view.total.words)} words in {number(view.total.languages)} languages. The map says how many of 1,000 words have it.
+					{/if}
+					{NOTES[view.letter] ?? ''}
+				</p>
+			</div>
+		</div>
+		{#if view.failure}
+			<QueryError error={view.failure} />
+		{:else}
+			<CountMap
+				languages={view.languages}
+				counts={view.shares}
+				label="Map of the languages that have the chosen letter, with the number of their words that have it, out of 1,000."
+				says={(n) => (n ? `In ${number(n)} of 1,000 words` : 'In less than 1 of 1,000 words')}
+				again="Tap again to see its letters"
+				onpick={([id]) => (find({ ...view.search, language: id }), (shows = 'list'))}
+			/>
+			<div class="key">
+				<section>
+					<h3>In everyday words</h3>
+					{#each view.examples as { language: [id, name], word, meaning } (id)}
+						<p>
+							<span class="text"><span class="word-text">{word}</span> <span class="muted">‘{meaning}’</span></span>
+							<a href="{base}/languages/{encodeURIComponent(id)}">{name}</a>
+						</p>
+					{/each}
+				</section>
+				{#if written.length}
+					<section>
+						<h3>In the sources</h3>
+						{#each written as [spelling, tables] (spelling)}
+							<p><span class="word-text">{spelling}</span><span class="n">{tables} tables</span></p>
+						{/each}
+					</section>
+				{/if}
+			</div>
+		{/if}
+	{/snippet}
+</ListAndMap>
 
 <style>
-	.lead {
-		font-size: 1.15rem;
-		color: var(--muted);
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem 1.1rem;
-		margin: 1.4rem 0 0.6rem;
-		padding: 0.7rem 0.9rem;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--surface-2);
-		font-size: 0.94rem;
-		color: var(--muted);
-	}
-	.key {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.swatch {
-		width: 0.85rem;
-		height: 0.85rem;
-		border-radius: 3px;
-		border: 1px solid var(--border-strong);
-	}
-	.swatch.respelt {
-		background: color-mix(in srgb, var(--berry) 18%, var(--surface));
-		border-color: color-mix(in srgb, var(--berry) 45%, transparent);
-	}
-	.swatch.same {
-		background: var(--surface);
-	}
-	.swatch.none {
-		background: var(--clade-empty);
-	}
-
-	.scroller {
-		overflow-x: auto;
-		margin: 0.8rem 0;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--surface);
-	}
-	table.ipa {
-		border-collapse: collapse;
-		width: 100%;
-		min-width: 54rem;
-	}
-	table.ipa.vowels {
-		min-width: 26rem;
-	}
-	table.ipa th,
-	table.ipa td {
-		border: 1px solid var(--border);
+	p,
+	ul {
+		margin: 0;
 		padding: 0;
-		text-align: center;
-		vertical-align: middle;
+		list-style: none;
 	}
-	table.ipa thead th {
-		padding: 0.45rem 0.3rem;
-		background: var(--surface-2);
-		font-size: 0.87rem;
-		font-weight: 600;
-		color: var(--muted);
-		letter-spacing: 0.02em;
-	}
-	.place {
-		display: inline-block;
-		line-height: 1.15;
-	}
-	.manner-col {
-		width: 9.5rem;
-		text-align: left !important;
-		padding: 0.4rem 0.6rem !important;
-		background: var(--surface-2);
-		font-size: 0.9rem;
-		font-weight: 600;
-		color: var(--muted);
-		white-space: nowrap;
-	}
-	td.impossible {
-		background: repeating-linear-gradient(
-			45deg,
-			var(--clade-empty),
-			var(--clade-empty) 4px,
-			var(--surface-2) 4px,
-			var(--surface-2) 8px
-		);
-	}
-	.pair {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-	}
-	.pair > .sym + .sym {
-		border-left: 1px dotted var(--border);
-	}
-
-	.sym {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 0.05rem;
-		min-height: 3.1rem;
-		padding: 0.3rem 0.15rem;
-	}
-	.sym.empty {
-		min-height: 3.1rem;
-	}
-	.sym .ipa {
-		font-family: var(--font-phon);
-		font-size: 1.15rem;
-		line-height: 1;
+	button {
+		padding: 0;
+		border: 0;
+		background: none;
 		color: var(--ink);
-	}
-	.sym .house {
-		font-family: var(--font-phon);
-		font-size: 0.98rem;
-		line-height: 1;
-		color: var(--muted);
-	}
-	.sym.respelt {
-		background: color-mix(in srgb, var(--berry) 12%, var(--surface));
-	}
-	.sym.respelt .house {
-		color: var(--berry);
-		font-weight: 600;
-	}
-	.sym.unmapped .ipa {
-		color: var(--faint);
-	}
-	.sym.boxed {
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		min-width: 3.2rem;
-		min-height: 3rem;
-	}
-	.dagger {
-		color: var(--warn);
-		font-weight: 700;
-	}
-
-	.group {
-		margin: 1.2rem 0;
-	}
-	.group h3 {
-		margin: 0 0 0.15rem;
-		font-size: 0.95rem;
-	}
-	.strip {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.5rem;
-	}
-	.caption {
-		font-size: 0.92rem;
-		color: var(--muted);
-		margin: 0.3rem 0 0;
-	}
-
-	table.contested {
-		border-collapse: collapse;
-		width: 100%;
-		min-width: 34rem;
-	}
-	table.contested th,
-	table.contested td {
-		border-bottom: 1px solid var(--border);
-		padding: 0.4rem 0.7rem;
-		text-align: left;
-		vertical-align: baseline;
-	}
-	table.contested thead th {
-		background: var(--surface-2);
-		font-size: 0.9rem;
-		color: var(--muted);
-	}
-	.phon {
-		font-family: var(--font-phon);
-	}
-	.phon.big {
-		font-size: 1.05rem;
-	}
-	.count {
-		font-size: 0.87rem;
-		color: var(--muted);
-		font-variant-numeric: tabular-nums;
-	}
-	.examples {
-		font-size: 0.87rem;
-		color: var(--faint);
-	}
-	.sep {
-		color: var(--faint);
-		margin: 0 0.3rem;
-	}
-	.more {
-		margin-top: 0.6rem;
-		padding: 0.35rem 0.8rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		color: var(--plum-2);
 		font: inherit;
-		font-size: 0.94rem;
 		cursor: pointer;
 	}
-	.more:hover {
-		border-color: var(--plum-hover);
-		color: var(--plum-hover);
-	}
-	.provenance {
-		margin-top: 1.6rem;
-		font-size: 0.92rem;
+	.n {
 		color: var(--muted);
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+	.nowrap {
+		white-space: nowrap;
+	}
+	.text {
+		color: var(--accent);
+		text-align: left;
+	}
+	.typed {
+		color: var(--ink);
+	}
+
+	/* the letters */
+	.wide {
+		overflow-x: auto;
+	}
+	table {
+		width: 100%;
+		border-spacing: 0;
+		table-layout: fixed;
+	}
+	th {
+		padding: 0;
+		color: var(--muted);
+		font-weight: 400;
+		font-size: 0.85rem;
+		line-height: 18px;
+		text-align: left;
+		vertical-align: bottom;
+	}
+	td {
+		padding: 0;
+		vertical-align: top;
+	}
+	.groups th {
+		padding-top: 0.5rem;
+		color: var(--accent);
+		font-size: 1rem;
+		line-height: 24px;
+	}
+	.consonants {
+		min-width: 726px;
+	}
+	.consonants :is(th, td):first-child {
+		position: sticky;
+		left: 0;
+		background: var(--paper);
+	}
+	.vowels tr > :first-child {
+		width: 84px;
+	}
+	tbody th {
+		padding-top: 7px;
+		font-size: 0.95rem;
+		vertical-align: top;
+	}
+	tbody :is(th, td) {
+		border-top: 1px solid var(--border);
+	}
+	td {
+		white-space: nowrap;
+	}
+	.letter {
+		display: inline-grid;
+		min-width: 27px;
+		margin-right: 5px;
+		padding-top: 3px;
+		text-align: left;
+	}
+	.letter .word-text {
+		font-size: 1.35rem;
+		line-height: 27px;
+	}
+	.below {
+		height: 17px;
+		color: var(--muted);
+		font-size: 0.82rem;
+		font-variant-numeric: lining-nums tabular-nums;
+		line-height: 15px;
+	}
+	.letter:hover,
+	.sign:hover,
+	[aria-pressed='true'],
+	[aria-pressed='true'] * {
+		color: var(--accent);
+	}
+	.letter[aria-pressed='true'] {
+		box-shadow: inset 0 -2px 0 var(--accent);
+	}
+	.absent,
+	.absent * {
+		color: var(--coast);
+	}
+	.two {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+		align-items: start;
+		gap: 0 2rem;
+		margin-top: 1.4rem;
+	}
+	.signs {
+		padding-top: 18px;
+	}
+	.signs li {
+		border-top: 1px solid var(--border);
+	}
+	.sign {
+		display: grid;
+		grid-template-columns: 56px minmax(0, 1fr) auto;
+		align-items: baseline;
+		width: 100%;
+		line-height: 24px;
+		text-align: left;
+	}
+	.sign .name {
+		overflow: hidden;
+		color: var(--muted);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* how they are written */
+	section h2 {
+		margin: 0;
+		font-size: 1.15rem;
+		font-weight: 600;
+	}
+	section {
+		margin-top: 1.8rem;
+	}
+	.columns {
+		columns: 230px auto;
+		column-gap: 28px;
+		margin-top: 0.6rem;
+	}
+	.columns p {
+		display: grid;
+		grid-template-columns: 38px minmax(0, 1fr);
+		align-items: baseline;
+		break-inside: avoid;
+		line-height: 23px;
+	}
+	.more {
+		margin-top: 0.4rem;
+	}
+
+	/* the chosen letter */
+	.chosen {
+		display: grid;
+		flex: none;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: 0 14px;
+		min-height: 62px;
+		padding-bottom: 0.5rem;
+	}
+	.big {
+		font-size: 2.4rem;
+		line-height: 50px;
+	}
+	.chosen h2 {
+		margin: 0;
+		font-size: 1.15rem;
+		font-weight: 600;
+		line-height: 26px;
+	}
+	.chosen h2::first-letter {
+		text-transform: uppercase;
+	}
+	/* a low window has room for a few lines of it */
+	.key {
+		display: grid;
+		grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+		gap: 0 28px;
+		min-height: 0;
+		overflow: hidden;
+		padding-top: 0.3rem;
+	}
+	.key section {
+		margin: 0;
+	}
+	.key h3 {
+		margin: 0;
+		color: var(--accent);
+		font-size: 1rem;
+		font-weight: 400;
+		line-height: 24px;
+	}
+	.key p {
+		display: flex;
+		justify-content: space-between;
+		gap: 0 10px;
+		line-height: 23px;
+		white-space: nowrap;
+	}
+	.key .text {
+		overflow: hidden;
+		color: var(--ink);
+		text-overflow: ellipsis;
+	}
+	.key a {
+		color: var(--muted);
+	}
+	@media (max-width: 760px) {
+		.two {
+			display: block;
+		}
+		.signs {
+			padding-top: 1rem;
+		}
+		.sign {
+			line-height: 34px;
+		}
 	}
 </style>

@@ -7,7 +7,7 @@
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import { cladeFavRank, langFavRank } from '$lib/prefs.svelte';
 	import { looseSpelling } from '$lib/spelling';
-	import type { Language } from '$lib/types';
+	import type { PageLanguage } from '$lib/wordPage';
 	import FieldSearch from './FieldSearch.svelte';
 	import SoundTable from './SoundTable.svelte';
 
@@ -19,7 +19,7 @@
 		view: FamilyView;
 		head: string;
 		/** asks for all about these words of one language, beside this element */
-		onopen: (words: FamilyWord[], language: Language, anchor: HTMLElement) => void;
+		onopen: (words: FamilyWord[], language: PageLanguage, anchor: HTMLElement) => void;
 	} = $props();
 
 	let inTable = $state(false);

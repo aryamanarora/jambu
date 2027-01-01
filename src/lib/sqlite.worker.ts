@@ -17,9 +17,8 @@ export interface Start {
 	info: PackInfo | null;
 	/** the page is still loading its scripts and sends what is `Handed` over next */
 	early?: boolean;
-	/** the word the page is about: its public id, and its row if the page was rendered with it */
+	/** the word the page is about */
 	entry?: string;
-	rid?: number;
 }
 /** Files the page fetched for the thread; null for one that it could not get. */
 export type Handed = { boot: ArrayBuffer | null } | { wasm: WebAssembly.Module | null };
@@ -230,7 +229,6 @@ self.onmessage = async ({ data }: MessageEvent<Start | Handed | Call>) => {
 		// Failures are reported by the calls that need the same.
 		opened()
 			.then(({ engine }) => {
-				if (data.rid) engine.expect(data.rid).catch(() => {});
 				if (data.entry) engine.find(data.entry).catch(() => {});
 			})
 			.catch(() => {});

@@ -1,6 +1,6 @@
 /**
- * server/meanings.ts — BUILD-TIME reading of what scripts/meaning_words.py and meaning_changes.py
- * wrote about each meaning, together with the languages of the site database.
+ * server/meanings.ts — BUILD-TIME reading of what scripts/meaning_words.py, meaning_changes.py and
+ * meaning_times.py wrote about each meaning, together with the languages of the site database.
  */
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
@@ -19,6 +19,7 @@ import {
 	type OriginRow,
 	type PackedMeaning,
 	type PackedWords,
+	type TimeRow,
 	type WordRow
 } from '$lib/meaning';
 import { ENOUGH, EVERYDAY, type Everyday, type PackedMeanings } from '$lib/pair';
@@ -28,7 +29,7 @@ import { getDb, limit, once } from './db';
 const PATH = process.env.JAMBU_MEANINGS ?? '.dbwork/meanings.db';
 const packed = (content: unknown): Buffer => deflateRawSync(JSON.stringify(content), { level: 9 });
 
-type Stored = { id: number; topic: string; definition: string; data: string; changes: string | null };
+type Stored = { id: number; topic: string; definition: string; data: string; changes: string | null; times: string | null };
 interface Chosen {
 	topic: string;
 	definition: string;
@@ -36,6 +37,7 @@ interface Chosen {
 	words: WordRow[];
 	before: ChangeRow[];
 	after: ChangeRow[];
+	times: TimeRow[];
 }
 
 const chosen = () =>
@@ -44,15 +46,15 @@ const chosen = () =>
 		const db = new Database(PATH, { readonly: true });
 		const rows = db
 			.prepare(
-				`SELECT m.id, m.topic, m.definition, m.data, c.data AS changes
-				 FROM meanings m LEFT JOIN changes c ON c.id = m.id`
+				`SELECT m.id, m.topic, m.definition, m.data, c.data AS changes, t.data AS times
+				 FROM meanings m LEFT JOIN changes c ON c.id = m.id LEFT JOIN times t ON t.id = m.id`
 			)
 			.all() as Stored[];
 		db.close();
 		return new Map(
-			rows.map(({ id, topic, definition, data, changes }): [number, Chosen] => [
+			rows.map(({ id, topic, definition, data, changes, times }): [number, Chosen] => [
 				id,
-				{ topic, definition, before: [], after: [], ...JSON.parse(data), ...JSON.parse(changes ?? '{}') }
+				{ topic, definition, before: [], after: [], ...JSON.parse(data), ...JSON.parse(changes ?? '{}'), times: JSON.parse(times ?? '[]') }
 			])
 		);
 	});
@@ -106,8 +108,9 @@ const named = ([id, name, languages, words]: ChangeRow): ChangeRow => [id, name 
 export function meaning(id: number): PackedMeaning | null {
 	const concept = concepts().find((c) => c.id === id);
 	if (!concept) return null;
-	const { topic, definition, origins, words, before, after } = chosen().get(id)!;
+	const { topic, definition, origins, words, before, after, times } = chosen().get(id)!;
 	const others = new Set([...before, ...after].flatMap(([, , , old]) => old.flatMap(([, , , now]) => now.map(([language]) => language))));
+	for (const [, , , , dated] of times) for (const [language] of dated) others.add(language);
 	for (const [language] of words) others.delete(language);
 	const packed: PackedWords = {
 		origins,
@@ -115,6 +118,7 @@ export function meaning(id: number): PackedMeaning | null {
 		languages: words.map(([language]) => languages().get(language)!),
 		before: before.map(named),
 		after: after.map(named),
+		times,
 		others: [...others].map((language) => [language, languages().get(language)![1]])
 	};
 	return { id, name: concept.name, topic, definition, forms: concept.forms, packed: JSON.stringify(packed) };
@@ -189,6 +193,15 @@ export function languageMeanings(language: string): Buffer | null {
 	};
 	return packed(meanings);
 }
+
+/** The word of each language for its meanings, those that the most languages have a word for first. */
+export const usualWords = () =>
+	once('usual words', () => {
+		const found = new Map<string, { word: string; meaning: string }[]>();
+		for (const [id, { words }] of [...chosen()].sort((a, b) => b[1].words.length - a[1].words.length))
+			for (const [language, word] of words) (found.get(language) ?? found.set(language, []).get(language)!).push({ word, meaning: names().get(id)! });
+		return found;
+	});
 
 /** The meanings of every word on their pages, by its loose spelling, in one part for each beginning. */
 const spelled = () =>

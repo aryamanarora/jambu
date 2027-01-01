@@ -1,6 +1,8 @@
 import type { CrossFamilyComparison } from './types';
 
-function currentEntryReceives(comparison: CrossFamilyComparison, currentId: string): boolean {
+type Compared = Pick<CrossFamilyComparison, 'entry_id' | 'relation' | 'direction'>;
+
+function currentEntryReceives(comparison: Compared, currentId: string): boolean {
 	const sourceReceives = comparison.direction === 'entry-from-compared';
 	const currentIsSourceArticle = comparison.entry_id === currentId;
 	return sourceReceives === currentIsSourceArticle;
@@ -8,7 +10,7 @@ function currentEntryReceives(comparison: CrossFamilyComparison, currentId: stri
 
 /** Describe a source-relative comparison from the perspective of the entry being rendered. */
 export function comparisonLabel(
-	comparison: CrossFamilyComparison,
+	comparison: Compared,
 	currentId: string
 ): string {
 	if (comparison.relation === 'related') return '';
@@ -25,7 +27,7 @@ export function comparisonLabel(
 
 /** Short relation wording for dense list cells; the entry page retains the full qualification. */
 export function compactComparisonLabel(
-	comparison: CrossFamilyComparison,
+	comparison: Compared,
 	currentId: string
 ): string {
 	if (comparison.relation === 'related') return 'cf.';

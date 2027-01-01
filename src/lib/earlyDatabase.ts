@@ -3,8 +3,8 @@
  *
  * The thread needs its script, SQLite and the start of the database. Waiting for the page's own
  * scripts to ask for them would put these downloads after each other; this way they all start as
- * soon as the page arrives. hooks.server.ts writes `earlyScript` into every page of the finished
- * site, and db.svelte.ts takes the running thread over.
+ * soon as the page arrives. hooks.server.ts writes `earlyScript` into the finished pages that need
+ * the database to show anything, and db.svelte.ts takes the running thread over.
  */
 import type { PackInfo } from './pack';
 import type { Handed, Start } from './sqlite.worker';
@@ -15,18 +15,19 @@ export interface EarlyFiles {
 	worker: string;
 	wasm: string;
 	info: PackInfo;
-	/** the row of the word the page is about, if the page is rendered for one */
-	rid?: number;
+	/** In 404.html, which also opens pages that do without the database: only the address of a word starts it. */
+	words: boolean;
 }
 
 /** Copied into pages as text, so it may only use what it is given and what every browser has. */
-function start({ base, worker, wasm, info, rid }: EarlyFiles): void {
+function start({ base, worker, wasm, info, words }: EarlyFiles): void {
 	try {
 		const root = location.origin + base + '/db';
 		const entry = /^\/entries\/([^/]+)/.exec(location.pathname.slice(base.length))?.[1];
+		if (words && !entry) return;
 		const thread = new Worker(base + worker, { type: 'module' });
 		thread.onerror = () => (window.jambuDatabase = null);
-		const message: Start = { root, info, early: true, entry: entry && decodeURIComponent(entry), rid };
+		const message: Start = { root, info, early: true, entry: entry && decodeURIComponent(entry) };
 		thread.postMessage(message);
 		const hand = (get: () => Promise<Handed>, nothing: Handed) =>
 			Promise.resolve()

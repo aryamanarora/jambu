@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { pageFile } from '$lib/pageFiles';
 	import { highlightText, md, referenceLabel, type HighlightQuery } from '$lib/render';
 	import type { Reference } from '$lib/types';
+	import Tooltip from './Tooltip.svelte';
 
 	type PartialReference = Partial<Reference> & { id: string };
-	import Tooltip from './Tooltip.svelte';
 
 	// A source by its short name, with the citation on hover. One implementation, wherever a source
 	// is named — a form's citation, a donut legend.
@@ -13,8 +14,8 @@
 	// another control (a legend row that is itself a filter button); nested interactive elements
 	// are invalid and unreachable by keyboard.
 	//
-	// `reference` may be partial: a caller that only knows an id and a label still gets the name,
-	// just without the parts of the card it has no data for.
+	// `reference` may be partial: a caller that only knows an id and a label still gets the name, and
+	// the card takes the rest from a small file of its own when it is opened.
 	let {
 		reference,
 		as = 'link',
@@ -43,14 +44,20 @@
 	);
 	// The name of an institution can take several lines. Authors and year stay on one.
 	const long = $derived(label.length > 32);
-	// with nothing but an id and a label there is no card worth showing
-	const hasCard = $derived(
-		Boolean(reference.source || reference.editor || reference.lemma_count != null)
-	);
+	type CardText = Pick<Partial<Reference>, 'short' | 'source' | 'editor' | 'lemma_count'>;
+	let fetched = $state.raw<CardText | null>(null);
+	/** with nothing but an id and a label there is no card worth showing */
+	const card = $derived<CardText | null>(reference.source || reference.editor || reference.lemma_count != null ? reference : fetched);
 
 	function show() {
 		clearTimeout(hideTimer);
 		visible = true;
+		if (card) return;
+		const { id } = reference;
+		pageFile<CardText>(`references/${id}/card.json`).then(
+			(text) => id === reference.id && (fetched = text),
+			() => {} // the link has the same and more
+		);
 	}
 	function hide() {
 		clearTimeout(hideTimer);
@@ -59,7 +66,6 @@
 	const accessibleLabel = $derived(
 		`${label}${reference.locator ? `, ${reference.locator}` : ''}${reference.ocr ? ', OCR-derived' : ''}`
 	);
-
 </script>
 
 {#snippet name()}
@@ -91,18 +97,18 @@
 		>
 			{@render name()}
 		</span>
-	{/if}{#if visible && hasCard}
+	{/if}{#if visible && card}
 		<Tooltip {anchor} prefer="below" interactive={false}>
 			<span class="tooltip">
 			<span class="tooltip-head">
 				<span class="tooltip-short">{label}</span>
-				<span class="tooltip-id">{reference.short || reference.id} · {reference.id}</span>
+				<span class="tooltip-id">{card.short || reference.id} · {reference.id}</span>
 			</span>
 			{#if reference.locator}<span class="tooltip-locator">Cited at {reference.locator}</span>{/if}
-			{#if reference.source}<span class="tooltip-citation markdown">{@html md(reference.source)}</span>{/if}
-			{#if reference.lemma_count != null || reference.editor || reference.ocr}
+			{#if card.source}<span class="tooltip-citation markdown">{@html md(card.source)}</span>{/if}
+			{#if card.lemma_count != null || card.editor || reference.ocr}
 				<span class="tooltip-meta">
-					{#if reference.lemma_count != null}{reference.lemma_count.toLocaleString()} forms{/if}{#if reference.editor}{reference.lemma_count != null ? ' · ' : ''}edited by {reference.editor}{/if}{#if reference.ocr}{' · '}OCR-derived{/if}
+					{#if card.lemma_count != null}{card.lemma_count.toLocaleString()} forms{/if}{#if card.editor}{card.lemma_count != null ? ' · ' : ''}edited by {card.editor}{/if}{#if reference.ocr}{' · '}OCR-derived{/if}
 				</span>
 			{/if}
 			</span>

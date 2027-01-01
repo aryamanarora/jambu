@@ -10,7 +10,9 @@
 		languages,
 		counts,
 		plain = false,
+		unit = '',
 		focus,
+		own = focus?.length === 1 ? focus[0] : undefined,
 		label,
 		says,
 		again,
@@ -24,12 +26,16 @@
 		counts: Map<string, number>;
 		/** shows only which languages have a number at all */
 		plain?: boolean;
+		/** what stands after the numbers of the legend */
+		unit?: string;
 		/** Moves in on these languages, and names their neighbours. */
 		focus?: string[];
+		/** has a line around its area */
+		own?: string;
 		/** what the map shows, for those who do not see it */
 		label: string;
 		/** what is said of a language with this number, if anything */
-		says: (n: number) => string;
+		says: (n: number, id: string) => string;
 		/** what a click or a second tap on a language does */
 		again: string;
 		onpick: (language: LanguageListRow) => void;
@@ -83,15 +89,16 @@
 			};
 		})
 	);
-	const legend = $derived(old ? [] : stepNames(cuts));
+	const legend = $derived(old ? [] : stepNames(cuts, unit));
 </script>
 
 <div class="plate">
-	<AreaMap {marks} names region={REGION} {focus} own={focus?.length === 1 ? focus[0] : undefined} {label} bind:hot onpick={({ of }) => onpick(of)}>
-		{#snippet tip({ of: [, name, clade], value })}
+	<AreaMap {marks} names region={REGION} {focus} {own} {label} bind:hot onpick={({ of }) => onpick(of)}>
+		{#snippet tip({ of: [id, name, clade], value })}
+			{@const said = says(value, id)}
 			{@const branch = BRANCHES[branchOf(clade)]?.name}
 			<div>{name}{#if branch && branch !== name}<span class="muted">, {branch}</span>{/if}</div>
-			{#if says(value)}<div class="muted">{says(value)}</div>{/if}
+			{#if said}<div class="muted">{said}</div>{/if}
 			<div class="again">{again}</div>
 		{/snippet}
 	</AreaMap>
@@ -108,6 +115,7 @@
 	}
 	ul {
 		display: flex;
+		flex: none;
 		gap: 0 1.2rem;
 		height: 26px;
 		margin: 0;

@@ -1658,13 +1658,13 @@ async function segmentsOf(rids: number[]): Promise<AlignSeg[][]> {
 		reflexSeg: p.reflex,
 		change: p.etymon && segmentKey(p.etymon) === segmentKey(p.reflex) ? 'kept' : p.change
 	}));
-	return rids.map((_, i) => {
-		let next = 0; // etymon segments so far
-		return Array.from(members.subarray(starts[i], starts[i + 1]), (pair, pos) => {
-			const kind = kinds[pair];
-			return { pos, etymonIdx: kind.etymonSeg ? next++ : -1, ...kind };
-		});
-	});
+	return rids.map((_, i) => numbered(Array.from(members.subarray(starts[i], starts[i + 1]), (pair) => kinds[pair])));
+}
+
+/** The sounds of a word with their places in it and in the word that it comes from. */
+export function numbered(sounds: Omit<AlignSeg, 'pos' | 'etymonIdx'>[]): AlignSeg[] {
+	let next = 0; // sounds of the older word so far
+	return sounds.map((sound, pos) => ({ pos, etymonIdx: sound.etymonSeg ? next++ : -1, ...sound }));
 }
 
 /** The curated meanings of these words, by rid; each list is in alphabetical order. */

@@ -11,6 +11,7 @@
 	import AreaMap, { type MapMark } from './AreaMap.svelte';
 	import FieldSearch from './FieldSearch.svelte';
 	import MeaningChanges from './MeaningChanges.svelte';
+	import MeaningTimes from './MeaningTimes.svelte';
 	import WordsCard from './WordsCard.svelte';
 
 	let { data }: { data: PackedMeaning } = $props();
@@ -200,6 +201,10 @@
 
 	{#if meaning.before.length || meaning.after.length}
 		{#key meaning.id}<MeaningChanges {name} before={meaning.before} after={meaning.after} />{/key}
+	{/if}
+
+	{#if meaning.times.length}
+		{#key meaning.id}<MeaningTimes times={meaning.times} {origins} />{/key}
 	{/if}
 
 	<section class="map-below">

@@ -1,7 +1,7 @@
 /** What the page of a language makes of its words: the sounds, the order and the search. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arrange, mainOutcomes, outcomesOf, placeOf, roundSteps, rowsOf, shadesOf, sorted, soundsOf, stepNames } from '../src/lib/language.ts';
+import { arrange, inGroups, mainOutcomes, outcomesOf, placeOf, roundSteps, rowsOf, shadesOf, sorted, soundsOf, stepNames } from '../src/lib/language.ts';
 import { glossedLike } from '../src/lib/match.ts';
 
 /** ‘k:k a: ·:ā’ is a k that stayed, an a that was lost and a new ā. */
@@ -79,6 +79,12 @@ test('the table leaves out what rests on few words, but no cluster', () => {
 	assert.equal(main(50, 30, 10, 7, 3), 4);
 	assert.equal(main(90, 5, 5), 1);
 	assert.equal(main(...Array(40).fill(1)), 0, 'where every word is different there is nothing to say');
+});
+
+test('the sounds to choose from stand as in a grammar, and those it has no place for at the end', () => {
+	const sounds = ['a', 't', 'ʣ', 'k', 'ʦ', 'kʰ', 'ī', 'n'];
+	assert.deepEqual(inGroups(sounds), [['k', 'kʰ'], ['t', 'n'], ['a'], ['ī'], ['ʣ', 'ʦ']]);
+	assert.deepEqual(inGroups([]), []);
 });
 
 test('words stand as in a dictionary', () => {

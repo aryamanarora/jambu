@@ -14,8 +14,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
   otherwise have to search the whole corpus for.
 - **Packed database**: `scripts/pack_site_db.mjs` regroups the pages of that file by column and
   cuts them into about 16,500 compressed blocks (115 MB in all for version 47), served as a few static
-  files that the browser reads in small ranges. 153 KB of it come with every visit; a word page
-  usually needs 150 to 250 KB more.
+  files that the browser reads in small ranges. The first question fetches 153 KB of it and the engine
+  (0.5 MB); a word without a finished page usually needs 150 to 250 KB more.
 - **In-browser SQLite**: SQLite (WASM) runs in a Web Worker on a read-only file whose pages come
   from those blocks. When a query touches one that is missing, it is fetched and the query runs
   again. Lists and searches work on the columns inside the blocks directly. Blocks stay in
@@ -30,8 +30,10 @@ SQLite itself and fetches only the parts of the database that a page needs.
   - **Prerendered** to static HTML for SEO/citability: home, the list pages, and every
     `/entries/[id]` (49k), `/languages/[id]` (3,122 with dialects), `/references/[id]` (916),
     `/concepts/[id]` (3,431) and `/texts/[id]` (1,519) — each carries its headword, gloss, `<title>`,
-    and meta so crawlers see content without JS. The page of a language reads all its words from one
-    packed file of its own, `/languages/[id]/words.bin`, and searches them without the database. So
+    and meta so crawlers see content without JS. The page of a word gets the words that come from it
+    from a packed file that it shares with some 25 others (`/entries/words/[n].bin`, 25 KB on average).
+    The page of a language reads all its words from one packed file of its own,
+    `/languages/[id]/words.bin`, and searches them without the database. So
     does the list of the headwords (`/entries/words.bin`, 0.9 MB), and the page of the isoglosses fetches
     one file for each way to compare the languages (`/isoglosses/Indo-Aryan.bin`, 0.14 MB).
   - **Client-rendered**, served the `404.html` SPA fallback: the 1.4 million other `/entries/[id]`, from
@@ -176,10 +178,14 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `scripts/meaning_changes.py` — finds how meanings turned into each other ('boy' into 'girl' in 57
   languages), for the pages of the meanings and `/changes`. `scripts/same_meanings.tsv` lists the pairs of
   meanings that are too close to count as a change; both are open to correction.
+- `scripts/meaning_times.py` — finds the earliest dated text of each language's words for a meaning, old
+  word by old word, for the timelines on the pages of the meanings.
 - `src/lib/sqlite.worker.ts` — the database thread: gets blocks from the device or the server.
   `engine.ts` runs queries, lists and searches on them, `pack.ts` finds and unpacks blocks,
   `pageCodec.ts` and `dbCodec.ts` read their contents, `blockStore.ts` keeps them on the device.
 - `src/lib/query.ts` — the query layer (port of the old Flask `search.py` + entry grouping).
+- `src/lib/wordPage.ts` — what the page of a word shows, from its file or from the database.
+  `src/lib/server/wordPages.ts` makes the files, and `columns.ts` has the form of JSON that keeps them small.
 - `src/lib/laws/` — the sound laws: `laws.ts` reads and runs them, `lab.ts` tests a language,
   `explain.ts` looks for the smallest account of an exception, `source.ts` lists the families, and
   `language.ts` says from which old form a word is tested, with `dravidian.ts` and `munda.ts` for these
@@ -190,9 +196,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   `npm run db:laws` runs it alone.
 - `src/lib/server/db.ts` — build-time `better-sqlite3` access to the site database for prerendering.
 - `src/routes/**` — the pages.
-- `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only.
-  `scripts/cut_fonts.py` and `scripts/cut_text_font.py` make the cuts; run them again when new data
-  brings new letters.
+- `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only,
+  with the letters that most pages need in smaller files still. `scripts/cut_fonts.py` and
+  `scripts/cut_text_font.py` make the cuts; run them again when new data brings new letters.
 - `src/lib/coast.json` and `rivers.json` — the coasts and the great rivers on the maps, cut out of Natural
   Earth by `scripts/coast.py`.
 - `src/lib/areas.ts` — the land that each language gets on a map, where its word stands, and which
@@ -207,6 +213,13 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   origins of their everyday words, a colour for each that says so, and the sounds and meanings that draw
   the clearest lines on the map. `src/lib/server/isoglosses.ts` compares them when the site is built.
   `coupling.ts` compares them by the old words that live on in them, and does so in the browser.
+- `src/lib/soundsView.svelte.ts` — what is asked on the page of the sound correspondences, and what was
+  found. `soundPattern.ts` reads a pattern such as `V (k) V`, `phonology.ts` the syllables and accents.
+  [docs/sound-correspondences.md](docs/sound-correspondences.md) explains what is counted and how.
+- `src/lib/transcription.ts` — the letters in which Jambu writes all languages, each with its IPA. How the
+  sources spell them stands in `transcriptionChart.json`, which `scripts/build_transcription_chart.py` makes
+  from `conversion/` of the data repository; run it again when spelling tables are added there.
+  `src/lib/server/letters.ts` counts the letters in the words of each language.
 - `src/lib/server/headwords.ts` and `sources.ts` — do the same for the list of all headwords and for the
   pages of the sources. `src/lib/headwords.ts` and `src/lib/sources.ts` search and sort them in the browser.
 - `src/lib/wordSearch.ts` — what can be asked of a word in the list of all words. `findWords` in `query.ts`
@@ -218,9 +231,9 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   words of db-v40, pages opened just as fast. The first search in the list of all words reads the text
   of every one, so it does grow with the corpus: at 50 Mbit/s it takes 3.9 seconds with version 47 of
   the data and took 3.1 with version 46.
-- The finished site is 0.84 GB with 1.65 million words. Two fifths of that are the word pages, and a
-  fifth the pages of the meanings, each of which carries its words as one packed string
-  (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.37 GB, if they
+- The finished site is 0.84 GB with 1.65 million words. Two fifths of that are the word pages and the
+  files with their words, and a fifth the pages of the meanings, each of which carries its words as one
+  packed string (`src/lib/meaning.ts`). There are 60,000 pages, so what all of them repeat adds up: 0.37 GB, if they
   named forty small scripts and style sheets each, held the settings of the “More” menu, kept their
   indentation and had Svelte’s long names for components. What a word page needs is therefore one script
   and one style sheet (`vite.config.ts`), the settings appear once the page runs (`SiteNav.svelte`), the

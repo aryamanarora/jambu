@@ -95,8 +95,16 @@ function stop(reason: string): void {
 	errorMessage = reason;
 }
 
-function call<T>(method: string, ...args: unknown[]): Promise<T> {
-	if (!browser) return Promise.reject(new Error('the database may only be used in the browser'));
+/** While the site is built there is no thread, and server/answers.ts answers from the file on disk. */
+type Answers = Record<string, (...args: any[]) => unknown>;
+let answers: Answers | null = null;
+export const answerWith = (given: Answers): void => void (answers = given);
+
+async function call<T>(method: string, ...args: unknown[]): Promise<T> {
+	if (!browser) {
+		if (!answers?.[method]) throw new Error('this question can only be asked in the browser');
+		return answers[method](...args) as T;
+	}
 	worker ??= start();
 	const message: Call = { id: nextId++, method, args };
 	return new Promise<T>((resolve, reject) => {
@@ -176,8 +184,16 @@ export async function forgetDatabase(): Promise<void> {
 	savedBytes = 0;
 }
 
-/** Start the worker ahead of the first question. */
+/**
+ * Start the thread ahead of the first question, once the page has everything else. On a slow line, where
+ * the page took longer than this, its 0.6 MB would only hold up the words, so there it waits for the question.
+ */
 export function preloadDb(): void {
-	if (browser) worker ??= start();
+	const loaded = () => {
+		const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+		if (performance.now() < 1500 && !connection?.saveData) setTimeout(() => (worker ??= start()), 1000);
+	};
+	if (document.readyState === 'complete') loaded();
+	else addEventListener('load', loaded, { once: true });
 }
-preloadDb();
+if (browser && window.jambuDatabase) worker = start();

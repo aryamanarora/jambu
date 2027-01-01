@@ -6,9 +6,9 @@ import { analyzeProsody, segmentKey, segmentFeatures, segmentChanges, alignmentE
 const bundle = await build({ entryPoints: [new URL('../src/lib/soundExplorer.ts', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm' });
 const { DEFAULT_SOUND_FILTERS: D, readSoundFilters, soundSearch, matchesObservation, summarizeSounds, clusterAt } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 const studyBundle = await build({ entryPoints: [new URL('../src/lib/soundStudy.ts', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm' });
-const { DEFAULT_STUDY: S, INPUT_FACETS, inputCategory, readStudy, studySearch, queryKey, loadKey, groupStudy, inputColumns, buildMatrix, languageOutcomeCounts, matchesLanguageCounts, languageCountError } = await import('data:text/javascript;base64,' + Buffer.from(studyBundle.outputFiles[0].text).toString('base64'));
+const { CONDITIONS, DEFAULT_STUDY: S, evidenceCsv, INPUT_FACETS, OUTCOME_GROUPS, inputCategory, readStudy, studySearch, queryKey, loadKey, groupStudy, inputColumns, buildMatrix, languageOutcomeCounts, matchesLanguageCounts, languageCountError } = await import('data:text/javascript;base64,' + Buffer.from(studyBundle.outputFiles[0].text).toString('base64'));
 const patternBundle = await build({ entryPoints: [new URL('../src/lib/soundPattern.ts', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm' });
-const { parseSoundPattern, matchPattern, formatSoundPattern, insertPatternClass, targetSelectedText } = await import('data:text/javascript;base64,' + Buffer.from(patternBundle.outputFiles[0].text).toString('base64'));
+const { parseSoundPattern, matchPattern, formatSoundPattern, insertPatternClass, patternInWords, targetSelectedText } = await import('data:text/javascript;base64,' + Buffer.from(patternBundle.outputFiles[0].text).toString('base64'));
 const old = tokens => analyzeProsody(tokens, { old: true });
 
 test('accent position, syllable count, quantity and weight remain separate', () => {
@@ -241,6 +241,60 @@ test('target notation is validated and survives canonical text and shared URLs',
   const all=parseSoundPattern('V (k) V');
   assert.equal(formatSoundPattern(all,null),'V k V');
   assert.equal(formatSoundPattern(all,{start:0,end:2}),'(V k) V');
+});
+
+test('a pattern is said in words', () => {
+	const said = (text) => patternInWords(parseSoundPattern(text)).map((part) => part.text).join('');
+	for (const [pattern, words] of [
+		['kṣ', 'kṣ'],
+		['k ṣ', 'kṣ'],
+		['V (k) V', 'k between vowels'],
+		['[long] (k) [long]', 'k between long vowels'],
+		['# (v)', 'v at the start of a word'],
+		['(a) #', 'a at the end of a word'],
+		['# k #', 'k as a whole word'],
+		['C (r)', 'r after a consonant'],
+		['(t) V', 't before a vowel'],
+		['V (k) r', 'k after a vowel and before r'],
+		['[retroflex+stop]', 'a retroflex stop'],
+		['V ([retroflex+stop]) V', 'a retroflex stop between vowels'],
+		['[aspirated]', 'an aspirated consonant'],
+		['[nasal] C', 'a nasal, a consonant'],
+		['a C', 'a and a consonant'],
+		['*', 'whole words']
+	])
+		assert.equal(said(pattern), words, pattern);
+	assert.deepEqual(patternInWords(parseSoundPattern('V (k) V')).filter((part) => part.sound), [{ text: 'k', sound: true }], 'only the sounds stand as words of the old language');
+});
+
+test('an aspirated stop of Sanskrit can be typed with a plain h', () => {
+	const sounds = (text, old) => parseSoundPattern(text, old).tokens;
+	assert.deepEqual(sounds('kh'), ['kʰ']);
+	assert.deepEqual(sounds('V (ddh) V'), [':V', 'd', 'dʰ', ':V']);
+	assert.deepEqual(sounds('ṭhḍh'), ['ṭʰ', 'ḍʰ']);
+	assert.deepEqual(sounds('k h'), ['k', 'h'], 'as long as no space parts them');
+	assert.deepEqual(sounds('hn sh'), ['h', 'n', 's', 'h'], 'no other sound takes the h');
+	assert.deepEqual(sounds('kh', false), ['k', 'h'], 'other old languages have no such stops');
+});
+
+test('the table for a spreadsheet has one line for each match, and no cell is a formula', () => {
+	const one = { ...obs('a', 't'), pos: 1, endPos: 1, input: 'all', alignedOutcome: 't' };
+	one.form = { ...one.form, word: '=SUM(1)', parentWord: 'a"b', ancestor: { issues: [], accentClass: 'oxytone', count: 2 }, modern: { issues: ['x'], accentType: '', count: null }, sources: [{ id: 'CDIAL', locator: '12' }] };
+	const [head, line, ...others] = evidenceCsv([one]).split('\n');
+	assert.equal(others.length, 0);
+	assert.equal(head.split(',').length, line.split('","').length);
+	assert.ok(line.includes(`"'=SUM(1)"`), line);
+	assert.ok(line.includes('"a""b"'));
+	assert.ok(line.endsWith('"x","CDIAL[12]"'));
+});
+
+test('everything that can be chosen has a name of its own', () => {
+	for (const options of [INPUT_FACETS, OUTCOME_GROUPS, ...CONDITIONS.map(({ values }) => values), CONDITIONS.map(({ key, label }) => [key, label])]) {
+		assert.equal(new Set(options.map(([key]) => key)).size, options.length);
+		assert.equal(new Set(options.map(([, name]) => name)).size, options.length);
+	}
+	for (const { key, values } of CONDITIONS)
+		for (const [value] of values) assert.equal(readStudy(new URLSearchParams(studySearch({ ...S, [key]: value })))[key], value, `${key} ${value} survives in an address`);
 });
 
 test('class insertion preserves caret context, combines descriptors, and supports selection targets', () => {

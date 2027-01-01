@@ -40,6 +40,9 @@ const CHANGES: Record<string, ChangeInfo> = {
 	vowel: { cls: 'change', name: 'vowel shift' }
 };
 
+/** A code without a name of its own is that of a sound law, which says nothing to a reader. */
+export const hasName = (code: string): boolean => code in CHANGES;
+
 export function changeInfo(code: string): ChangeInfo {
 	return CHANGES[code] ?? { cls: 'change', name: code };
 }
@@ -50,6 +53,5 @@ export function changeLabel(etymonSeg: string, reflexSeg: string, code: string):
 	if (cls === 'kept') return `${etymonSeg} retained`;
 	if (cls === 'loss' || !reflexSeg) return `${etymonSeg} lost`;
 	if (cls === 'add') return `${reflexSeg} inserted`;
-	// the code of a sound law says nothing to a reader
-	return `${etymonSeg} → ${reflexSeg}${CHANGES[code] ? ` · ${name}` : ''}`;
+	return `${etymonSeg} → ${reflexSeg}${hasName(code) ? ` · ${name}` : ''}`;
 }

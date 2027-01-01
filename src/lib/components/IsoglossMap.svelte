@@ -7,9 +7,9 @@
 	import { usual, type Cell } from '$lib/isoglosses';
 	import { LOST, ODDS, type IsoglossSearch, type IsoglossView, type Unit } from '$lib/isoglossView.svelte';
 	import { stepNames } from '$lib/language';
-	import { regionsFor } from '$lib/mapPaint';
+	import { outcomeMarks } from '$lib/outcomeMarks';
 	import type { LanguageListRow } from '$lib/types';
-	import AreaMap, { type MapMark, type RegionWord } from './AreaMap.svelte';
+	import AreaMap, { type MapMark } from './AreaMap.svelte';
 
 	let { view, find }: { view: IsoglossView; find: (search: IsoglossSearch) => void } = $props();
 	const { units, chosen, feature, groups, model } = $derived(view);
@@ -39,31 +39,19 @@
 			return cell ? [{ ...one, cell, group: place.get(cell.to[0][0])! }] : [];
 		})
 	);
-	const regions = $derived(regionsFor(showing, ({ group }) => group));
-	/** those with no neighbour that has the same */
-	const alone = $derived(new Set(regions.flatMap(({ areas: [first, ...others] }) => (others.length ? [] : [showing[first].id]))));
 	const colours = (group: number, has: string[]) => (!became || has.includes(became) ? groupColours(group) : { fill: '--a0', ink: '--muted' });
-	const regionWords = $derived(
-		regions
-			.filter(({ areas }) => areas.length > 1)
-			.map(({ value, areas, middle }): RegionWord => {
-				const text = wordOf(groups[value].outcome);
-				return { at: middle, text, size: Math.min(34, 13 + 4 * Math.sqrt(areas.length)), ink: colours(value, [text]).ink };
-			})
+	const drawn = $derived(
+		outcomeMarks(
+			showing.map((one) => {
+				const has = usual(one.cell).map(wordOf);
+				return { ...one, has, ...colours(one.group, has) };
+			}),
+			({ group, has: [most] }) => colours(group, [most]).ink
+		)
 	);
 
 	const marks = $derived.by((): Mark[] => {
-		if (feature)
-			return showing.map(({ id, long, lat, language, cell, group }) => {
-				const has = usual(cell).map(wordOf);
-				const { fill, ink } = colours(group, has);
-				const [, name, , , , words] = language;
-				// what a whole region has stands in the middle of it, and here only what else there is
-				const more = has.length > 1 || alone.has(id) ? has.slice(0, 2).join(' ~ ') : '';
-				const parts = more ? ([`${cut(name)} `, more, ''] as MapMark['parts']) : null;
-				const text = more ? `${cut(name)} ${more}` : cut(name);
-				return { id, long, lat, language, group, cell, text, parts, words, size: 13, ink: '--muted', accent: ink, fill, quiet: !more };
-			});
+		if (feature) return drawn.marks;
 		return view.languages.flatMap((language): Mark[] => {
 			const [id, name, , long, lat, words, time] = language;
 			const group = view.unitOf.get(id);
@@ -116,7 +104,7 @@
 			{marks}
 			names
 			{border}
-			regions={regionWords}
+			regions={feature ? drawn.regions : []}
 			focus={view.family ? marks.map(({ id }) => id) : undefined}
 			own={own && !view.grouped && !feature ? own.id : undefined}
 			label={feature

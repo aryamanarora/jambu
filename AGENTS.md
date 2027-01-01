@@ -13,6 +13,24 @@ SvelteKit 2 + **Svelte 5 runes** (`$state`/`$derived`/`$effect`/`$props`, `{#sni
 - **Client (browser)**: `src/lib/sqlite.worker.ts` runs sqlite-wasm in a Worker on the packed
   database (`static/db/`), of which it only fetches the blocks a page needs (`engine.ts`, `pack.ts`).
 
+A finished page does without the browser's database wherever it can, because on a slow line its engine
+alone takes five seconds. What a page shows at once belongs into the page or into a small file beside it
+(`packedFile` and `pageFile` in `src/lib/pageFiles.ts`). The database starts with the first question: for
+the pages that cannot do without it already in their head (`NEED_DATABASE` in `src/hooks.server.ts`; a new
+page of that kind belongs on that list), otherwise when somebody searches or opens a word without a
+finished page, and on a fast line a second after the page is done (`preloadDb`).
+
+Svelte takes a finished page over by the nodes that it finds there. If something is missing, it says “Failed
+to hydrate” in the console, throws the page away and draws it again, and nobody sees more than a flicker. So
+open a few finished pages of a build and read the console after a change to them. Two texts side by side that
+are both empty do this (`tests/finishedPages.test.mjs`).
+
+The words of each finished word page stand in one of 2,048 files, `/entries/words/<n>.bin`.
+`src/lib/wordPage.ts` says what is in them, asks the same of the database where there is no file, and is
+what everything on that page reads. To show something new there, add the field to its lists. The files are
+made while the site is built by the questions of `query.ts` themselves, which `src/lib/server/answers.ts`
+then answers from `.dbwork/site.db`.
+
 `src/lib/query.ts` is the **single source of query truth** for the client — a port of the old
 Flask `search.py` plus the entry/cognate grouping. Change query semantics there, once. Its header
 says how to write queries for a database that is mostly not on the device yet: find rids first and
@@ -70,8 +88,9 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
   when pages that are still open could not read the new files.
 - It ends with `npm run db:meanings`, which writes `.dbwork/meanings.db` from `jambu.db`: for each
   meaning, the everyday word of every language and the older word that it comes from
-  (`scripts/meaning_words.py`), and how meanings turned into each other (`scripts/meaning_changes.py`).
-  The headers of the two scripts say how they choose. Only the build reads that file
+  (`scripts/meaning_words.py`), how meanings turned into each other (`scripts/meaning_changes.py`), and
+  in which old text the words of each language first stand (`scripts/meaning_times.py`).
+  The headers of the three scripts say how they choose. Only the build reads that file
   (`src/lib/server/meanings.ts`); the pages of the meanings carry their part of it. A dev server keeps
   it in memory, so restart it after a new `db:meanings`.
 - A false change of meaning on the site mostly has one of two causes. Two English words that say nearly
@@ -90,8 +109,9 @@ restart `npm run dev`. The browser reads the current `static/db/pack.json` on ev
 
 ## Prerender
 
-Canonical pages are prerendered (`prerender = true` in the route). This is the slow part of a full
-build (23k entry pages). While iterating:
+Canonical pages are prerendered (`prerender = true` in the route), and each route lists its own pages
+(`entries`): the build does not follow links, so a page that no list names is not made. This is the slow
+part of a full build (48k word pages). While iterating:
 
 ```bash
 PRERENDER_LIMIT=50 npm run build && npm run preview
@@ -99,6 +119,8 @@ PRERENDER_LIMIT=50 npm run build && npm run preview
 
 `fallback` is **`404.html`**, not `200.html` — GitHub Pages ignores a 200 fallback and serves its
 own 404 for unknown paths, so 404.html is the only shell it returns for client-rendered deep links.
+Until the scripts and the words are there, it shows the head of the site, copied from a finished word page
+(`meanwhile` in `src/hooks.server.ts`).
 
 Every one of the 60,000 finished pages repeats `src/app.html`, where a line of 100 letters is 6 MB of the
 site. So it holds no remarks. Its script only sets the dark version before the first paint, for readers
@@ -171,6 +193,14 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
   more of its words stand under the reconstruction of one branch (`oldLanguageOf`).
 - The small maps begin with the clearest lines: neighbours mostly have the same, any two languages often
   do not (`clearest`).
+- **Sound correspondences.** `/correspondences` reads all words with an old sound at once, and the table,
+  the map and the lists of words count the same rows (`SoundsView` in `src/lib/soundsView.svelte.ts`, more
+  in `docs/sound-correspondences.md`). Its counts come straight from the alignments, while the table of
+  sounds on the page of a language corrects them (`outcomesOf`), so the two differ a little: here a
+  doubled consonant is two sounds, one of which often counts as lost, and there it is one.
+- **Transcription.** `/transcription` shows each letter with its IPA, the spellings of it in the sources and
+  a map of how often it occurs. A letter that is new in the data has to be added to the tables in
+  `src/lib/transcription.ts`, or it stays out of the page without a word.
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
   those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
   view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
@@ -198,9 +228,8 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
   and the dictionaries did not read everything. A text's years are the range in which it was written,
   so the text that dates a word is the one with the earliest *last* year. Texts without words are
   left out everywhere, and undated ones come last.
-- **Known prod caveat**: the unified entry page relies on dev/build SSR for arbitrary reflex IDs.
-  Non-prerendered reflex IDs need a **client-fetch fallback** wired up before deploy — verify this
-  is in place if you touch that route or ship.
+- **Words without a finished page** (1.4 million) open from `404.html`, and their page then asks the
+  browser's database. Check one of them too when you touch that route.
 
 ## Files that MUST stay in sync with `../data`
 
@@ -246,7 +275,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. A dark line
   stands only where neighbours differ in what the map shows (`border`), and what a whole region has stands
-  once in the middle of it, in large letters (`regions`). `SmallMap.svelte` shows the same areas and lines
+  once in the middle of it, in large letters (`regions`; `outcomeMarks.ts` does both for the maps of what
+  became of a sound). `SmallMap.svelte` shows the same areas and lines
   without words, for many maps in a row, with a legend below each. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`. `CountMap.svelte` puts
   a number for each language on it, with darker land for higher ones. The map of a source moves in on its

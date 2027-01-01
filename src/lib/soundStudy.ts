@@ -2,36 +2,40 @@ import { segmentFeatures, segmentKey } from './phonology';
 import type { Language } from './types';
 import { DEFAULT_SOUND_FILTERS, FILTER_LABELS, readSoundFilters, soundSearch, summarizeSounds, type SoundFilters, type SoundObservation } from './soundExplorer';
 
+/** What the old words can be divided by: each group of them has a column of the table. */
 export const INPUT_FACET_GROUPS: Array<{ label: string; options: Array<[string, string]> }> = [
-	{ label: 'Sound properties', options: [
-		['sound', 'Target sound sequence'], ['context', 'Full sequence, including context'], ['shape', 'Consonant / vowel sequence'],
+	{ label: 'The sound', options: [
+		['sound', 'Each sound'], ['context', 'Each sound with its neighbours'], ['shape', 'Consonants and vowels'],
 		['place', 'Place of articulation'], ['manner', 'Manner of articulation'],
 		['voicing', 'Voicing'], ['aspiration', 'Aspiration']
 	] },
-	{ label: 'Form properties', options: [
-		['accent', 'Accent class'], ['syllables', 'Syllable count'],
-		['weightPattern', 'Syllable weight pattern'], ['quantityPattern', 'Vowel quantity pattern'],
-		['reconstruction', 'Starred / unstarred headword'],
-		['weight', 'Matched syllable weight'], ['quantity', 'Matched nucleus quantity'],
-		['closed', 'Matched syllable closure']
+	{ label: 'Its syllable', options: [
+		['weight', 'Heavy or light'], ['quantity', 'Long or short vowel'], ['closed', 'Open or closed']
+	] },
+	{ label: 'The old word', options: [
+		['accent', 'Accent'], ['syllables', 'Number of syllables'],
+		['weightPattern', 'Heavy and light syllables'], ['quantityPattern', 'Long and short vowels'],
+		['reconstruction', 'Attested or reconstructed']
 	] }
 ];
 export const INPUT_FACETS: Array<[string, string]> = [
-	['none', 'Keep all inputs together'], ...INPUT_FACET_GROUPS.flatMap(group => group.options)
+	['none', 'All together'], ...INPUT_FACET_GROUPS.flatMap(group => group.options)
 ];
 export const inputFacetLabel = (facet: string) => INPUT_FACETS.find(([key]) => key === facet)?.[1] ?? INPUT_FACETS[0][1];
-export const OUTCOME_GROUPS = [['segments', 'Aligned sound sequence'], ['accent', 'Accent position class'], ['tone', 'Tone / accent type'], ['syllables', 'Syllable count'], ['delta', 'Syllables gained or lost'], ['place', 'Place of articulation'], ['manner', 'Manner of articulation']];
+/** How what became of the sound is told apart. */
+export const OUTCOME_GROUPS = [['segments', 'The sounds'], ['place', 'Place of articulation'], ['manner', 'Manner of articulation'], ['accent', 'Accent of the word'], ['tone', 'Tone of the word'], ['syllables', 'Syllables of the word'], ['delta', 'Syllables lost or gained']];
+/** What can be asked of the old words. */
 export const CONDITIONS: Array<{ key: keyof SoundFilters; label: string; values: string[][] }> = [
-	{ key: 'accent', label: 'Accent class', values: [['barytone','Barytone'],['oxytone','Oxytone'],['unknown','Unmarked / unknown'],['svarita','Svarita'],['multiple','Multiple marks']] },
-	{ key: 'syllables', label: 'Syllable count', values: [['1','1'],['2','2'],['3','3'],['4+','4+'],['unknown','Unknown']] },
-	{ key: 'weight', label: 'Matched syllable weight', values: [['light','Light'],['heavy','Heavy']] },
-	{ key: 'quantity', label: 'Matched nucleus quantity', values: [['short','Short'],['long','Long']] },
-	{ key: 'closed', label: 'Matched syllable closure', values: [['open','Open'],['closed','Closed']] },
-	{ key: 'relative', label: 'Position relative to accent', values: [['0','Accented syllable'],['-1','Immediately before'],['1','Immediately after'],['pre','Before'],['post','After'],['unknown','Unknown']] },
-	{ key: 'position', label: 'Matched syllable position', values: [['1','First'],['2','Second'],['final','Final'],['unknown','Unknown']] },
-	{ key: 'cluster', label: 'Consonant structure', values: [['singleton','Singleton'],['geminate','Geminate'],['cluster','Cluster']] },
-	{ key: 'reconstruction', label: 'Ancestor headword', values: [['reconstructed','Starred'],['unstarred','Unstarred']] },
-	{ key: 'era', label: 'Ancestor era', values: ['Early-Vedic','Late-Vedic','Epic','Classical','Medieval'].map(s=>[s,s]) }
+	{ key: 'position', label: 'Syllable of the sound', values: [['1','First'],['2','Second'],['final','Last'],['unknown','Unknown']] },
+	{ key: 'weight', label: 'Weight of its syllable', values: [['light','Light'],['heavy','Heavy']] },
+	{ key: 'quantity', label: 'Vowel of its syllable', values: [['short','Short'],['long','Long']] },
+	{ key: 'closed', label: 'End of its syllable', values: [['open','Open'],['closed','Closed']] },
+	{ key: 'cluster', label: 'Consonants', values: [['singleton','Single'],['geminate','Doubled'],['cluster','In a cluster']] },
+	{ key: 'relative', label: 'Place of the accent', values: [['0','On its syllable'],['1','Right before it'],['-1','Right after it'],['post','Somewhere before it'],['pre','Somewhere after it'],['unknown','Unknown']] },
+	{ key: 'accent', label: 'Accent of the old word', values: [['barytone','Before the last syllable (barytone)'],['oxytone','On the last syllable (oxytone)'],['unknown','Not marked'],['svarita','Svarita'],['multiple','Several marks']] },
+	{ key: 'syllables', label: 'Syllables of the old word', values: [['1','1'],['2','2'],['3','3'],['4+','4 or more'],['unknown','Unknown']] },
+	{ key: 'reconstruction', label: 'Old word', values: [['unstarred','Attested'],['reconstructed','Reconstructed']] },
+	{ key: 'era', label: 'Earliest text cited', values: ['Early-Vedic','Late-Vedic','Epic','Classical','Medieval'].map(s=>[s,s.replace('-',' ')]) }
 ];
 
 export interface StudyState extends SoundFilters {
@@ -174,4 +178,18 @@ export function buildMatrix(rows: StudyObservation[], unit: SoundFilters['unit']
 		row.get(o.input)!.push(o);
 	}
 	return new Map([...cells].map(([lang,groups]) => [lang,new Map([...groups].map(([group,items])=>[group,summarizeSounds(items,unit)]))]));
+}
+
+/** All matches as a table for a spreadsheet, with everything that is known of each. */
+export function evidenceCsv(rows: StudyObservation[]): string {
+	const head = ['form_id','ancestor_id','family_id','language','ancestor','descendant','start','end','context_start','context_end','input_group','aligned_outcome','outcome_group','ancestor_accent','ancestor_syllables','descendant_accent','descendant_syllables','reading_flags','sources'];
+	const lines = rows.map(({ form, ...o }) => [
+		form.id, form.parentId, form.familyId, form.language, form.parentWord, form.word,
+		o.pos + 1, (o.endPos ?? o.pos) + 1, (o.contextStart ?? o.pos) + 1, (o.contextEnd ?? o.endPos ?? o.pos) + 1,
+		o.input, o.alignedOutcome, o.outcome, form.ancestor.accentClass, form.ancestor.count ?? '', form.modern.accentType, form.modern.count ?? '',
+		[...new Set([...form.ancestor.issues, ...form.modern.issues])].join(';'), form.sources.map(s => `${s.id}[${s.locator}]`).join(';')
+	]);
+	// a cell that begins with one of these signs would be a formula
+	const cell = (value: string | number) => '"' + String(value).replace(/^[=+@\-\t\r]/, sign => "'" + sign).replace(/"/g, '""') + '"';
+	return [head, ...lines].map(line => line.map(cell).join(',')).join('\n');
 }

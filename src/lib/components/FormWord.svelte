@@ -8,7 +8,7 @@
 		ocr = false,
 		highlight = '',
 		relaxed = false
-	}: { word: string; references?: Reference[]; ocr?: boolean | number; highlight?: HighlightQuery; relaxed?: boolean } = $props();
+	}: { word: string; references?: Pick<Reference, 'ocr'>[]; ocr?: boolean | number; highlight?: HighlightQuery; relaxed?: boolean } = $props();
 
 	const parsedByOcr = $derived(Boolean(ocr) || references.some((reference) => Boolean(reference.ocr)));
 	const renderedWord = $derived(highlight ? highlightHtml(safe(word), highlight, relaxed) : safe(word));

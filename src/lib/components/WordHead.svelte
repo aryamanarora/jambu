@@ -6,7 +6,8 @@
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import type { AlignSeg, AlternateEtymon, AncestorRef } from '$lib/query';
 	import { entryNumber, relationLabel, safe, striptags } from '$lib/render';
-	import type { Lemma, TextDates } from '$lib/types';
+	import type { TextDates } from '$lib/types';
+	import type { PageEntry, PageWord } from '$lib/wordPage';
 	import Alignment from './Alignment.svelte';
 	import EarliestText from './EarliestText.svelte';
 	import FormWord from './FormWord.svelte';
@@ -21,13 +22,13 @@
 		changes,
 		cited
 	}: {
-		entry: Lemma;
+		entry: PageEntry;
 		view: FamilyView | null;
 		/** what it comes from, the nearest first */
 		ancestry: AncestorRef[][];
 		/** other origins that somebody has proposed */
 		alternates: AlternateEtymon[];
-		variants: Lemma[];
+		variants: PageWord[];
 		/** its own sounds beside those of the word that it comes from */
 		changes: AlignSeg[];
 		/** the texts that dictionaries cite it from, the earliest first */
@@ -50,17 +51,17 @@
 	const origins = $derived.by(() => {
 		let last = entry.language?.name;
 		return ancestry.map((level) =>
-			level.map((from) => {
-				const named = from.lang && from.lang !== last ? from.lang : '';
+			level.map((from, j) => {
+				const named = from.lang && from.lang !== last ? `${from.lang} ` : '';
 				last = from.lang ?? last;
-				return { ...from, named };
+				return { ...from, before: (j ? ' and ' : '') + named };
 			})
 		);
 	});
 	const bare = (gloss: string | null | undefined) => striptags(gloss ?? '').replace(/^[\s'"‘“]+|[\s'"’”]+$/g, '');
 	/** each other form once, with what it means if that is something else */
 	const others = $derived.by(() => {
-		const forms = new Map<string, { variant: Lemma; gloss: string }>();
+		const forms = new Map<string, { variant: PageWord; gloss: string }>();
 		for (const variant of variants) {
 			const gloss = bare(variant.gloss);
 			if (!forms.has(variant.word)) forms.set(variant.word, { variant, gloss: gloss === bare(entry.gloss) ? '' : gloss });
@@ -103,9 +104,10 @@
 		</p>
 		{#if origins.length || alternates.length}
 			<p>
-				{#each origins as level, i (i)}{i ? ', from ' : `${label} `}{#each level as from, j (from.id)}{j ? ' and ' : ''}{from.named
-							? `${from.named} `
-							: ''}<a class="eref" data-eref={from.id} href="{base}/entries/{from.id}"><FormWord word={from.word || from.id} ocr={from.ocr} /></a
+				{#each origins as level, i (i)}{i ? ', from ' : `${label} `}{#each level as from (from.id)}{from.before}<a
+							class="eref"
+							data-eref={from.id}
+							href="{base}/entries/{from.id}"><FormWord word={from.word || from.id} ocr={from.ocr} /></a
 						>{/each}{/each}{#if alternates.length}{origins.length ? '. ' : ''}Also proposed:
 					{#each alternates as other, i (other.id + i)}{i ? ', ' : ''}from {other.lang ?? ''}
 						<a class="eref" data-eref={other.id} href="{base}/entries/{other.id}"><FormWord word={other.word || other.id} /></a
