@@ -23,6 +23,7 @@ import { fromFiles } from '../src/lib/laws/files.ts';
 import { Lab } from '../src/lib/laws/lab.ts';
 import { MiddleIndoAryan, NewIndoAryan, PlainLanguage, headword, oldWord, wordStart } from '../src/lib/laws/language.ts';
 import { lawsOf, oddOf, parseFile, run, writeLaw } from '../src/lib/laws/laws.ts';
+import { inLaws, plain } from '../src/lib/laws/bodoGaro.ts';
 import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
@@ -31,7 +32,7 @@ import { account, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/ve
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
 	const fam = family(new Inventory(sounds));
-	return { fam, file: parseFile(text, fam) };
+	return { fam, file: parseFile(text, fam, sounds.languages) };
 };
 /** What a file of laws makes of an old word. */
 function outcome(text, word, lang = '') {
@@ -440,6 +441,22 @@ word('b3', 'PBr', '*baú-', 'to alight');
 word('hz_alight', 'Bur', 'bō̌', 'to alight', 'b3', berger('HZ:Hunza'));
 word('ys_alight', 'Bur', 'vaú man-', 'to alight', 'b3', berger('YS:Yasin')); // v is Berger's w
 
+// two close Munda languages from an old form of their own, beside the words that come from Proto-Munda
+word('psg1', 'PSG', '*ɟigaˀ', 'to eat');
+word('so_eat', 'so', 'ɟiga', 'to eat', 'psg1');
+word('so_eat2', 'so', 'əɟiga', 'to eat', 'psg1');
+word('go_eat', 'go', 'zigaʔ', 'to eat', 'psg1');
+word('so_water', 'so', 'daʔ', 'water', 'm1');
+// villages of one language whose words are tested as those of two varieties
+const village = (of, code) => ({ Tags: `dialect:${of}:${code}:Somewhere` });
+word('pbg1', 'PBG', '*gə-tal', 'new');
+word('ga_new', 'Garo', 'gittal', 'new', 'pbg1', village('Garo', 'garobd2012-d-namchapara'));
+word('at_new', 'Garo', 'tʰàl', 'new', 'pbg1', village('Garo', 'garobd2012-l-bharatpur')); // without the prefix
+word('at_new2', 'Garo', 'pitʰaːl', 'new', 'pbg1', village('Garo', 'garobd2012-l-bharatpur'));
+word('ga_new2', 'Garo', 'gital', 'new', 'pbg1', village('Garo', 'nobody-knows')); // from a village without laws
+word('pbg2', 'PBG', '*bə-t(a)ʔ', 'fruit'); // a published form that leaves a sound open
+word('ga_fruit', 'Garo', 'bite', 'fruit', 'pbg2', village('Garo', 'garobd2012-d-namchapara'));
+
 // the same word in different ways: the nominative and a stem, a root with and without its vowel
 word('i2', 'Indo-ir', 'Hagníš', 'fire');
 word('5', 'Indo-Aryan', 'agní', 'fire', 'i2', { Source: 'CDIAL' });
@@ -458,7 +475,7 @@ for (const name of ['cldf', 'sound_laws', 'static/laws']) mkdirSync(join(folder,
 table('cldf/forms.csv', ['ID', 'Language_ID', 'Form', 'Gloss', 'Native', 'Phonemic', 'Original', 'Cognateset', 'Description', 'Tags', 'Source', 'Etymology', 'Redirect', 'Status'], words);
 table('cldf/edges.csv', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'], links);
 table('cldf/languages.csv', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'],
-	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['K', 'Kashmiri', 'Kashmiric'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ['PBr', 'Proto-Burushaski', 'Burushaski'], ['Bur', 'Burushaski', 'Burushaski'], ['Indo-ir', 'Proto-Indo-Iranian', 'Old Iranian'],
+	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['K', 'Kashmiri', 'Kashmiric'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ['PSG', 'Proto-Sora-Gorum', 'Old Munda'], ['PBG', 'Proto-Bodo-Garo', 'Other'], ['Garo', 'Garo', 'Other'], ['PBr', 'Proto-Burushaski', 'Burushaski'], ['Bur', 'Burushaski', 'Burushaski'], ['Indo-ir', 'Proto-Indo-Iranian', 'Old Iranian'],
 		...FAMILIES.flatMap((f) => f.languages).filter((l) => l.id !== 'Indo-Aryan').map((l) => [l.id, l.name, 'MIA'])]
 		.map(([ID, Name, Clade]) => ({ ID, Name, Clade })));
 table('cldf/dialects.csv', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], []);
@@ -495,6 +512,28 @@ d > ɖ
 
 ## glottal | A checked k becomes ʔ | kh
 ˀk > ʔ
+`);
+writeFileSync(join(folder, 'sound_laws/sora-gorum.laws'), `%lang so = sg
+%lang go = sg
+
+## glottal-loss | The final glottal stop is lost | so
+ˀ > ∅ / _ #
+
+## glottal-stay | The final glottal stop stays | go
+ˀ > ʔ / _ #
+
+## jj-z | ɟ becomes z | go
+ɟ > z
+`);
+writeFileSync(join(folder, 'sound_laws/bodo-garo.laws'), `%lang garobd2012-a-gajni = ga
+%lang garobd2012-d-namchapara = ga
+%lang garobd2012-l-bharatpur = at
+
+## prefix | ə becomes i in a prefix | ga
+ə > i / # C _ C
+
+## asp | t gets a breath at the beginning | at
+t > tʰ / # _
 `);
 writeFileSync(join(folder, 'sound_laws/indo-iranian.laws'), `%lang Indo-Aryan = oia
 %lang PIr = ir
@@ -640,6 +679,26 @@ test('a Munda word is tested in the spelling of all sources, and a suffix that i
 	assert.deepEqual(await rows('ho'), [['ho_water', 'daˀk', 'daʔk', 'daˀk', true, null]], 'by way of Proto-Kherwarian');
 });
 
+test('two close languages are tested from the old form of their branch, beside what comes from Proto-Munda', async () => {
+	const rows = async (lang) => (await labOf(sourceOf('sora-gorum'), lang)).map((x) => [x.word.id, x.word.form, x.out, x.ok, x.reasons]);
+	assert.deepEqual(await rows('PSG-so'), [['so_eat2', 'əɟiga', 'ɟiga', false, ['with ə-']], ['so_eat', 'ɟiga', 'ɟiga', true, null]]);
+	assert.deepEqual(await rows('PSG-go'), [['go_eat', 'zigaʔ', 'zigaʔ', true, null]]);
+	const ids = FAMILIES.flatMap((f) => f.languages.map((l) => l.id));
+	assert.equal(new Set(ids).size, ids.length, 'the page finds a family by the id of a language');
+});
+
+test('the villages that speak alike are tested as one variety, and from the parts of the old word that it has', async () => {
+	const rows = async (lang) => (await labOf(sourceOf('bodo-garo'), lang)).map((x) => [x.word.id, x.word.form, x.from, x.out, x.ok, x.reasons]);
+	assert.deepEqual(await rows('garobd2012-a-gajni'), [['ga_new', 'gittal', 'gətal', 'gital', true, null]], 'double consonants are not compared');
+	assert.deepEqual(await rows('garobd2012-l-bharatpur'), [['at_new2', 'pitʰal', 'tal', 'tʰal', false, ['with pi-']], ['at_new', 'tʰal', 'tal', 'tʰal', true, null]]);
+});
+
+test('the lists of villages are read in one spelling', () => {
+	const read = (word, source) => inLaws(plain(word, source));
+	for (const [word, form, source] of [['hɑd͡ʒ ɑn', 'hajan'], ['t͡ʃiː', 'ci'], ['nok̚', 'nok'], ['ɡɨdɑŋ', 'gɨdaŋ'], ['mɛ asa', 'meʔasa', 'kim-kim-sangma2012garo'], ['mɛ asa', 'measa'], ['sai̯', 'sai'], ['bʰud', 'bhut']])
+		assert.equal(read(word, source), form, word);
+});
+
 test('a dialect is tested like a language, on its own words of the dictionary', async () => {
 	const rows = async (lang) => (await labOf(sourceOf('burushaski'), lang)).map((x) => [x.word.id, x.word.whole ?? '', x.word.form, x.out, x.ok]).sort();
 	assert.deepEqual(await rows('Berger-HZ'), [['hz_alight', '', 'bō̌', 'bō̌', true], ['hz_brother', '-̇ʦ̣o', 'ʦ̣o', 'ʦ̣o', true], ['hz_name', '', 'ík', 'ík', true]]);
@@ -680,7 +739,7 @@ test('a family is left out as long as the tables have no old words for it', () =
 	db.exec("DELETE FROM lem_core WHERE lang_rid = (SELECT rowid FROM languages WHERE id = 'PBr')");
 	db.close();
 	command('node', script('build_laws.mjs'), at('sound_laws'), at('earlier.db'), at('earlier'));
-	assert.deepEqual(Object.keys(JSON.parse(readFileSync(at('earlier/index.json'), 'utf8'))), ['indo-aryan', 'indo-iranian', 'dravidian', 'munda']);
+	assert.deepEqual(Object.keys(JSON.parse(readFileSync(at('earlier/index.json'), 'utf8'))), ['indo-aryan', 'indo-iranian', 'dravidian', 'munda', 'sora-gorum', 'bodo-garo']);
 });
 
 test('a word’s own page says the same as the page of laws', async () => {
@@ -692,10 +751,11 @@ test('a word’s own page says the same as the page of laws', async () => {
 	const shown = (d) => d.cols.flatMap((c) => c.words.map(({ word: w, r }) => [c.lang, w.id, w.form, d.fam.inv.spell(r.out), r.ok, w.ref, w.given?.kind ?? ''])).sort();
 	const listed = (await Promise.all(
 		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh'], ['indo-iranian', 'Indo-Aryan'], ['indo-iranian', 'PIr'],
+			['sora-gorum', 'PSG-so'], ['sora-gorum', 'PSG-go'], ['bodo-garo', 'garobd2012-a-gajni'], ['bodo-garo', 'garobd2012-l-bharatpur'],
 			...['HZ', 'NG', 'YS'].map((d) => ['burushaski', `Berger-${d}`])]
 			.map(async ([family, lang]) => (await labOf(sourceOf(family), lang)).map((x) => [x.word.head.id, lang, x.word.id, x.word.form, x.out, x.ok, x.word.ref, x.word.given?.kind ?? '']))
 	)).flat();
-	for (const id of ['1', '2', '3', '7', 'd2', 'm1', 'b1', 'b2', 'b3', 'i1', 'i2', 'i3', 'i4'])
+	for (const id of ['1', '2', '3', '7', 'd2', 'm1', 'psg1', 'pbg1', 'b1', 'b2', 'b3', 'i1', 'i2', 'i3', 'i4'])
 		assert.deepEqual((await queries.derivationsOf(id)).filter((d) => d.head.id === id).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
 	assert.equal((await queries.derivationsOf('h_hand'))[0].form, 'h_hand');
 	assert.equal((await queries.derivationsOf('h_hand2'))[0].form, 'h_hand', 'another source for the same word');

@@ -151,7 +151,8 @@ function senses(
 	const known = new Map<string, Sense>();
 	const senseFor = (sense: string): Sense => {
 		const concept = conceptOf(sense);
-		const name = concept === null ? sense : called.get(concept)!;
+		// the headword may name a meaning that none of its words is counted under
+		const name = (concept !== null && called.get(concept)) || sense;
 		if (!known.has(name)) known.set(name, { name, concept });
 		return known.get(name)!;
 	};

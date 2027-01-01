@@ -1,10 +1,11 @@
 // The languages the lab can test, by family, and what a reader has to know about each family.
+import { BODO_GARO } from './bodoGaro.ts';
 import { BURUSHASKI } from './burushaski.ts';
 import { DRAVIDIAN } from './dravidian.ts';
 import { INDO_IRANIAN } from './indoIranian.ts';
 import { MiddleIndoAryan, NewIndoAryan } from './language.ts';
 import type { LabSource } from './labState.svelte.ts';
-import { MUNDA } from './munda.ts';
+import { MUNDA, MUNDA_PAIRS } from './munda.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
@@ -57,4 +58,4 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, noun: 'itavyaka', quantity: false, letters: [[/[śṣ]/g, 's']] }) }
 	]
 };
-export const FAMILIES = [INDO_ARYAN, INDO_IRANIAN, DRAVIDIAN, MUNDA, BURUSHASKI];
+export const FAMILIES = [INDO_ARYAN, INDO_IRANIAN, DRAVIDIAN, MUNDA, ...MUNDA_PAIRS, BURUSHASKI, BODO_GARO];

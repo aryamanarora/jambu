@@ -53,8 +53,8 @@ export type Word = {
 
 /** An old word as the laws read it, written for a reader. */
 export const oldWord = (h: Head, form = h.form) => (h.star ? '*' : '') + form;
-/** The same as a headword: where the laws read only its root, it stands as in the dictionary. */
-export const headword = (h: Head) => (h.root !== undefined && h.source) || oldWord(h);
+/** The same as a headword: where the laws read only its root, or read a compound such as *kon-taŋ without the hyphen, it stands as in the dictionary. */
+export const headword = (h: Head) => ((h.root !== undefined || /^\*[^-]+-[^-]/.test(h.source)) && h.source) || oldWord(h);
 /** What an old word is known by, whichever of its forms a later word goes back to. */
 export const setOf = (h: Head) => h.set ?? h.id;
 /** A later word as it is written for a reader. */

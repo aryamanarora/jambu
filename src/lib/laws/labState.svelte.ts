@@ -13,6 +13,8 @@ import { account, changeName, rank, unpackVerdict, type Note, type Verdict } fro
 
 export type LanguageInfo = {
 	id: string;
+	/** its id in the dictionary and in the file of laws, where another family has a language of that id already */
+	code?: string;
 	name: string;
 	make: (id: string, name: string, fam: Family) => Language;
 	/** sources whose words stand under this language in the dictionary but belong to another one */
@@ -180,7 +182,7 @@ export class LabState {
 			}
 			const [text, words] = await Promise.all([this.source.laws(), this.source.words(lang)]);
 			this.words.set(lang, words);
-			this.file = this.original = parseFile(text, this.fam);
+			this.file = this.original = parseFile(text, this.fam, this.source.languages);
 			if (this.isOdd(this.open)) this.view = 'odd';
 			// changes from earlier visits may come later than the words
 			this.source.saved().then((saved) => {

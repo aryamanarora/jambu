@@ -33,7 +33,9 @@ export const changelog: ChangelogEntry[] = [
 			"Sources with the same short name can be told apart. The eleven word lists “Bailey 1908” have their language below the name, and the volumes of the census their state. A name that is too long for its column keeps its year.",
 			"The site takes up a sixth less space, so that more dictionaries fit.",
 			"The tables, scripts and pictures behind the blog posts are on GitHub, where the posts link them. The site no longer holds a second copy, and the old addresses lead there.",
-			"Where the connection drops for a moment, a page now asks for its words again instead of showing an error."
+			"Where the connection drops for a moment, a page now asks for its words again instead of showing an error.",
+			"On the page of sound laws, an old word that its dictionary writes with a hyphen keeps it, such as Turner’s *ut-stʰāna ‘act of rising’. The laws still read it as one word.",
+			"The list of a word’s descendants names the old meaning again where none of them is translated in just that way. The quotation marks there used to be empty."
 		]
 	},
 	{
