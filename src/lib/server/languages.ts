@@ -15,6 +15,7 @@ import {
 	REL_BORROWED,
 	RELATION
 } from '$lib/dbCodec';
+import { oldLanguageOf } from '$lib/isoglosses';
 import {
 	BUILT,
 	ENOUGH_SOUNDS,
@@ -320,7 +321,7 @@ function collectAnew(id: string): Collected {
 	};
 	const olderPlaces = from.map(({ from, giver }) => (from || giver ? place(from || giver) + 1 : 0));
 
-	// the sounds: those of the old language that most words are compared with
+	// the sounds, next to those of an old language
 	const segments = new Map(
 		getDb()
 			.prepare('SELECT rid, segs FROM alignment WHERE rid IN (SELECT value FROM json_each(?))')
@@ -328,9 +329,12 @@ function collectAnew(id: string): Collected {
 			.all(JSON.stringify(rows.map(({ rid }) => rid))) as [number, Uint8Array][]
 	);
 	const inherited = rows.flatMap(({ rid }, i) => (segments.has(rid) && !from[i].loan && etymon[rid] ? [{ rid, i }] : []));
-	const oldLanguages = new Map<number, number>();
-	for (const { rid } of inherited) oldLanguages.set(language[etymon[rid]], (oldLanguages.get(language[etymon[rid]]) ?? 0) + 1);
-	const [[old] = [0]] = [...oldLanguages].sort((a, b) => b[1] - a[1]);
+	const wordsFrom = new Map<string, number>();
+	for (const { rid } of inherited) {
+		const { id } = languages().get(language[etymon[rid]])!;
+		wordsFrom.set(id, (wordsFrom.get(id) ?? 0) + 1);
+	}
+	const old = ridOf(oldLanguageOf(FAMILIES[familyOf(languages().get(lang)!.clade)].name, wordsFrom) ?? '');
 	const pairPlace = new Map<number, number>();
 	const compared = inherited.filter(({ rid }) => language[etymon[rid]] === old && old !== lang);
 	const comparedPairs = compared.map(({ rid }) =>
@@ -449,6 +453,8 @@ function textsOf(rids: number[]): LanguageText[] {
 
 /** All words of a language, for /languages/…/words.bin. */
 export const languageWords = (id: string): Buffer | null => (ridOf(id) ? collect(id).file : null);
+/** The languages that show what became of enough sounds of this old one. */
+export const heirsWithSounds = (old: string): string[] => everyLanguage().flatMap(([id]) => (collect(id).old?.id === old ? [id] : []));
 
 // ---- other languages --------------------------------------------------------------
 

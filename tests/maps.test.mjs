@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { areasOf, holds, placeLabels, spreadOut } from '../src/lib/areas.ts';
-import { BRANCHES, branchOf, COLOURS, FAMILIES, familyOf, groupColours } from '../src/lib/branches.ts';
+import { BRANCHES, branchOf, COLOURS, FAMILIES, familyOf, groupColours, groupName } from '../src/lib/branches.ts';
 import { CLADE_ORDER } from '../src/lib/clades.ts';
 import { spelledLike, startsWord } from '../src/lib/match.ts';
 
@@ -66,6 +66,7 @@ test('every clade of the data belongs to one family, and the living ones to one 
 	const living = BRANCHES.flatMap((branch) => branch.clades);
 	assert.deepEqual([...old, ...living].sort(), [...CLADE_ORDER].sort());
 	assert.equal(new Set(BRANCHES.map(({ name }) => name)).size, BRANCHES.length);
+	assert.equal(new Set(CLADE_ORDER.map(groupName)).size, CLADE_ORDER.length, 'no two clades have the same name');
 	const about = (clade) => [FAMILIES[familyOf(clade)].name, BRANCHES[branchOf(clade)]?.name];
 	assert.deepEqual(about('Migratory'), ['Indo-Aryan', 'Romani and Domari']);
 	assert.deepEqual(about('OIA'), ['Indo-Aryan', undefined]);

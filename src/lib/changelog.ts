@@ -86,6 +86,7 @@ export const changelog: ChangelogEntry[] = [
 			"The descendants of a word stand below, by branch, and can be searched by language, word, meaning or source, each in a field of its own. Choose a word to see its source, its notes and its sounds beside those of the old word. “Sound by sound” sets all of them out in a table.",
 			"A word that nothing comes from shows its relatives instead: the words that other languages have from the same origin, with its own language marked on the map.",
 			"The maps show the great rivers, and the names of the languages where there is room for them.",
+			"Pages with a map load 300 KB less. That was a font which hardly any page needs, and on a slow connection it took more than two seconds.",
 			"The search finds words with ʦ and ʣ, as in Pashto, Marathi and Burushaski, when they are typed with ts and dz: tsovrang finds ʦovṛang.",
 			"The page of a meaning shows how it changed: on the left what its words used to mean, on the right what its old words mean now, each as a band that is as wide as its number of languages. ‘Girl’ was ‘boy’ in 57 languages. Choose a change to read its words and to see it alone on the map.",
 			"“Changes”, a new page in the menu, lists about 4,800 such changes by topic and can be searched by the old and the new meaning. Rain became the year in 86 languages, and the hand became the arm in 68.",
@@ -102,6 +103,9 @@ export const changelog: ChangelogEntry[] = [
 			"Any two languages can be compared on a new page, with a map of which of the two every other language is closer to. Between Hindi and Marathi, Awadhi is closer to Hindi and Konkani to Marathi, while Gujarati is as close to one as to the other. The page of each language leads to it.",
 			"Below that map stands where their sounds differ, with examples and the old sound behind each: Hindi l is ḷ in 231 Marathi words, such as pʰal and pʰaḷ ‘fruit’, most of them from a Sanskrit -l- between vowels.",
 			"It also sets side by side what the two languages call the same things, and all their words of the same origin: 2,892 in Hindi and Marathi, 887 of them with another meaning in each. Both lists can be searched by word, meaning, old word and by how the two words are related.",
+			"The page “Isoglosses” starts anew, with a map that gives alike colours to alike languages, by what became of the old sounds in them or by the origins of their everyday words. So the branches show without being drawn. Choose a language, and the land is darker the closer another one is to it: Nepali is closest to Dotyali, Khowar to Kalasha and Tamil to Malayalam. The comparison by the old words that live on in each language is there as before.",
+			"Below stand the clearest lines between languages, each on a small map. Sanskrit v- is b- in 103 languages and still v- in 41, most of them in the west, and the word for milk comes from dugdha in 117, from kṣīra in 22 and from Dravidian *pāl in 39. Each opens as a large map with the words behind it.",
+			"A table shows what became of every sound of Sanskrit, Proto-Dravidian and Proto-Munda, at the start, in the middle and at the end of words, with the number of languages.",
 			"Sources without a named author go by their title, and an editor no longer counts as a second author: 58 of them have a better name, such as Śabdamaṇidarpaṇa 1872."
 		],
 		ingested: {

@@ -2,6 +2,7 @@
 	// Which sound of the one language stands where the other one has another, as a comparative grammar has
 	// it. Every pair of sounds leads to the words that show it.
 	import { base } from '$app/paths';
+	import { placedName } from '$lib/language';
 	import type { Correspondence, OldSound } from '$lib/pair';
 	import type { PairView } from '$lib/pairView.svelte';
 	import Card from './Card.svelte';
@@ -23,8 +24,7 @@
 	/** the first of the meanings in a gloss */
 	const brief = (gloss: string) => gloss.replace(/\([^)]*\)/g, '').split(/[,;]/)[0].trim() || gloss;
 	const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most).trimEnd()}…` : text);
-	/** k-, -k- or -k */
-	const at = ({ name, at }: OldSound) => `${at ? '-' : ''}${name}${at < 2 ? '-' : ''}`;
+	const placed = ({ name, at }: OldSound) => placedName(name, at);
 	/** the old sounds that make up most of it */
 	const sources = ({ from, count }: Correspondence, most: number) => from.filter((one, i) => !i || one.count >= count / 10).slice(0, most);
 	/** as many as may fit into a line */
@@ -35,7 +35,7 @@
 </script>
 
 {#snippet from(one: Correspondence, most: number)}
-	{#each sources(one, most) as sound, i (at(sound))}{i ? ', ' : ''}<span class="word-text">{at(sound)}</span> <span class="n">{number(sound.count)} of {number(sound.total)}</span>{/each}
+	{#each sources(one, most) as sound, i (placed(sound))}{i ? ', ' : ''}<span class="word-text">{placed(sound)}</span> <span class="n">{number(sound.count)} of {number(sound.total)}</span>{/each}
 {/snippet}
 {#snippet two([a, b]: [string, string])}<span class="word-text">{a || '∅'}</span> : <span class="word-text">{b || '∅'}</span>{/snippet}
 

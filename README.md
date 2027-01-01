@@ -32,7 +32,8 @@ SQLite itself and fetches only the parts of the database that a page needs.
     `/concepts/[id]` (3,431) and `/texts/[id]` (1,519) — each carries its headword, gloss, `<title>`,
     and meta so crawlers see content without JS. The page of a language reads all its words from one
     packed file of its own, `/languages/[id]/words.bin`, and searches them without the database. So
-    does the list of the headwords (`/entries/words.bin`, 0.9 MB).
+    does the list of the headwords (`/entries/words.bin`, 0.9 MB), and the page of the isoglosses fetches
+    one file for each way to compare the languages (`/isoglosses/Indo-Aryan.bin`, 0.14 MB).
   - **Client-rendered**, served the `404.html` SPA fallback: the 1.4 million other `/entries/[id]`, from
     SQLite, and `/languages/[one]/[other]`, which compares any two languages from the packed files of
     both. The words in the lists of all words (`/reflexes`) and of a source come from SQLite as well.
@@ -194,13 +195,18 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   brings new letters.
 - `src/lib/coast.json` and `rivers.json` — the coasts and the great rivers on the maps, cut out of Natural
   Earth by `scripts/coast.py`.
-- `src/lib/areas.ts` — the land that each language gets on a map, and where its word stands.
+- `src/lib/areas.ts` — the land that each language gets on a map, where its word stands, and which
+  neighbours form a region. `mapPaint.ts` draws it, for the large maps and for the small ones.
 - `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
   what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
   timeline that no dictionary cites from a text, and the languages on the timeline of `/languages`.
 - `src/lib/server/languages.ts` — collects what the page of a language shows: what its words come from,
   the languages that share most old words with it, and the packed file of its words. `src/lib/language.ts`
   unpacks and sorts them in the browser, and finds what became of each old sound.
+- `src/lib/isoglosses.ts` — how alike languages are, by what became of the old sounds in them or by the
+  origins of their everyday words, a colour for each that says so, and the sounds and meanings that draw
+  the clearest lines on the map. `src/lib/server/isoglosses.ts` compares them when the site is built.
+  `coupling.ts` compares them by the old words that live on in them, and does so in the browser.
 - `src/lib/server/headwords.ts` and `sources.ts` — do the same for the list of all headwords and for the
   pages of the sources. `src/lib/headwords.ts` and `src/lib/sources.ts` search and sort them in the browser.
 - `src/lib/wordSearch.ts` — what can be asked of a word in the list of all words. `findWords` in `query.ts`

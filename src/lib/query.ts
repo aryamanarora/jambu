@@ -21,7 +21,6 @@
  */
 import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select, tally } from './db.svelte';
 import type { Columns, Filter, From, Order } from './engine';
-import { CLADE_ORDER } from './clades';
 import { once } from './once';
 import { namedLanguages } from './branches';
 import { isLoanTag } from './loans';
@@ -2083,290 +2082,17 @@ export async function compareLanguageConcepts(id1: string, id2: string): Promise
 		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-export { CLADE_ORDER };
-
-// ---- isoglosses: pairwise coupling between clades / languages -----------------------------------
-//
-// The data are binary presence variables: for each etymon, which clades (or languages) reflect it.
-// Two related reads of the pairwise "Ising" coupling over these variables, each picked for its job:
-//
-//   • couplingModel   — a cheap Gaussian graphical model (partial correlations from the shrunk
-//                       inverse covariance). Recomputed on every filter change to colour the map,
-//                       where we only need similar units to land near each other in colour space.
-//   • conditionalOdds — the exact pairwise-maximum-entropy conditional P(x_i = 1 | the rest), fit by
-//                       logistic pseudo-likelihood. Run once per click for the quantitative J / odds
-//                       shown in the affinity table.
-
-/** Gauss-Jordan inverse of a small square matrix (item count is at most a couple hundred). */
-function invert(A: number[][]): number[][] {
-	const n = A.length;
-	const M = A.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
-	for (let col = 0; col < n; col++) {
-		let piv = col;
-		for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
-		[M[col], M[piv]] = [M[piv], M[col]];
-		const d = M[col][col];
-		if (Math.abs(d) < 1e-12) continue;
-		for (let j = 0; j < 2 * n; j++) M[col][j] /= d;
-		for (let r = 0; r < n; r++)
-			if (r !== col) {
-				const f = M[r][col];
-				for (let j = 0; j < 2 * n; j++) M[r][j] -= f * M[col][j];
-			}
-	}
-	return M.map((row) => row.slice(n));
-}
-
-/** Cyclic Jacobi eigen-decomposition of a symmetric matrix (Numerical-Recipes rotations). Returns
- *  eigenvalues and their eigenvectors as the COLUMNS of `vectors`. n is at most a couple hundred, so
- *  the O(n^3) sweeps are cheap. */
-function jacobiEigen(Ain: number[][]): { values: number[]; vectors: number[][] } {
-	const n = Ain.length;
-	const a = Ain.map((r) => r.slice());
-	const v = Array.from({ length: n }, (_, i) =>
-		Array.from({ length: n }, (_, j): number => (i === j ? 1 : 0))
-	);
-	for (let iter = 0; iter < 100; iter++) {
-		let off = 0;
-		for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p][q] * a[p][q];
-		if (off < 1e-16) break;
-		for (let p = 0; p < n; p++)
-			for (let q = p + 1; q < n; q++) {
-				const apq = a[p][q];
-				if (Math.abs(apq) < 1e-18) continue;
-				const theta = (a[q][q] - a[p][p]) / (2 * apq);
-				const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
-				const c = 1 / Math.sqrt(t * t + 1);
-				const s = t * c;
-				const tau = s / (1 + c);
-				a[p][p] -= t * apq;
-				a[q][q] += t * apq;
-				a[p][q] = a[q][p] = 0;
-				for (let k = 0; k < n; k++)
-					if (k !== p && k !== q) {
-						const akp = a[k][p];
-						const akq = a[k][q];
-						a[k][p] = a[p][k] = akp - s * (akq + tau * akp);
-						a[k][q] = a[q][k] = akq + s * (akp - tau * akq);
-					}
-				for (let k = 0; k < n; k++) {
-					const vkp = v[k][p];
-					const vkq = v[k][q];
-					v[k][p] = vkp - s * (vkq + tau * vkp);
-					v[k][q] = vkq + s * (vkp - tau * vkq);
-				}
-			}
-	}
-	return { values: a.map((row, i) => row[i]), vectors: v };
-}
-
-/** Spectral embedding of an affinity/coupling matrix: the eigenvectors of the `dims` largest
- *  eigenvalues, each scaled by sqrt(eigenvalue) so the leading axes dominate — i.e. the principal
- *  components of the affinity matrix. Returns one `dims`-vector per item (item order preserved).
- *  Signs are fixed deterministically (largest-magnitude entry made positive) so colours are stable. */
-export function spectralEmbedding(coupling: number[][], dims = 3): number[][] {
-	const n = coupling.length;
-	if (n === 0) return [];
-	const { values, vectors } = jacobiEigen(coupling);
-	const top = [...values.keys()].sort((i, j) => values[j] - values[i]).slice(0, dims);
-	// deterministic sign per component
-	const sign = top.map((j) => {
-		let m = 0;
-		let sg = 1;
-		for (let i = 0; i < n; i++) {
-			const val = vectors[i][j];
-			if (Math.abs(val) > m) {
-				m = Math.abs(val);
-				sg = val >= 0 ? 1 : -1;
-			}
-		}
-		return sg;
-	});
-	return Array.from({ length: n }, (_, i) =>
-		top.map((j, d) => sign[d] * vectors[i][j] * Math.sqrt(Math.max(values[j], 0)))
-	);
-}
-
-/** Pairwise coupling matrix for a set of binary presence variables — the Gaussian graphical model
- *  used to colour the map. Covariance of the indicators over `sets` → fixed-intensity shrinkage of
- *  the off-diagonals toward zero (keeps the matrix well-conditioned for inversion) → precision →
- *  partial correlation rho_ij = -P_ij / sqrt(P_ii P_jj), with rho_ii = 1. */
-export function couplingModel(sets: string[][], items: string[]): number[][] {
-	const n = items.length;
-	if (n === 0) return [];
-	const idx = new Map(items.map((it, i) => [it, i]));
-	const N = sets.length || 1;
-	const co = Array.from({ length: n }, () => new Array<number>(n).fill(0));
-	const cnt = new Array<number>(n).fill(0);
-	for (const s of sets) {
-		const ii: number[] = [];
-		for (const it of s) {
-			const k = idx.get(it);
-			if (k !== undefined) ii.push(k);
-		}
-		for (let a = 0; a < ii.length; a++) {
-			cnt[ii[a]]++;
-			for (let b = a + 1; b < ii.length; b++) {
-				co[ii[a]][ii[b]]++;
-				co[ii[b]][ii[a]]++;
-			}
-		}
-	}
-	const cov = Array.from({ length: n }, () => new Array<number>(n).fill(0));
-	for (let a = 0; a < n; a++)
-		for (let b = 0; b < n; b++) {
-			const pa = cnt[a] / N,
-				pb = cnt[b] / N;
-			const pab = a === b ? pa : co[a][b] / N;
-			cov[a][b] = pab - pa * pb;
-		}
-	const shrink = 0.1;
-	for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (a !== b) cov[a][b] *= 1 - shrink;
-	for (let a = 0; a < n; a++) if (cov[a][a] < 1e-9) cov[a][a] = 1e-9;
-	const prec = invert(cov);
-	const coupling = Array.from({ length: n }, () => new Array<number>(n).fill(0));
-	for (let a = 0; a < n; a++)
-		for (let b = 0; b < n; b++) {
-			if (a === b) coupling[a][b] = 1;
-			else {
-				const den = Math.sqrt(prec[a][a] * prec[b][b]);
-				coupling[a][b] = den ? -prec[a][b] / den : 0;
-			}
-		}
-	return coupling;
-}
-
-/** Exact pairwise-maximum-entropy conditional: fit P(x_target = 1 | all other units) by
- *  L2-regularised logistic pseudo-likelihood and return each other unit's log-odds effect bⱼ.
- *  e^{bⱼ} is the multiplier on the target's presence odds when unit j is present vs absent, holding
- *  every other unit fixed — the tangible "odds of a shared reflex" read of the Ising coupling.
- *  Solved by Newton/IRLS on the mean logistic loss, which reaches the optimum in a handful of steps
- *  (a couple hundred units, one fit per click). Returns log-odds aligned to `items`; target's own
- *  entry is 0. */
-export function conditionalOdds(sets: string[][], items: string[], target: string): number[] {
-	const n = items.length;
-	const idx = new Map(items.map((it, i) => [it, i]));
-	const ti = idx.get(target);
-	if (ti === undefined || n < 2) return new Array<number>(n).fill(0);
-	// parameter layout: column 0 is the intercept, then one column per non-target unit (so m = n)
-	const col = new Array<number>(n).fill(-1);
-	let m = 1;
-	for (let k = 0; k < n; k++) if (k !== ti) col[k] = m++;
-	// each etymon → the columns of its present non-target units + whether the target is present (y)
-	const rows: { cols: number[]; y: number }[] = [];
-	let yc = 0;
-	for (const s of sets) {
-		const cols: number[] = [];
-		let y = 0;
-		for (const it of s) {
-			const k = idx.get(it);
-			if (k === undefined) continue;
-			if (k === ti) y = 1;
-			else cols.push(col[k]);
-		}
-		rows.push({ cols, y });
-		yc += y;
-	}
-	const N = rows.length || 1;
-	const lambda = 1 / N; // mild L2 on the couplings (the intercept is left unpenalised)
-	const theta = new Array<number>(m).fill(0);
-	theta[0] = Math.log((yc + 1) / (N - yc + 1)); // init at the target's marginal log-odds
-
-	// mean logistic loss + ridge, evaluated at an arbitrary parameter vector (for the line search)
-	const loss = (th: number[]): number => {
-		let nll = 0;
-		for (const { cols, y } of rows) {
-			let z = th[0];
-			for (const c of cols) z += th[c];
-			// softplus(z) − y·z, in the numerically stable branch
-			nll += (z > 0 ? z + Math.log1p(Math.exp(-z)) : Math.log1p(Math.exp(z))) - y * z;
-		}
-		let pen = 0;
-		for (let c = 1; c < m; c++) pen += th[c] * th[c];
-		return nll / N + 0.5 * lambda * pen;
-	};
-
-	// Newton / IRLS with a backtracking line search. The raw Newton step can overshoot into the
-	// region where the sigmoid saturates (the fit becomes separable for sparse units), so we only
-	// accept a step that actually decreases the loss — this keeps the fast convergence while
-	// guaranteeing the couplings stay at the finite regularised optimum.
-	const cand = new Array<number>(m).fill(0);
-	for (let iter = 0; iter < 50; iter++) {
-		const g = new Array<number>(m).fill(0);
-		const H = Array.from({ length: m }, () => new Array<number>(m).fill(0));
-		for (const { cols, y } of rows) {
-			let z = theta[0];
-			for (const c of cols) z += theta[c];
-			const p = 1 / (1 + Math.exp(-z));
-			const w = p * (1 - p);
-			const e = p - y;
-			g[0] += e;
-			H[0][0] += w;
-			for (const c of cols) {
-				g[c] += e;
-				H[0][c] += w;
-				H[c][0] += w;
-			}
-			for (let x = 0; x < cols.length; x++) {
-				const ca = cols[x];
-				H[ca][ca] += w;
-				for (let z2 = x + 1; z2 < cols.length; z2++) {
-					const cb = cols[z2];
-					H[ca][cb] += w;
-					H[cb][ca] += w;
-				}
-			}
-		}
-		for (let i = 0; i < m; i++) {
-			g[i] /= N;
-			for (let j = 0; j < m; j++) H[i][j] /= N;
-		}
-		for (let c = 1; c < m; c++) {
-			g[c] += lambda * theta[c]; // ridge keeps H positive-definite even under collinearity
-			H[c][c] += lambda;
-		}
-		const Hinv = invert(H);
-		const delta = new Array<number>(m).fill(0);
-		for (let i = 0; i < m; i++) {
-			let d = 0;
-			for (let j = 0; j < m; j++) d += Hinv[i][j] * g[j];
-			delta[i] = d;
-		}
-		// backtracking: halve the step until the loss decreases
-		const cur = loss(theta);
-		let s = 1;
-		for (let bt = 0; bt < 40; bt++) {
-			for (let i = 0; i < m; i++) cand[i] = theta[i] - s * delta[i];
-			if (loss(cand) <= cur) break;
-			s *= 0.5;
-		}
-		let step = 0;
-		for (let i = 0; i < m; i++) {
-			const d = s * delta[i];
-			theta[i] -= d;
-			if (Math.abs(d) > step) step = Math.abs(d);
-		}
-		if (step < 1e-9) break; // converged
-	}
-	const b = new Array<number>(n).fill(0);
-	for (let k = 0; k < n; k++) if (k !== ti) b[k] = theta[col[k]];
-	return b;
-}
+// ---- isoglosses -----------------------------------------------------------
 
 export interface IsoglossData {
-	family: string;
-	entryCount: number;
-	cladeSets: string[][]; // per-etymon clade lists (models built client-side so filters can apply)
-	// raw per-etymon language sets + per-language etyma counts, so the language model can be
-	// thresholded / filtered and recomputed client-side without another query
+	/** the clades, and the languages, in which each old word lives on */
+	cladeSets: string[][];
 	langSets: string[][];
-	langCount: [string, number][];
-	langName: Record<string, string>;
-	langClade: Record<string, string>;
+	/** how many old words live on in each language */
+	langCount: [id: string, words: number][];
 }
 
-/** Fetch the reflex clade/language incidence for a proto-family's etyma and build the clade-level
- *  Ising coupling; language-level coupling is built on demand (thresholded) via couplingModel. */
+/** Where the old words of a family live on, for the model of coupling.ts, which the page works out itself. */
 export async function getIsoglossData(family: string): Promise<IsoglossData> {
 	await loadLanguages();
 	const heads = familyHeads(family);
@@ -2377,8 +2103,6 @@ export async function getIsoglossData(family: string): Promise<IsoglossData> {
 	const cladeSets: string[][] = [];
 	const langSets: string[][] = [];
 	const langCount = new Map<string, number>();
-	const langName: Record<string, string> = {};
-	const langClade: Record<string, string> = {};
 	const values = rows.flatMap((row) => readVarints(row.data));
 	for (let i = 0; i < values.length; ) {
 		const members = values.slice(i + 1, (i += 1 + values[i]));
@@ -2386,76 +2110,9 @@ export async function getIsoglossData(family: string): Promise<IsoglossData> {
 		if (!languages.length) continue;
 		cladeSets.push([...new Set(languages.map((l) => l.clade!))]);
 		langSets.push(languages.map((l) => l.id));
-		for (const l of languages) {
-			langCount.set(l.id, (langCount.get(l.id) ?? 0) + 1);
-			langName[l.id] = l.name;
-			langClade[l.id] = l.clade!;
-		}
+		for (const { id } of languages) langCount.set(id, (langCount.get(id) ?? 0) + 1);
 	}
-	return {
-		family,
-		entryCount: langSets.length,
-		cladeSets,
-		langSets,
-		langCount: [...langCount.entries()],
-		langName,
-		langClade
-	};
-}
-
-/** Presence-invariant sound-change isogloss model. For each proto-slot (etymon × aligned position)
- *  every clade/language *present* has an outcome (its reflex segment); a pair of units both present
- *  at a slot contributes 1 to `both`, and one per shared distinct outcome to `agree`. */
-export interface SoundAgreement {
-	pair: Map<string, { both: number; agree: number }>;
-}
-export async function getIsoglossSoundChangeData(
-	family: string,
-	level: 'clade' | 'lang'
-): Promise<SoundAgreement> {
-	await loadLanguages();
-	const { rids, numbers } = await pluck(
-		'lem',
-		{
-			all: [
-				{ number: 'flags', mask: RELATION, in: [REL_REFLEX] },
-				inLanguages([...languagesByRid.values()].filter((l) => l.clade).map((l) => l.rid)),
-				{ origin: { all: [inLanguages(familyHeads(family)), { empty: 'origin_rid' }] } }
-			]
-		},
-		['origin_rid', 'lang_rid']
-	);
-	const { starts, members, pairs } = await alignments([...rids]);
-	// per (etymon, pos): unit → set of outcomes
-	const slots = new Map<string, Map<string, Set<string>>>();
-	for (let i = 0; i < rids.length; i++) {
-		const lang = languagesByRid.get(numbers.lang_rid[i])!;
-		const unit = level === 'clade' ? lang.clade! : lang.id;
-		for (let k = starts[i]; k < starts[i + 1]; k++) {
-			const key = `${numbers.origin_rid[i]}|${k - starts[i]}`;
-			let units = slots.get(key);
-			if (!units) slots.set(key, (units = new Map()));
-			let outcomes = units.get(unit);
-			if (!outcomes) units.set(unit, (outcomes = new Set()));
-			outcomes.add(pairs[members[k]].reflex);
-		}
-	}
-	const pair = new Map<string, { both: number; agree: number }>();
-	for (const units of slots.values()) {
-		const names = [...units.keys()].sort();
-		for (let i = 0; i < names.length; i++) {
-			for (let j = i + 1; j < names.length; j++) {
-				const key = `${names[i]}|${names[j]}`;
-				let p = pair.get(key);
-				if (!p) pair.set(key, (p = { both: 0, agree: 0 }));
-				p.both += 1;
-				const a = units.get(names[i])!;
-				const b = units.get(names[j])!;
-				for (const o of a) if (b.has(o)) p.agree += 1;
-			}
-		}
-	}
-	return { pair };
+	return { cladeSets, langSets, langCount: [...langCount] };
 }
 
 // ---- the search box -------------------------------------------------------

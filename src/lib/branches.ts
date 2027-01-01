@@ -132,6 +132,9 @@ export function cladeTitle(clade: string, language = ''): string {
 	return !title || !family || family.branches.length < 2 || title.includes(family.name) ? title : `${title}, ${family.name}`;
 }
 
+/** The name of a clade among others. Two have the name of a larger group as their title. */
+export const groupName = (clade: string): string => (['Brahui', 'Old Dravidian'].includes(clade) ? clade : (LONG[clade] ?? clade));
+
 /** Colours of the nth group on a map: a pale one for the area and a dark one for the words. Only six
  *  can be told apart, so all the others are grey with black words. */
 export const COLOURS = 6;
