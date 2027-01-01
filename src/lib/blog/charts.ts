@@ -35,7 +35,7 @@ export type BlogChart = {
 	id: string;
 	title: string;
 	sources: string[];
-	/** Root-relative directory for this post's downloadable evidence. */
+	/** The folder with this post's evidence, such as /research/dardic-plains: see files.ts. */
 	sourceBase?: string;
 	views: BlogChartView[];
 };

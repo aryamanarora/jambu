@@ -15,12 +15,21 @@ const cssHash = ({ filename, css, hash }) => {
 	return number < 0 ? `svelte-${hash(css)}` : `s${number}`;
 };
 
+/** The evidence of the blog posts stays in the repository, where the posts link it: see src/lib/blog/files.ts. */
+const withoutResearch = (site) => ({
+	...site,
+	async adapt(builder) {
+		await site.adapt(builder);
+		builder.rimraf('build/research');
+	}
+});
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	preprocess: vitePreprocess(),
 	compilerOptions: { cssHash },
 	kit: {
-		adapter: adapter({
+		adapter: withoutResearch(adapter({
 			// SPA fallback for routes we don't prerender (reflex details, language-vs-language
 			// compare, /correspondences/set, filtered views). It MUST be 404.html: GitHub Pages
 			// ignores a 200.html fallback and serves its own 404 for unknown paths, so 404.html is
@@ -28,7 +37,7 @@ const config = {
 			fallback: '404.html',
 			precompress: false,
 			strict: false
-		}),
+		})),
 		paths: { base },
 		// Prerendering is opted into per-route (see canonical routes' `prerender = true`).
 		prerender: {
