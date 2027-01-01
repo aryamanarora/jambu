@@ -149,6 +149,13 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
 - `burushaski.ts` tests three dialects like languages: `dialect` names the language that their words stand under and the
   tags that count. A word that only hangs on another dialect's as a variant is tested as well (`variants`), a long vowel
   counts as two, because the accent can stand on either half (`halves`), and "-" is a sign that is not compared (`signs`).
+- Two close Munda languages are also tested from an old form of their own (`MUNDA_PAIRS` in `munda.ts`), for words that no
+  other Munda language has. Sora then belongs to two families, so its id there is `PSG-so`, and `code` keeps the one that
+  the dictionary and the file of laws use. A compound such as *or-el* runs through the laws as one word, and where only its
+  parts are regular one by one, `because` says so.
+- `bodoGaro.ts` tests thirteen varieties, each known from the word lists of some villages (`VARIETIES`, which has to agree with
+  the head of `bodo-garo.laws`). Many varieties lack a prefix or a part of a compound, so a word is also tested from the old
+  word without its first or last part, as the hyphens set them off.
 - `indoIranian.ts` bridges the ways in which the books cite a word. A noun of a branch is put into the nominative, in which
   the old words stand; `as` in its `Reading` says so, and the pages show the dictionary's word beside it in brackets. A
   root is tried in each grade that a book may have chosen (`grades`). Proto-Iranian words are reconstructions themselves,

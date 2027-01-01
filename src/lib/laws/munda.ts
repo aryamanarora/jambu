@@ -3,6 +3,7 @@
 // stress and nasal vowels say nothing about the old words, so they are left out.
 
 import { Language, type Built, type Reading, type Word } from './language.ts';
+import type { Family } from './laws.ts';
 import type { FamilyInfo } from './source.ts';
 
 const nfc = (s: string) => s.normalize('NFC');
@@ -111,10 +112,17 @@ const AFTER: Record<string, string[]> = {
 const VOICED: Record<string, string[]> = { 'ˀp': ['b'], 'ˀt': ['r', 'd', 'ɖ', 'ɽ'], 'ˀc': ['ɟ', 'z', 'j'], 'ˀk': ['g'] };
 const MELODY = 'iɪeɛæaəɨɤuʊoɔɯ';
 
+const sounds = (s: string) => s.match(/ˀ[ptck]|k₂|./gu) ?? [];
+const PLACE: Record<string, string> = Object.fromEntries(['k g ʔ ˀk', 't d ʈ ɖ ˀt', 'c ɟ z ˀc', 'p b ˀp'].flatMap((set) => set.split(' ').map((x) => [x, set[0]])));
+/** A word without what the sources write now in one way and now in another: a stop before a consonant (rigtaŋ, riktaŋ, riʔtaŋ), a vowel written twice, and j after i. */
+const loose = (s: string) => sounds(s).filter((x, i, all) => !(MELODY.includes(x) ? x === all[i - 1] : x === 'j' && all[i - 1] === 'i' && MELODY.includes(all[i + 1] ?? '-')))
+	.map((x, i, all) => (i && i < all.length - 1 && MELODY.includes(all[i - 1]) && !(MELODY + 'jwʔ').includes(all[i + 1]) ? (PLACE[x] ?? x) : x)).join('');
+
 /** The same word, but for a sound that many sources write in another way or leave out. */
 function alike(old: string, word: string, lang: string): boolean {
-	const loose = (s: string) => s.replace(/ɛ/g, 'e').replace(/ɔ/g, 'o');
-	if (old === word || (lang === 'sa' && loose(old) === loose(word))) return true;
+	const open = (s: string) => s.replace(/ɛ/g, 'e').replace(/ɔ/g, 'o');
+	if (loose(old) === loose(word) || (lang === 'sa' && open(old) === open(word))) return true;
+	if (lang === 'go' && old.endsWith('ˀc') && loose(old.slice(0, -2) + 'j') === loose(word)) return true;
 	const [a, b] = [[...old], [...word]];
 	if (lang === 'so' && a.length === b.length && a.every((x, i) => x === b[i] || (x === 'ə' && b[i] === 'a') || (x === 'ɨ' && 'iu'.includes(b[i])))) return true;
 	if (!'saju'.includes(lang) && old.endsWith('ʔ') && word === old.slice(0, -1)) return true;
@@ -142,15 +150,17 @@ function affix(old: string, inner: string, word: string, lang: string): string {
 		if (!is(old[0]) && is(word[1]) && 'npmr'.includes(word[2])) return `with -${word.slice(1, 3)}- inside`;
 		if (is(old[0]) && 'npm'.includes(word[1]) && is(word[2])) return `with -${word.slice(1, 3)}- inside`;
 	}
+	// and of one consonant, as in Sora ləbgəˀt ‘to cause to break’
+	for (let i = 2; i < word.length - 1; i++) if ('bnm'.includes(word[i]) && is(word[i - 1]) && !is(word[i + 1]) && same(old, word.slice(0, i) + word.slice(i + 1))) return `with -${word[i]}- inside`;
 	return '';
 }
 
 const CLASSES = ['p b m ˀp w f', 't d ʈ ɖ ˀt r ɽ n ɳ l ɭ', 'c ɟ ˀc j ɲ s z', 'k k₂ g ˀk ŋ h ʔ ˀ'].map(words);
 /** How unlike two words are, from 0 to 1: two vowels, or two consonants spoken at the same place, count less. */
 function unlike(old: string, word: string): number {
-	const cut = (s: string) => s.match(/ˀ[ptck]|k₂|./gu) ?? [], vowel = (x: string) => MELODY.includes(x), gap = (x: string) => (vowel(x) || x === 'ʔ' || x === 'ˀ' ? 0.4 : 0.8);
+	const vowel = (x: string) => MELODY.includes(x), gap = (x: string) => (vowel(x) || x === 'ʔ' || x === 'ˀ' ? 0.4 : 0.8);
 	const cost = (x: string, y: string) => (x === y ? 0 : vowel(x) && vowel(y) ? 0.35 : vowel(x) !== vowel(y) ? 1.2 : CLASSES.some((c) => c.includes(x) && c.includes(y)) ? 0.4 : 1);
-	const [a, b] = [cut(old), cut(word)];
+	const [a, b] = [sounds(old), sounds(word)];
 	let row = b.reduce((d, y) => [...d, d.length * 0.8], [0]);
 	a.forEach((x, i) => {
 		const next = [(i + 1) * 0.8];
@@ -161,28 +171,38 @@ function unlike(old: string, word: string): number {
 }
 
 export class Munda extends Language {
+	/** what the dictionary calls the language; its id is another one where it is tested from the old form of a branch */
+	private code: string;
+	constructor(id: string, name: string, fam: Family, code = id) {
+		super(id, name, fam);
+		this.code = code;
+	}
 	/** The first spelling that the source gives; words in an Indian script are left out. */
 	spell(word: string, source = '') {
-		return (!/[\u0900-\u0dff]/.test(word) && mundaSpellings(word, this.id, source)[0]) || null;
+		return (!/[\u0900-\u0dff]/.test(word) && mundaSpellings(word, this.code, source)[0]) || null;
 	}
 	readings(w: Word): Reading[] {
 		return [{ basis: { form: w.head.form, label: '' }, target: this.cut(w.form), verb: false, sure: true }];
 	}
 	because(w: Word, out: number[], _target: number[], outcome: (form: string) => number[]): Built | null {
 		const old = this.fam.inv.spell(out), word = w.form;
-		if (alike(old, word, this.id)) {
+		if (alike(old, word, this.code)) {
 			if (old.endsWith('ʔ') && word === old.slice(0, -1)) return ['spelling', 'the source does not write the final glottal stop'];
 			if (old.endsWith('ˀk') && word.endsWith('ʔ')) return ['spelling', 'written with ʔ instead of ˀk'];
 			if (old.endsWith('r') && word.endsWith('ˀt')) return ['spelling', 'written with ˀt instead of r'];
-			const b = [...word], odd = new Set([...old].flatMap((x, i) => (x === b[i] ? [] : [`${b[i]} for ${x}`])));
-			return ['spelling', `the source writes ${[...odd].join(', ')}`];
+			const [a, b] = [sounds(old), sounds(word)], odd = new Set(a.flatMap((x, i) => (x === b[i] ? [] : [`${b[i]} for ${x}`])));
+			return ['spelling', a.length === b.length ? `the source writes ${[...odd].join(', ')}` : 'only the spelling differs'];
 		}
+		// a compound that its speakers still hear as two words
+		const parts = w.head.source.replace(/^\*/, '').split('-');
+		if (parts.length > 1 && alike(parts.map((x) => this.fam.inv.spell(outcome(x))).join(''), word, this.code)) return ['analogy', `a compound whose parts are regular one by one: ${parts.join(' and ')}`];
 		// Sora and Gorum: what a word becomes after a prefix that ends in a vowel
-		const after = this.id === 'so' || this.id === 'go' ? this.fam.inv.spell(outcome('a' + w.head.form)) : '';
-		const more = affix(old, MELODY.includes(after[0] ?? '-') ? after.slice(1) : old, word, this.id);
+		const after = this.code === 'so' || this.code === 'go' ? this.fam.inv.spell(outcome('a' + w.head.form)) : '';
+		const more = affix(old, MELODY.includes(after[0] ?? '-') ? after.slice(1) : old, word, this.code);
 		if (more) return ['affix', more];
 		if ([old, old.replace(/ʔ$/, '')].some((x) => x.length > 2 && word.includes(x))) return ['affix', 'longer form that contains the expected one'];
-		return unlike(old, word) > 0.33 ? ['etymology', 'too far from the expected form, probably another word'] : null;
+		// the words of a pair of languages were all read one by one, and belong where they stand
+		return this.id === this.code && unlike(old, word) > 0.33 ? ['etymology', 'too far from the expected form, probably another word'] : null;
 	}
 }
 
@@ -208,3 +228,24 @@ export const MUNDA: FamilyInfo = {
 		['sa', 'Santali'], ['mu', 'Mundari'], ['ho', 'Ho'], ['kw', 'Korwa'], ['ko', 'Korku'], ['kh', 'Kharia'], ['ju', 'Juang'], ['so', 'Sora'], ['go', 'Gorum'], ['gu', 'Gutob'], ['re', 'Remo'], ['gt', 'Gtaʔ']
 	] as [string, string][]).map(([id, name]) => ({ id, name, make: (id, name, fam) => new Munda(id, name, fam) }))
 };
+
+/** Two close languages from the old form of their own, for words that no other Munda language has. */
+const pair = (id: string, old: string, example: string, languages: [string, string][]): FamilyInfo => {
+	const from = `Proto-${languages.map(([, name]) => name).join('-')}`, both = languages.map(([, name]) => name).join(' and ');
+	return {
+		...MUNDA, id, from, old, example, through: undefined,
+		spell: (word) => (/^\*[^v()/,;~\s]+$/.test(word) ? { form: word.slice(1).replace(/-/g, '') } : null),
+		remark: { text: 'All these old forms are Jambu’s own, worked out from the words that they are tested on. With only two languages there is little to compare, so a good fit here proves little.' },
+		how: [
+			`These are words that ${both} have and that are not known from any other Munda language. Words with relatives elsewhere are tested from Proto-Munda.`,
+			'The laws are the last ones of those from Proto-Munda, after the changes that both languages share, and a few that show only in these words.',
+			...MUNDA.how.filter((_, i) => i === 0 || i === 2)
+		],
+		languages: languages.map(([code, name]) => ({ id: `${old}-${code}`, code, name, make: (id, name, fam) => new Munda(id, name, fam, code) }))
+	};
+};
+export const MUNDA_PAIRS = [
+	pair('sora-gorum', 'PSG', 'gaˀ', [['so', 'Sora'], ['go', 'Gorum']]),
+	pair('gutob-remo', 'PGR', 'gʉraˀk', [['gu', 'Gutob'], ['re', 'Remo']]),
+	pair('kharia-juang', 'PKJ', 'sunruˀc', [['kh', 'Kharia'], ['ju', 'Juang']])
+];

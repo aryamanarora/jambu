@@ -666,7 +666,8 @@ export function parseLaw(text: string, head: Partial<Law>, fam: Family): Law {
 	return law;
 }
 
-export function parseFile(text: string, fam: Family): LawFile {
+/** `languages` are those of the family; one that goes by another id here than in the file has the same laws under both. */
+export function parseFile(text: string, fam: Family, languages: { id: string; code?: string }[] = []): LawFile {
 	const file: LawFile = { stages: [], langs: {}, laws: [], odd: [], spell: {}, books: {}, top: [] };
 	let irregular = false;
 	let head: Partial<Law> | null = null;
@@ -739,6 +740,7 @@ export function parseFile(text: string, fam: Family): LawFile {
 		else if (s.trim()) body.push(s);
 	}
 	close();
+	for (const { id, code } of languages) if (code && file.langs[code]) file.langs[id] = [code, ...file.langs[code]];
 	return file;
 }
 

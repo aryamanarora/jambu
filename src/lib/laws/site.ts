@@ -94,7 +94,7 @@ async function derivation(source: FileSource, old: PageEntry, form = ''): Promis
 	if (!head) return null;
 	const [lemmas, text, given, saved, olds] = await Promise.all([descendants(old.id, source), source.laws(), source.given(), source.saved(), source.olds()]);
 	const fam = family(new Inventory(source));
-	const file = patch(parseFile(text, fam), saved.laws, fam);
+	const file = patch(parseFile(text, fam, source.languages), saved.laws, fam);
 	const cols: Column[] = [];
 	const langs: Derivation['langs'] = [];
 	let asked = '';

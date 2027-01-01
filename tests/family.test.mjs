@@ -46,6 +46,14 @@ test('glosses that say the same count as one meaning, under the name that they u
 	assert.equal(oldSense.concept, 1);
 });
 
+test('the old meaning has a name even if no word is counted under it', () => {
+	const { words, oldSense } = family('plough', [
+		reflex('Gorum', 'orel', 'a plow'),
+		reflex('Sora', 'ɔrlɔ', 'farming, plowing', { concepts: [{ id: 3, name: 'PLOUGH' }, { id: 4, name: 'CULTIVATE' }] })
+	]);
+	assert.deepEqual([oldSense, words[0].sense.name], [{ name: 'plough', concept: 3 }, 'plow']);
+});
+
 test('an inherited word with the old meaning stands for its language', () => {
 	const { words, oldSense } = family('village', [
 		reflex('Hindi', 'grām', 'village', { relation: 'borrowed' }),

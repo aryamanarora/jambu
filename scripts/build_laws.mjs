@@ -34,7 +34,7 @@ import { account, packVerdict } from '../src/lib/laws/verdict.ts';
 /** Laws ready to run, and what is wrong with them. */
 function readLaws(info, text) {
 	const fam = family(new Inventory(info));
-	const file = parseFile(text, fam);
+	const file = parseFile(text, fam, info.languages);
 	const all = [...file.laws, ...file.odd];
 	const errors = all.flatMap((l, i) => [
 		...l.errors.map((e) => `${info.id}.laws, ${l.id}, line ${e.line + 1}: ${e.msg}`),

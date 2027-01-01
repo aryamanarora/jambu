@@ -18,6 +18,15 @@ type ChangelogLink = {
 // About page remains deterministic when it is prerendered in a different timezone.
 export const changelog: ChangelogEntry[] = [
 	{
+		date: '2027-01-01',
+		label: '1 January 2027',
+		title: 'Old words with their hyphens',
+		changes: [
+			"On the page of sound laws, an old word that its dictionary writes with a hyphen keeps it, such as Turner’s *ut-stʰāna ‘act of rising’. The laws still read it as one word.",
+			"The list of a word’s descendants names the old meaning again where none of them is translated in just that way. The quotation marks there used to be empty."
+		]
+	},
+	{
 		date: '2026-12-31',
 		label: '31 December 2026',
 		title: 'The Iranian languages, the poets of bhakti, the Tamil Lexicon, and dictionaries from Pashto to Sinhala',

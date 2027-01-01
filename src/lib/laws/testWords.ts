@@ -36,7 +36,7 @@ export const inOrder = (a: Head, b: Head) =>
 	+numbered(b) - +numbered(a) || (numbered(a) ? byNumber.compare(a.id, b.id) : byLetter.compare(a.form, b.form));
 
 /** The language under which the dictionary has the words. */
-export const languageOf = (l: Pick<LanguageInfo, 'id' | 'dialect'>) => l.dialect?.of ?? l.id;
+export const languageOf = (l: Pick<LanguageInfo, 'id' | 'code' | 'dialect'>) => l.dialect?.of ?? l.code ?? l.id;
 
 /**
  * A test word, or null: loans do not have to follow the laws, and a part of a word cannot show
