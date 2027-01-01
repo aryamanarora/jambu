@@ -233,10 +233,8 @@
 						<div class="line" class:hot={hot === word.language.id} onpointerenter={() => (hot = word.language.id)} onpointerleave={() => (hot = null)}>
 							<a href="{base}/languages/{word.language.id}">{word.language.name}</a>
 							<button onclick={(event) => (open = { word, anchor: event.currentTarget })}
-								>{#if word.loan}{@render arrow()}{/if}<span class="word-text" class:quiet style:color={quiet || ink === '--ink' ? undefined : `var(${ink})`}
-									>{word.word}</span
-								>{#each word.others as other}<span class="muted">, {#if other.loan}{@render arrow()}{/if}<span class="word-text">{other.word}</span></span
-									>{/each}</button
+								>{#if word.loan}{@render arrow()}{/if}<b class={quiet ? 'quiet' : ink === '--ink' ? undefined : ink.slice(2)}>{word.word}</b
+								>{#if word.others.length}<small>{#each word.others as other}, {#if other.loan}{@render arrow()}{/if}<b>{other.word}</b>{/each}</small>{/if}</button
 							>
 						</div>
 					{/each}

@@ -115,9 +115,6 @@ export interface Meaning {
 	times: DatedOrigin[];
 }
 
-/** The same with everything that repeats written once: a page holds it as one short string. */
-export type PackedMeaning = Omit<Meaning, 'origins' | 'words' | 'before' | 'after' | 'times'> & { packed: string };
-
 export type LanguageRow = [id: string, name: string, clade: string, long: number | null, lat: number | null, old: 0 | 1, words: number];
 type OtherRow = [word: string, origin: number, loan: 0 | 1];
 /** As scripts/meaning_words.py writes them. */
@@ -147,12 +144,13 @@ export interface PackedWords {
 	/** names of the languages that only the changes and the dated words have */
 	others: [id: string, name: string][];
 }
+/** A meaning with everything that repeats written once, as its page fetches it. */
+export type PackedMeaning = Omit<Meaning, keyof PackedWords> & PackedWords;
 
 const KNOWN = ['no', 'linked', 'guessed'] as const;
 const otherWord = ([word, origin, loan]: OtherRow): OtherWord => ({ word, origin, loan: !!loan });
 
-export function unpackMeaning({ packed, ...rest }: PackedMeaning): Meaning {
-	const { origins, words, languages, before, after, times, others }: PackedWords = JSON.parse(packed);
+export function unpackMeaning({ origins, words, languages, before, after, times, others, ...rest }: PackedMeaning): Meaning {
 	const byId = new Map(
 		languages.map(([id, name, clade, long, lat, old, words]): [string, MeaningLanguage] => [
 			id,
