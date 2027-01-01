@@ -18,7 +18,7 @@ export type Entry = {
  * How an old word is written for the laws, or null if they cannot be tried on it. `read` is its row in the
  * file that says how the old words of a family are read, if the family has one.
  */
-export type OldSpelling = (word: string, read?: Record<string, string>) => (Pick<Head, 'form' | 'root' | 'next'> & { stem?: boolean }) | null;
+export type OldSpelling = (word: string, read?: Record<string, string>) => (Pick<Head, 'form' | 'root' | 'next' | 'star'> & { stem?: boolean }) | null;
 
 const same = (a: string, b: string) => a.normalize('NFD') === b.normalize('NFD');
 const tagged = (e: Entry, tag: string) => e.tags.split(' ').includes(tag);
@@ -26,7 +26,7 @@ const tagged = (e: Entry, tag: string) => e.tags.split(' ').includes(tag);
 /** An old word, or null where the dictionary has an entry without one that the laws can read. */
 export function headOf(e: Entry, spell: OldSpelling, read?: Record<string, string>): Head | null {
 	const old = /^[*?\s]*$/.test(e.word) ? null : spell(e.word, read);
-	return old && { id: e.id, stem: false, ...old, source: same(e.word, old.form) ? '' : e.word, gloss: e.gloss.replace(/^[;,\s]+/, ''), star: e.word.startsWith('*') };
+	return old && { id: e.id, stem: false, star: e.word.startsWith('*'), ...old, source: same(e.word, old.form) ? '' : e.word, gloss: e.gloss.replace(/^[;,\s]+/, '') };
 }
 
 const [byNumber, byLetter] = [{ numeric: true }, { ignorePunctuation: true }].map((how) => new Intl.Collator('en', how));

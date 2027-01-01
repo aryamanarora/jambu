@@ -3,8 +3,9 @@
 	// language. Languages share a cell as long as they share their history. Where that would not be clear
 	// (see inLines), each language gets a line instead.
 	import { inLines, linesOf, sideBySide, type Column } from '$lib/laws/derive';
-	import { headword, newWord, type Head } from '$lib/laws/language';
+	import { headword, newWord, starred, type Head, type Word } from '$lib/laws/language';
 	import { slots } from '$lib/laws/explain';
+	import type { Result } from '$lib/laws/lab';
 	import { lawsOf, oddOf, type Family, type Law, type LawFile } from '$lib/laws/laws';
 	import { account, kindNames, reasons } from '$lib/laws/verdict';
 
@@ -37,17 +38,21 @@
 		return (v.kind ? kindNames(v.kind) + ': ' : 'unexplained: ') + reasons(v, fam.inv).join('; ');
 	};
 	const spell = (w: number[]) => fam.inv.spell(w);
+	/** The nominative of a word that the dictionary has as a stem: *agniš of *agni-. */
+	const other = (word: Word, { reading }: Result) => (reading.as ? (starred(word) ? '*' : '') + spell(reading.target) : '');
+	const found = $derived(cols.some((c) => c.words.some((x) => starred(x.word))) ? 'attested or reconstructed' : 'attested');
 </script>
 
 {#snippet attested(c: Column)}
 	{#each c.words as { word, r }, i (word.id)}{#if i < few || full[c.lang] || word.id === form}
-		<span class="word" class:asked={word.id === form}><span class="word-text">{newWord(word)}</span> {#if r.ok}<span class="ok">✓</span>{:else}<small>{why(c, i)}</small>{/if}</span>{' '}
+		{@const as = other(word, r)}
+		<span class="word" class:asked={word.id === form}>{#if as}<span class="word-text">{as}</span> <span class="muted">(<span class="word-text">{newWord(word)}</span>)</span>{:else}<span class="word-text">{newWord(word)}</span>{/if} {#if r.ok}<span class="ok">✓</span>{:else}<small>{why(c, i)}</small>{/if}</span>{' '}
 	{/if}{/each}{#if c.words.length > few && !full[c.lang]}<button type="button" class="more" onclick={() => (full = { ...full, [c.lang]: true })}>{c.words.length - few} more</button>{/if}
 {/snippet}
 
 {#if oneByOne.length}
 	<table class="lines">
-		<thead><tr><th scope="col">{from} <span class="word-text">{headword(head)}</span></th><th scope="col">by the laws</th><th scope="col">attested</th><th scope="col">laws that changed it</th></tr></thead>
+		<thead><tr><th scope="col">{from} <span class="word-text">{headword(head)}</span></th><th scope="col">by the laws</th><th scope="col">{found}</th><th scope="col">laws that changed it</th></tr></thead>
 		<tbody>
 			{#each oneByOne as c, i (c)}
 				{@const laws = [...c.steps.keys()].filter(real)}
@@ -76,7 +81,7 @@
 				</tr>
 			{/each}
 			<tr class="end">
-				<th scope="row"><span class="muted">attested</span></th>
+				<th scope="row"><span class="muted">{found}</span></th>
 				{#each shown as c (c.lang)}<td>{@render attested(c)}</td>{/each}
 			</tr>
 		</tbody>

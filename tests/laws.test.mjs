@@ -20,7 +20,7 @@ import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
 import { fromFiles } from '../src/lib/laws/files.ts';
 import { Lab } from '../src/lib/laws/lab.ts';
-import { NewIndoAryan, PlainLanguage, headword, oldWord } from '../src/lib/laws/language.ts';
+import { NewIndoAryan, PlainLanguage, formOf, headword, oldWord, wordStart } from '../src/lib/laws/language.ts';
 import { lawsOf, oddOf, parseFile, run, writeLaw } from '../src/lib/laws/laws.ts';
 import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
@@ -329,7 +329,9 @@ word('h_loan', 'H', 'hast', 'hand', '1', {}, 'borrowed');
 word('h_tagged', 'H', 'hastā', 'hand', '1', { Tags: 'loanword' });
 word('h_part', 'H', '°hatʰ', 'hand', '1');
 word('h_sister', 'H', 'hātu', 'hand', '1', { Source: 'kannauji' });
-word('2', 'Indo-Aryan', 'saptá', 'seven');
+word('i1', 'Indo-ir', 'saptá', 'seven');
+word('ir_seven', 'PIr', '*hapta-', 'seven', 'i1');
+word('2', 'Indo-Aryan', 'saptá', 'seven', 'i1', { Source: 'CDIAL' });
 word('h_seven', 'H', 'satʰ', 'seven', '2');
 word('l_seven', 'L', 'satt', 'seven', '2'); // Lahnda has no laws yet
 word('3', 'Indo-Aryan', '*dīpa', 'lamp');
@@ -371,6 +373,16 @@ word('b3', 'PBr', '*baú-', 'to alight');
 word('hz_alight', 'Bur', 'bō̌', 'to alight', 'b3', berger('HZ:Hunza'));
 word('ys_alight', 'Bur', 'vaú man-', 'to alight', 'b3', berger('YS:Yasin')); // v is Berger's w
 
+// the same word in different ways: the nominative and a stem, a root with and without its vowel
+word('i2', 'Indo-ir', 'Hagníš', 'fire');
+word('5', 'Indo-Aryan', 'agní', 'fire', 'i2', { Source: 'CDIAL' });
+word('ir_fire', 'PIr', '*agni-', 'fire', 'i2');
+word('i3', 'Indo-ir', 'bʰawdʰ-', 'to be awake');
+word('r1', 'Indo-Aryan', '√budʰ', '', 'i3', { Source: 'CDIAL' });
+word('ir_wake', 'PIr', '*baud-', 'to feel', 'i3');
+word('i4', 'Indo-ir', 'ȷ́ʰaH-', 'to leave');
+word('6', 'Indo-Aryan', 'hāna', 'leaving', 'i4', { Source: 'CDIAL' });
+
 const table = (name, columns, rows) => {
 	const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
 	writeFileSync(join(folder, name), [columns, ...rows.map((row) => columns.map((column) => row[column]))].map((line) => line.map(quote).join(',')).join('\n') + '\n');
@@ -379,7 +391,8 @@ for (const name of ['cldf', 'sound_laws', 'static/laws']) mkdirSync(join(folder,
 table('cldf/forms.csv', ['ID', 'Language_ID', 'Form', 'Gloss', 'Native', 'Phonemic', 'Original', 'Cognateset', 'Description', 'Tags', 'Source', 'Etymology', 'Redirect', 'Status'], words);
 table('cldf/edges.csv', ['Child_ID', 'Parent_ID', 'Kind', 'Rank', 'Pos', 'Source', 'Note'], links);
 table('cldf/languages.csv', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'],
-	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['L', 'Lahnda', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ['PBr', 'Proto-Burushaski', 'Burushaski'], ['Bur', 'Burushaski', 'Burushaski'], ...FAMILIES.flatMap((f) => f.languages).map((l) => [l.id, l.name, 'MIA'])]
+	[['Indo-Aryan', 'Indo-Aryan', 'OIA'], ['L', 'Lahnda', 'Punjabic'], ['PDr', 'Proto-Dravidian', 'Old Dravidian'], ['PSD1', 'Proto-South Dravidian I', 'Old Dravidian'], ['PMu', 'Proto-Munda', 'Old Munda'], ['PKher', 'Proto-Kherwarian', 'Old Munda'], ['PBr', 'Proto-Burushaski', 'Burushaski'], ['Bur', 'Burushaski', 'Burushaski'], ['Indo-ir', 'Proto-Indo-Iranian', 'Old Iranian'],
+		...FAMILIES.flatMap((f) => f.languages).filter((l) => l.id !== 'Indo-Aryan').map((l) => [l.id, l.name, 'MIA'])]
 		.map(([ID, Name, Clade]) => ({ ID, Name, Clade })));
 table('cldf/dialects.csv', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], []);
 table('cldf/tags.csv', ['Tag', 'Name', 'Category', 'Note'], []);
@@ -415,6 +428,36 @@ d > ɖ
 
 ## glottal | A checked k becomes ʔ | kh
 ˀk > ʔ
+`);
+writeFileSync(join(folder, 'sound_laws/indo-iranian.laws'), `%lang Indo-Aryan = oia
+%lang PIr = ir
+
+## grassmann | The first of two aspirates loses its breath | oia
+bʰ > b / _ {V w}* dʰ
+
+## long | A vowel before a laryngeal becomes long | oia
+a H > ā
+
+## palatal | ȷ́ʰ becomes h | oia
+ȷ́ʰ > h
+
+## laryngeal | A laryngeal is lost |
+H > ∅
+
+## visarga | š becomes ḣ at the end | oia
+š > ḣ / _ #
+
+## breath | Voiced aspirates lose their breath | ir
+{bʰ dʰ} > {b d}
+
+## s-h | s becomes h before a vowel | ir
+s > h / _ V
+
+## aw | aw is written au | ir
+w > u / a _ C
+
+## cut | The hyphen of a root is left out |
+- > ∅
 `);
 writeFileSync(join(folder, 'sound_laws/burushaski.laws'), `%sound - = laryngeal prefix
 %lang Berger-HZ = hn
@@ -468,7 +511,7 @@ async function labOf(source, lang) {
 	return found.map((w, i) => {
 		const r = lab.test(w);
 		const verdict = r.ok ? null : unpackVerdict(why[i], lab, places, w, r);
-		return { word: w, from: r.reading.basis.form, ok: r.ok, out: fam.inv.spell(r.out), reasons: verdict && reasons(verdict, fam.inv) };
+		return { word: w, from: r.reading.basis.form, as: formOf(r.reading), ok: r.ok, out: fam.inv.spell(r.out), reasons: verdict && reasons(verdict, fam.inv) };
 	});
 }
 
@@ -531,6 +574,27 @@ test('a dialect is tested like a language, on its own words of the dictionary', 
 	assert.deepEqual(await rows('Berger-YS'), [['ys_alight', 'waú man-', 'waú', 'baú', false], ['ys_name', '', 'yék', 'yék', true]]);
 });
 
+test('a stem is compared in the nominative, and a root in the form that the books have chosen', async () => {
+	const rows = async (lang) => (await labOf(sourceOf('indo-iranian'), lang)).map((x) => [x.word.id, x.word.whole ?? x.word.form, x.from, x.as, x.out, x.ok, x.reasons]);
+	assert.deepEqual(await rows('Indo-Aryan'), [
+		['2', 'saptá', 'saptá', '', 'saptá', true, null],
+		['5', 'agní', 'Hagníš', 'in the nominative', 'agníḣ', true, null],
+		['r1', '√budʰ', 'bʰudʰ-', '', 'budʰ', true, null],
+		['6', 'hāna', 'ȷ́ʰaH-', '', 'hā', false, ['made from the root with a suffix']]
+	]);
+	assert.deepEqual(await rows('PIr'), [
+		['ir_seven', '*hapta-', 'saptá', '', 'haptá', true, null],
+		['ir_fire', '*agni-', 'Hagníš', 'in the nominative', 'agníš', true, null],
+		['ir_wake', '*baud-', 'bʰawdʰ-', '', 'baud', true, null]
+	]);
+});
+
+test('a search for a word of the meaning may have signs in it', () => {
+	assert.ok(wordStart('water, rain').test('rest; water, rain'));
+	assert.ok(wordStart('(sth').test('to cut (sth)') && wordStart('√bud').test('from √budh'));
+	assert.ok(wordStart('-').test('- a suffix') && !wordStart('ate').test('water'));
+});
+
 test('old words stand as their dictionary numbers them, the others by the alphabet', () => {
 	const old = { f_1: '-yúhar', f_2: 'acás', f_3: '*áltʰar', '1347-2': '*āriya', 14024: 'hásta', 1347: 'ā́rya', '9a': 'akarmán' };
 	const sorted = Object.entries(old).map(([id, form]) => ({ id, form })).sort(inOrder);
@@ -543,7 +607,7 @@ test('a family is left out as long as the tables have no old words for it', () =
 	db.exec("DELETE FROM lem_core WHERE lang_rid = (SELECT rowid FROM languages WHERE id = 'PBr')");
 	db.close();
 	command('node', script('build_laws.mjs'), at('sound_laws'), at('earlier.db'), at('earlier'));
-	assert.deepEqual(Object.keys(JSON.parse(readFileSync(at('earlier/index.json'), 'utf8'))), ['indo-aryan', 'dravidian', 'munda']);
+	assert.deepEqual(Object.keys(JSON.parse(readFileSync(at('earlier/index.json'), 'utf8'))), ['indo-aryan', 'indo-iranian', 'dravidian', 'munda']);
 });
 
 test('a word’s own page says the same as the page of laws', async () => {
@@ -554,11 +618,12 @@ test('a word’s own page says the same as the page of laws', async () => {
 	assert.deepEqual(hand.langs.map((l) => l.name), ['Pali', 'Hindi-Urdu']);
 	const shown = (d) => d.cols.flatMap((c) => c.words.map(({ word: w, r }) => [c.lang, w.id, w.form, d.fam.inv.spell(r.out), r.ok, w.ref, w.given?.kind ?? ''])).sort();
 	const listed = (await Promise.all(
-		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh'], ...['HZ', 'NG', 'YS'].map((d) => ['burushaski', `Berger-${d}`])]
+		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh'], ['indo-iranian', 'Indo-Aryan'], ['indo-iranian', 'PIr'],
+			...['HZ', 'NG', 'YS'].map((d) => ['burushaski', `Berger-${d}`])]
 			.map(async ([family, lang]) => (await labOf(sourceOf(family), lang)).map((x) => [x.word.head.id, lang, x.word.id, x.word.form, x.out, x.ok, x.word.ref, x.word.given?.kind ?? '']))
 	)).flat();
-	for (const id of ['1', '2', '3', 'd2', 'm1', 'b1', 'b2', 'b3'])
-		assert.deepEqual((await queries.derivationsOf(id)).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
+	for (const id of ['1', '2', '3', 'd2', 'm1', 'b1', 'b2', 'b3', 'i1', 'i2', 'i3', 'i4'])
+		assert.deepEqual((await queries.derivationsOf(id)).filter((d) => d.head.id === id).flatMap(shown), listed.filter(([head]) => head === id).map(([, ...rest]) => rest).sort(), `the words of ${id}`);
 	assert.equal((await queries.derivationsOf('h_hand'))[0].form, 'h_hand');
 	assert.equal((await queries.derivationsOf('h_hand2'))[0].form, 'h_hand', 'another source for the same word');
 	const [pit] = await queries.derivationsOf('te_pit');
@@ -567,6 +632,7 @@ test('a word’s own page says the same as the page of laws', async () => {
 	assert.deepEqual([inLines(pit.head, pit.langs.length), inLines(hand.head, hand.langs.length)], [true, false]);
 	assert.deepEqual(pit.cols.map((c) => [c.lang, ...c.words.map((w) => w.word.form)]), [['Tamil', 'kuẓ'], ['Telugu', 'goḍ', 'goḍ'], ['Telugu', 'gur']], 'words with the same outcome of the root stand together, whatever vowel came after it');
 	assert.deepEqual((await queries.derivationsOf('ho_water')).map((d) => [d.head.id, d.form]), [['m1', 'ho_water']]);
+	assert.deepEqual((await queries.derivationsOf('2')).map((d) => [d.head.id, d.form, d.from]), [['i1', '2', 'Proto-Indo-Iranian'], ['2', '', 'Old Indo-Aryan']], 'where a word came from stands before what became of it');
 	assert.deepEqual((await queries.derivationsOf('ng_name')).map((d) => [d.head.id, d.form]), [['b1', 'ng_name']], 'a variant of an inherited word');
 	for (const id of ['4', 'l_seven', 'h_loan', 'h_part', 'h_sister', 'd1', 'te_elsewhere', 'kh_water2', 'bur_name', 'no such word']) assert.deepEqual(await queries.derivationsOf(id), [], id);
 });
@@ -578,7 +644,7 @@ const staged = existsSync(join(live, '../db/pack.json'));
 test('the site has laws, and the page can use what the build prepared for it', { skip: !staged && 'npm run db:stage has not run' }, async () => {
 	const folders = JSON.parse(readFileSync(join(live, 'index.json'), 'utf8'));
 	assert.ok(folders['indo-aryan'], 'the commit in data-version.json needs the folder sound_laws/ of moli-mandala/data');
-	for (const [family, lang, share] of [['indo-aryan', 'Pa', 0.5], ['dravidian', 'Parji', 0.3], ['munda', 'kh', 0.3], ['burushaski', 'Berger-NG', 0.5]]) {
+	for (const [family, lang, share] of [['indo-aryan', 'Pa', 0.5], ['dravidian', 'Parji', 0.3], ['munda', 'kh', 0.3], ['burushaski', 'Berger-NG', 0.5], ['indo-iranian', 'PIr', 0.5]]) {
 		if (!folders[family]) continue;
 		const source = sourceOf(family, folders, live);
 		const { file } = read(await source.laws(), source);

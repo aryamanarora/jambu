@@ -10,7 +10,16 @@ import { middleIndoAryan, newIndoAryan } from './spellings.ts';
 import type { Note } from './verdict.ts';
 
 export type Basis = { form: string; label: string };
-export type Reading = { basis: Basis; target: number[]; verb: boolean; sure: boolean };
+export type Reading = {
+	basis: Basis;
+	target: number[];
+	verb: boolean;
+	sure: boolean;
+	/** in which form the word is compared, if the dictionary gives another one: in the nominative */
+	as?: string;
+};
+/** In which form a word is compared, if that is not the one in the dictionary. */
+export const formOf = (r: Reading) => r.as ?? (r.verb ? 'in the 3rd person singular' : '');
 export type Head = {
 	id: string;
 	set?: string; // for old words with several forms: what they have in common; they count as one
@@ -48,11 +57,16 @@ export const headword = (h: Head) => (h.root !== undefined && h.source) || oldWo
 export const setOf = (h: Head) => h.set ?? h.id;
 /** A later word as it is written for a reader. */
 export const newWord = (w: Word) => w.whole ?? w.form;
+/** A later word that is a reconstruction itself: *agni-, from Proto-Iranian. */
+export const starred = (w: Word) => newWord(w).startsWith('*');
 /** What a word has after the root that is compared; null if the root is written differently in it. */
 export function afterRoot(word: string, root: string): string | null {
 	const [w, r] = [word.replace(/^\*/, '').normalize('NFD'), root.normalize('NFD')];
 	return w.startsWith(r) && !/^\p{M}/u.test(w.slice(r.length)) ? w.slice(r.length).normalize('NFC') : null;
 }
+
+/** Finds a word that begins as a reader has typed, whatever signs there are in that: √, a hyphen, a bracket. */
+export const wordStart = (typed: string) => new RegExp('(^|[^\\p{L}])' + typed.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'u');
 
 /** Without the accent marks. */
 export const bare = (s: string) => s.normalize('NFD').replace(/[\u0301\u0300]/g, '').normalize('NFC');
@@ -80,6 +94,8 @@ export abstract class Language {
 	fam: Family;
 	/** Only the roots of its words are compared, so nothing in them is an ending. */
 	roots = false;
+	/** How much a reading with a label counts less than the plain one, where neither fits. */
+	apart = 0.4;
 	constructor(id: string, name: string, fam: Family) {
 		this.id = id;
 		this.name = name;

@@ -68,7 +68,8 @@ export async function derivationsOf(id: string): Promise<Derivation[]> {
 		while (from && source.through?.includes(from.language_id));
 		return from && old.includes(from.language_id) ? derivation(source, from, lemma.id) : null;
 	}));
-	return found.filter((d): d is Derivation => !!d);
+	// where it came from before what became of it: agní has laws above and below it
+	return found.filter((d): d is Derivation => !!d).sort((a, b) => +!a.form - +!b.form);
 }
 
 /** The words that an old word is inherited in, also by way of a language in between. */

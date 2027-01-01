@@ -4,7 +4,7 @@
 	import { reveal, type LabState, type Row } from '$lib/laws/labState.svelte';
 	import { path, type Step } from '$lib/laws/explain';
 	import type { Law } from '$lib/laws/laws';
-	import { headword, newWord, setOf } from '$lib/laws/language';
+	import { formOf, headword, newWord, setOf, starred } from '$lib/laws/language';
 	import { brief, kindNames, reasons } from '$lib/laws/verdict';
 	import Reason from './Reason.svelte';
 	import Family from './Family.svelte';
@@ -26,6 +26,7 @@
 
 	const w = $derived(row.word);
 	const reading = $derived(row.r.reading);
+	const form = $derived(formOf(reading));
 	const v = $derived.by(() => { void lab.tick; return lab.look(row); });
 	const two = $derived(!!v?.why.devs.length || !!v?.suffix); // a second way beside the plain one
 	type Line = { law: Law | null; plain: Step | null; other: Step | null };
@@ -68,14 +69,14 @@
 				</tr>
 			{/each}
 			<tr class="end">
-				<td class="muted">attested{reading.verb ? ' (3rd person singular)' : ''}</td>
+				<td class="muted">{starred(w) ? 'reconstructed' : 'attested'}{form ? ', ' + form : ''}</td>
 				<td class="word-text">{#if row.r.ok}{spell(reading.target)}{dash} <span class="ok">✓</span>{:else}{spell(row.r.out)}{dash} <span class="no">✗</span>{/if}</td>
 				{#if two}<td class="word-text">{spell(reading.target)}{dash} {#if v?.why.rest.length}<span class="no">✗</span>{:else}<span class="ok">✓</span>{/if}</td>{/if}
 			</tr>
 		</tbody>
 	</table>
 	{#if !row.r.ok}
-		{#if !two}<p>Attested is <span class="word-text">{w.form}{dash}</span>{reading.verb ? ', in the 3rd person singular ' : ''}{#if reading.verb}<span class="word-text">{spell(reading.target)}</span>{/if}.</p>{/if}
+		{#if !two}<p>{starred(w) ? 'Reconstructed' : 'Attested'} is <span class="word-text">{starred(w) ? newWord(w) : w.form + dash}</span>{#if form}, {form} <span class="word-text">{spell(reading.target)}</span>{/if}.</p>{/if}
 		{#key row.word.id}<Reason {lab} {row} />{/key}
 	{/if}
 	<p class="about">
