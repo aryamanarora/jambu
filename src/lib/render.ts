@@ -209,6 +209,8 @@ export function referenceLabel(reference: {
 	const { authors: named, title } = citationParts(reference.source);
 	if (single && !named && reference.short && !reference.short.includes('?')) return reference.short;
 	const authorLine = /^n\.a\b/.test(named) ? '' : named.replace(/,? editors?$/, '');
+	// A model has no surname and no year. It goes by its version, "Claude Opus 5.6".
+	if (/ \d+(\.\d+)?$/.test(authorLine)) return authorLine;
 	const people = authorLine
 		.replace(/,?\s+and\s+/gi, '|')
 		.split(/\s*\|\s*|,\s*/)

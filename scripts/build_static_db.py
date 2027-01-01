@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import re
 import sqlite3
 import sys
@@ -149,6 +150,7 @@ def build_base_schema(con: sqlite3.Connection) -> None:
         CREATE TABLE lemma_text (
             lemma_rid INTEGER NOT NULL, pos INTEGER NOT NULL, kind TEXT NOT NULL,
             format TEXT NOT NULL, content TEXT NOT NULL, reference_rid INTEGER, locator TEXT,
+            also TEXT, -- its other sources, if it names several: [[reference_rid, locator], ...]
             PRIMARY KEY (lemma_rid, pos)
         ) WITHOUT ROWID;
         -- Article-to-article comparisons are deliberately separate from the ancestry graph and
@@ -699,6 +701,7 @@ def load_lemmas(
             raise ValueError(f"entry-texts.csv references unknown Form_ID {lemma_id!r}")
         citations = _parse_ref(block.get("Source", ""))
         ref, locator = citations[0] if citations else (None, "")
+        also = json.dumps([[reference_rowids[other], where] for other, where in citations[1:]], ensure_ascii=False)
         position = int(block.get("Position", "") or sequence)
         kind = (block.get("Kind") or "etymology").strip()
         fmt = (block.get("Format") or "text").strip()
@@ -710,6 +713,7 @@ def load_lemmas(
                 (
                     lemma_rowids[lemma_id], position, kind, fmt, content,
                     reference_rowids.get(ref) if ref else None, locator or None,
+                    also if citations[1:] else None,
                 )
             )
     for lemma_id, old_rid, etymology in con.execute(
@@ -725,7 +729,7 @@ def load_lemmas(
             (
                 old_rid, pos, "etymology",
                 "html" if content.lstrip().startswith("<") else "text",
-                content, ref_rid, locator or None,
+                content, ref_rid, locator or None, None,
             )
             for pos, content in enumerate(blocks)
             if content not in explicit_content_by_owner.get(lemma_id, set())
@@ -744,8 +748,8 @@ def load_lemmas(
             )
     text_rows = list(distinct_text_rows.values())
     con.executemany(
-        "INSERT INTO lemma_text (lemma_rid,pos,kind,format,content,reference_rid,locator) "
-        "VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO lemma_text (lemma_rid,pos,kind,format,content,reference_rid,locator,also) "
+        "VALUES (?,?,?,?,?,?,?,?)",
         text_rows,
     )
     # One pass over the citations and one over the words, instead of one for each source and language.

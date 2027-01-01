@@ -49,7 +49,7 @@ export type PageDialect = Pick<Dialect, (typeof DIALECT)[number]>;
 /** A source by the name that it goes by; ReferenceLink has the rest. */
 export type PageSource = Pick<Reference, 'id' | 'ocr' | 'locator'> & { short: string };
 export type PageWord = Pick<Lemma, (typeof WORD)[number]> & { language?: PageLanguage; references: PageSource[]; variants: PageWord[] };
-export type PageText = Pick<EntryTextBlock, (typeof TEXT)[number]> & { source: PageSource | null };
+export type PageText = Pick<EntryTextBlock, (typeof TEXT)[number]> & { sources: PageSource[] };
 export type PageComparison = Omit<CrossFamilyComparison, 'reference'> & { reference: PageSource };
 /** The word that the page is about. */
 export type PageEntry = Pick<Lemma, (typeof ENTRY)[number]> & {
@@ -91,12 +91,7 @@ const entryOf = (lemma: Lemma): PageEntry => ({
 	...(lemma.etymology && (!lemma.gloss || !lemma.text_blocks?.length) ? { etymology: lemma.etymology } : {}),
 	language: languageOf(lemma.language),
 	references: (lemma.references ?? []).map(sourceOf),
-	texts: (lemma.text_blocks ?? []).map((text) => ({
-		...only(text, TEXT),
-		source: text.source_id
-			? sourceOf({ id: text.source_id, short: text.source_label, source: text.source_citation, ocr: text.source_ocr ?? 0, locator: text.locator ?? undefined })
-			: null
-	}))
+	texts: (lemma.text_blocks ?? []).map((text) => ({ ...only(text, TEXT), sources: text.sources.map(sourceOf) }))
 });
 export const datesOf = (dates: TextDates, texts = dates.texts): TextDates => ({ ...dates, texts: texts.map((text) => only(text, CITED)) });
 const soundsOf = (segs: AlignSeg[]): AlignSeg[] => segs.map((one) => (hasName(one.change) ? one : { ...one, change: '' }));

@@ -133,7 +133,7 @@ const byId = new Map(forms.map((f) => [f.ID, f]));
 /** A long article fills pages of its own; the same text under two words is stored once. */
 const ARTICLE = Array.from({ length: 900 }, (_, i) => `§${i} ${spell(6)}`).join('\n');
 const texts = [
-	{ Form_ID: 'h_house', Position: 1, Kind: 'etymology', Format: 'text', Content: 'From gr̥há, with *a for r̥.', Source: 'survey[p. 5]' },
+	{ Form_ID: 'h_house', Position: 1, Kind: 'etymology', Format: 'text', Content: 'From gr̥há, with *a for r̥.', Source: 'survey[p. 5];CDIAL;dedr[p. 11]' },
 	{ Form_ID: 'h_house', Position: 2, Kind: 'comparison', Format: 'html', Content: ARTICLE, Source: 'dedr[p. 9]' },
 	{ Form_ID: 'p_house', Position: 1, Kind: 'comparison', Format: 'html', Content: ARTICLE, Source: '' }
 ];
@@ -310,11 +310,12 @@ test('a word comes with its language, sources, texts and origin', async () => {
 	assert.equal(lemma.origin_lemma.word, 'gr̥há');
 	assert.deepEqual(lemma.references.map((r) => [r.id, r.locator ?? '']).sort(), [['CDIAL', ''], ['survey', 'p. 5']]);
 	assert.deepEqual(
-		lemma.text_blocks.map((t) => [t.kind, t.format, t.content, t.source_id, t.locator]),
+		lemma.text_blocks.map((t) => [t.kind, t.format, t.content, ...t.sources.map((r) => `${r.id} ${r.locator ?? ''}`)]),
 		[
-			['etymology', 'text', 'From gr̥há, with *a for r̥.', 'survey', 'p. 5'],
-			['comparison', 'html', ARTICLE, 'dedr', 'p. 9']
-		]
+			['etymology', 'text', 'From gr̥há, with *a for r̥.', 'survey p. 5', 'CDIAL ', 'dedr p. 11'],
+			['comparison', 'html', ARTICLE, 'dedr p. 9']
+		],
+		'a text has all of its sources, in its own order'
 	);
 	assert.equal((await queries.getLemma('p_house')).text_blocks[0].content, ARTICLE, 'a text shared by two words');
 	assert.match((await queries.getLemma('1')).etymology, /‘house’ RV\./);

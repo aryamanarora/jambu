@@ -38,6 +38,10 @@ test('an institution is not named after the last word of its name', () => {
 	assert.equal(label('A1995', 'M\\. S\\. Andronov and Bible Society of India\\.\nKoya numeral list\\.\n1995\\.'), 'Andronov & India 1995');
 });
 
+test('a model is named by its version', () => {
+	assert.equal(label('Claude Opus 5.6', 'Claude Opus 5\\.6\\.\nOld forms proposed for Jambu\\.\nPart of the database, 2026\\.'), 'Claude Opus 5.6');
+});
+
 test('addresses in a citation show without the backslashes of LaTeX', () => {
 	const link = (text) => md(text).match(/<a href="([^"]*)">([^<]*)<\/a>/).slice(1, 3);
 	assert.deepEqual(link('URL: [https://a\\.org/x\\\\\\_1754](https://a.org/x\\_1754)\\.'), ['https://a.org/x_1754', 'https://a.org/x_1754']);
@@ -67,7 +71,7 @@ test('no line of an article ends after the hyphen of a suffix', () => {
 
 test('an article that only repeats the word, or a mark, is nothing that a scholar says about it', () => {
 	const source = { id: 'CDIAL', short: 'Turner 1962' };
-	const text = (content) => ({ position: 1, format: 'html', content, source });
+	const text = (content) => ({ position: 1, format: 'html', content, sources: [source] });
 	const said = (texts, comparisons = []) => remarksOn({ id: '1', word: 'pā́da', texts }, comparisons).map(({ key, content }) => `${key} ${content}`);
 	assert.deepEqual(said([text('<b>pā́da</b>-.'), text('14844 <b>pā́da-²</b>'), text('m. foot')]), ['said-1 m. foot']);
 	assert.deepEqual(said([text('m. foot')], [{ id: 'a', evidence: 'both mean foot', reference: source }]), ['said-1 m. foot', 'said-2 both mean foot']);

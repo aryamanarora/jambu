@@ -261,6 +261,20 @@ export function citationsOf(row: Pick<RawLem, 'refs' | 'locs'>): Citation[] {
 	return readVarints(row.refs).map((ref, i) => ({ ref, locator: locators?.[i] ?? '' }));
 }
 
+/** What the table `texts` has about the sources of a text. */
+export interface TextSources {
+	/** the word's citation that is its first source, or else its own */
+	cite: number | null;
+	ref_rid: number | null;
+	locator: string | null;
+	/** the others, where it names several */
+	also: string | null;
+}
+export function sourcesOfText({ cite, ref_rid, locator, also }: TextSources, ofWord: Citation[]): Citation[] {
+	const first = cite != null ? [ofWord[cite]] : ref_rid ? [{ ref: ref_rid, locator: locator ?? '' }] : [];
+	return [...first, ...(JSON.parse(also ?? '[]') as [number, string][]).map(([ref, locator]) => ({ ref, locator }))];
+}
+
 /** Rebuild the word shape that components use. `rid`, `citations` and `childRids` are internal. */
 export function hydrateLem(row: RawLem, context: HydrateContext) {
 	const relation = RELATION_NAME[row.flags & RELATION] ?? null;

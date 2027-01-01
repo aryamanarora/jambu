@@ -26,6 +26,7 @@ import {
 	idSlot,
 	readDeltas,
 	readVarints,
+	sourcesOfText,
 	COUNT_STEP,
 	ID_CHUNK,
 	KIND_COMPONENT,
@@ -34,7 +35,8 @@ import {
 	LIST_PART,
 	SLOTS,
 	type Citation,
-	type RawLem
+	type RawLem,
+	type TextSources
 } from '$lib/dbCodec';
 import type {
 	Coverage,
@@ -260,19 +262,10 @@ function referencesOf(citations: Citation[]): Reference[] {
 
 /** The dictionary text of a word: as blocks, and as the one string they make up. */
 function textsOf(rid: number, citations: Citation[]): Pick<Lemma, 'etymology' | 'text_blocks'> {
-	const rows = all<{
-		position: number;
-		kind: string;
-		format: EntryTextBlock['format'];
-		content: string;
-		main: number;
-		cite: number | null;
-		ref_rid: number | null;
-		locator: string | null;
-	}>(
+	const rows = all<TextSources & { position: number; kind: string; format: EntryTextBlock['format']; content: string; main: number }>(
 		`SELECT t.key % ${SLOTS} AS position, k.txt AS kind, f.txt AS format,
 		        COALESCE(t.txt, (SELECT earlier.txt FROM texts earlier WHERE earlier.key = t.same_as)) AS content,
-		        t.main, t.cite, t.ref_rid, t.locator
+		        t.main, t.cite, t.ref_rid, t.locator, t.also
 		   FROM texts t JOIN text_kinds k ON k.rowid = t.kind_rid JOIN text_formats f ON f.rowid = t.format_rid
 		  WHERE t.key BETWEEN ? AND ? ORDER BY t.key`,
 		...keysOf(rid)
@@ -282,26 +275,16 @@ function textsOf(rid: number, citations: Citation[]): Pick<Lemma, 'etymology' | 
 		etymology: main.length ? main.join('<!--addendum-->') : undefined,
 		text_blocks: rows
 			.filter((t) => t.main !== 2)
-			.map(({ position, kind, format, content, cite, ref_rid, locator }): EntryTextBlock => {
-				const own = cite == null ? null : citations[cite];
-				const source = references().get(own?.ref ?? ref_rid ?? 0);
-				return {
-					position,
-					kind,
-					format,
-					content,
-					source_id: source?.id ?? null,
-					source_label: source?.short ?? null,
-					source_citation: source?.source ?? null,
-					source_progress: source?.progress ?? null,
-					source_provenance: source?.provenance ?? null,
-					source_editor: source?.editor ?? null,
-					source_ocr: source?.ocr ?? null,
-					source_lemma_count: source?.lemma_count ?? null,
-					source_unetymologised_count: source?.unetymologised_count ?? null,
-					locator: (own ? own.locator : locator) || null
-				};
-			})
+			.map(({ position, kind, format, content, ...text }): EntryTextBlock => ({
+				position,
+				kind,
+				format,
+				content,
+				sources: sourcesOfText(text, citations).flatMap(({ ref, locator }) => {
+					const cited = references().get(ref);
+					return cited ? [{ id: cited.id, short: cited.short, source: cited.source, ocr: cited.ocr, locator: locator || undefined }] : [];
+				})
+			}))
 	};
 }
 

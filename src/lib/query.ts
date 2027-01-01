@@ -45,6 +45,7 @@ import {
 	readDeltas,
 	readPairs,
 	readVarints,
+	sourcesOfText,
 	COUNT_STEP,
 	FLAG_BUILT,
 	FLAG_ENTRY,
@@ -62,7 +63,8 @@ import {
 	REL_VARIANT,
 	SLOTS,
 	type Citation,
-	type RawLem
+	type RawLem,
+	type TextSources
 } from './dbCodec';
 import {
 	PAGE_SIZE,
@@ -1129,61 +1131,43 @@ export async function getLemma(id: string): Promise<Lemma | null> {
 	return lemma ?? null;
 }
 
-interface TextRow {
+interface TextRow extends TextSources {
 	position: number;
 	kind: string;
 	format: EntryTextBlock['format'];
 	content: string;
 	/** 1: part of the plain `etymology`; 2: all of it, and not a block of its own */
 	main: number;
-	/** the word's citation it belongs to, or else its own */
-	cite: number | null;
-	ref_rid: number | null;
-	locator: string | null;
 }
 async function textsOf(rid: number): Promise<TextRow[]> {
 	const texts = await query<TextRow>(
 		`SELECT key % ${SLOTS} AS position, k.txt AS kind, f.txt AS format,
 		        COALESCE(texts.txt, (SELECT earlier.txt FROM texts earlier WHERE earlier.key = texts.same_as)) AS content,
-		        main, cite, ref_rid, locator
+		        main, cite, ref_rid, locator, also
 		   FROM ${ofWords('texts')} JOIN text_kinds k ON k.rowid = kind_rid
 		   JOIN text_formats f ON f.rowid = format_rid ORDER BY key`,
 		[jsonList([rid])],
 		[rid]
 	);
-	await references.load(texts.map((t) => t.ref_rid));
+	await references.load(texts.flatMap((t) => sourcesOfText({ ...t, cite: null }, []).map(({ ref }) => ref)));
 	return texts;
 }
 
 function attachTexts(lemma: HLemma, texts: TextRow[]): void {
-	const cited = texts.map((t): Citation | null => {
-		if (t.cite != null) return lemma.citations[t.cite];
-		return t.ref_rid ? { ref: t.ref_rid, locator: t.locator ?? '' } : null;
-	});
 	const main = texts.filter((t) => t.main);
 	if (main.length) lemma.etymology = main.map((t) => t.content).join('<!--addendum-->');
-	lemma.text_blocks = texts.flatMap(({ main, position, kind, format, content }, i): EntryTextBlock[] => {
-		if (main === 2) return [];
-		const reference = references.get(cited[i]?.ref);
-		return [
-			{
-				position,
-				kind,
-				format,
-				content,
-				source_id: reference?.id ?? null,
-				source_label: reference?.short ?? null,
-				source_citation: reference?.source ?? null,
-				source_progress: reference?.progress ?? null,
-				source_provenance: reference?.provenance ?? null,
-				source_editor: reference?.editor ?? null,
-				source_ocr: reference?.ocr ?? null,
-				source_lemma_count: reference?.lemma_count ?? null,
-				source_unetymologised_count: reference?.unetymologised_count ?? null,
-				locator: cited[i]?.locator || null
-			}
-		];
-	});
+	lemma.text_blocks = texts
+		.filter((t) => t.main !== 2)
+		.map(({ position, kind, format, content, ...text }): EntryTextBlock => ({
+			position,
+			kind,
+			format,
+			content,
+			sources: sourcesOfText(text, lemma.citations).flatMap(({ ref, locator }) => {
+				const cited = references.get(ref);
+				return cited ? [{ id: cited.id, short: cited.short, source: cited.source, ocr: cited.ocr, locator: locator || undefined }] : [];
+			})
+		}));
 }
 
 /** Every comparison touching any of these entries, from each one's point of view. */

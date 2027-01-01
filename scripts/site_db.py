@@ -57,7 +57,8 @@ differences between sorted values, zigzag marks a signed first value):
   ref_stats   per source: how many words cite it, and the languages they belong to
   texts      key → the texts of a word: kind, format, content (or the key of the text it repeats),
              and the citation it belongs to: `cite` is an index into the word's own refs; ref_rid +
-             locator are set only when it cites something the word itself does not. The texts with
+             locator are set only when it cites something the word itself does not. `also` has the
+             other sources of a text that names several: [[ref_rid, locator], ...]. The texts with
              main = 1 make up the single-string `etymology` of the CLDF tables; where none do, one
              with main = 2 holds that string and is not a text of its own
   concept_forms, form_concepts   meaning → words and word → meanings (ordered by name)
@@ -398,7 +399,7 @@ CREATE TABLE lang_stats (
 CREATE TABLE ref_stats (ref_rid INTEGER PRIMARY KEY, forms INTEGER NOT NULL, langs BLOB NOT NULL);
 CREATE TABLE texts (
     key INTEGER PRIMARY KEY, kind_rid INTEGER NOT NULL, format_rid INTEGER NOT NULL,
-    main INTEGER NOT NULL, txt TEXT, same_as INTEGER, cite INTEGER, ref_rid INTEGER, locator TEXT
+    main INTEGER NOT NULL, txt TEXT, same_as INTEGER, cite INTEGER, ref_rid INTEGER, locator TEXT, also TEXT
 );
 CREATE TABLE concept_forms (concept_id INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE concept_etyma (concept_id INTEGER PRIMARY KEY, data BLOB NOT NULL);
@@ -898,7 +899,7 @@ def build(source: str, target: str) -> None:
     old_locator = dict(src.execute("SELECT rowid, txt FROM text_locators"))
     blocks_of: dict[int, list[tuple]] = defaultdict(list)
     for lemma, *block in src.execute(
-        "SELECT lemma_rid, kind_rid, format_rid, content_rid, ref_rid, locator_rid"
+        "SELECT lemma_rid, kind_rid, format_rid, content_rid, ref_rid, locator_rid, also"
         " FROM texts ORDER BY lemma_rid, pos"
     ):
         blocks_of[rid_of[lemma]].append(block)
@@ -932,22 +933,24 @@ def build(source: str, target: str) -> None:
                         break
                 else:
                     whole += 1
-                    add_text(rid, SLOTS - 1, 1, 1, 2, full, None, None, None)
+                    add_text(rid, SLOTS - 1, 1, 1, 2, full, None, None, None, None)
         own = list(
             zip(
                 read_varints(refs_of[rid]),
                 locs_of[rid].split(SEP) if rid in locs_of else [""] * 999,
             )
         )
-        for k, (kind, fmt, _, ref, locator) in enumerate(blocks):
+        for k, (kind, fmt, _, ref, locator, also) in enumerate(blocks):
             ref = ref_no[ref] if ref is not None else None
             loc = old_locator[locator] if locator is not None else None
             cite = None
             if ref is not None and loc != "" and (ref, loc or "") in own:
                 cite = own.index((ref, loc or ""))
                 ref = loc = None
-            add_text(rid, k, kind, fmt, int(k in main), contents[k], cite, ref, loc)
-    many("INSERT INTO texts VALUES (?,?,?,?,?,?,?,?,?)", text_rows)
+            if also:
+                also = json.dumps([[ref_no[other], where] for other, where in json.loads(also)], ensure_ascii=False)
+            add_text(rid, k, kind, fmt, int(k in main), contents[k], cite, ref, loc, also)
+    many("INSERT INTO texts VALUES (?,?,?,?,?,?,?,?,?,?)", text_rows)
     log(f"{len(text_rows):,} texts stored; {whole} etymologies had to be kept whole")
 
     # 12. Meanings.
