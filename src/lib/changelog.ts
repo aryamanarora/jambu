@@ -58,6 +58,7 @@ export const changelog: ChangelogEntry[] = [
 			"Added the Old Avestan Dictionary of Uesugi and Catt (1,198 headwords and 164 alternants) and Kamioka and Yamada’s Lari Basic Vocabulary (1,946 forms). The Lari forms were read from a scan, and unreviewed readings are marked uncertain.",
 			"Expanded Dhakal’s Darai and Niranjan’s Chakma to the whole books, and extended Kholosi, Kurux of Nepal, Koya, Turi, Korwa and Kodaku, and Bailey’s Baghi, Bilaspuri, Kagani, North Jubbal, Rampur and Rohru material.",
 			"Pages load faster: the typeface used for words, Charis SIL, now comes in smaller files: 0.18 MB instead of 0.63 MB on a word page. Words look exactly as before, and a rare letter still fetches the complete typeface.",
+			"All pages are lighter, so that there is room for more dictionaries: a word page is a seventh smaller and starts from six files instead of ten. Nothing looks different.",
 			"Added the Birhor and Keraʔ Mundari Living Dictionaries, Grierson’s Kui, Kolami of Basim and Naiki, Fawcett’s Saora vocabulary, and thirteen of Nair’s 2013 wordlists from Kerala.",
 			"In word lists, words that were borrowed rather than inherited are now labelled “loanword” even where their source has no such tag. Until now only the word’s own page said so.",
 			"Avestan, Middle Persian, Sogdian, Latin, Greek and other historical languages are now marked with the diamond used for historical and reconstructed languages. Added labels for grammatical tags such as preverb, inchoative, habitual and converb types.",
