@@ -5,6 +5,9 @@ export interface TargetRange { start: number; end: number }
 export interface SoundPattern { tokens: string[]; whole: boolean; error: string; target: TargetRange | null }
 const invalidPattern = (error: string): SoundPattern => ({ tokens: [], whole: false, error, target: null });
 
+/** Stops that are written with h where there is no key for the small one: no old word of the family has such a stop before h. */
+const STOP = /^[kgcjṭḍtdpb]$/u;
+
 /** Spaces are optional between literal segments; brackets combine class properties. */
 export function parseSoundPattern(text: string, old = true): SoundPattern {
 	if (!text.trim() || text.trim() === '*' || text.trim() === ':word') return { tokens: [], whole: true, error: '', target: null };
@@ -13,40 +16,41 @@ export function parseSoundPattern(text: string, old = true): SoundPattern {
 	const chunks = text.trim().match(/\[[^\]]*\]|:[^\s[\]:()]+|[^\s[\]:()]+|[\[\]:()]/gu) ?? [];
 	for (const chunk of chunks) {
 		if (chunk === '(') {
-			if (targetStart != null) return invalidPattern('Mark one continuous target with parentheses, for example V (k) V.');
+			if (targetStart != null) return invalidPattern('Only one pair of round brackets can be used, as in V (k) V.');
 			targetStart = tokens.length;
 			continue;
 		}
 		if (chunk === ')') {
-			if (targetStart == null || targetEnd != null) return invalidPattern('Open the target with (, for example V (k) V.');
+			if (targetStart == null || targetEnd != null) return invalidPattern('Open the round bracket first, as in V (k) V.');
 			targetEnd = tokens.length;
 			continue;
 		}
-		if (['[', ']', ':'].includes(chunk)) return invalidPattern('Close the class brackets, for example [retroflex+stop].');
+		if (['[', ']', ':'].includes(chunk)) return invalidPattern('Close the square bracket, as in [retroflex+stop].');
 		const name = chunk.replace(/^:/, '').replace(/^\[|\]$/g, '');
 		if (chunk.startsWith('[') || chunk.startsWith(':') || PATTERN_CLASSES.includes(name)) {
 			const names = name.split(/[+&,\s]+/).filter(Boolean);
-			if (!names.length || names.some(n => !PATTERN_CLASSES.includes(n))) return invalidPattern(`Unknown class “${name}”. Use V, C, or a class from the picker.`);
+			if (!names.length || names.some(n => !PATTERN_CLASSES.includes(n))) return invalidPattern(`There is no class “${name}”. Help lists them all.`);
 			tokens.push(':' + names.join('+'));
 			continue;
 		}
-		if (chunk.includes('*')) return invalidPattern('Use * by itself to select the whole form, or V / C for one sound class.');
-		if (/^\p{M}/u.test(chunk)) return invalidPattern('A diacritic or modifier must follow its sound.');
+		if (chunk.includes('*')) return invalidPattern('The * stands alone, for whole words. V is any vowel and C any consonant.');
+		if (/^\p{M}/u.test(chunk)) return invalidPattern('An accent or a raised letter has to follow the letter that it belongs to.');
 		const graphemes = [...chunk.normalize('NFD').matchAll(/[^\p{M}][\p{M}]*/gu)].map(m => m[0].normalize('NFC'));
 		for (let i = 0; i < graphemes.length; i++) {
 			let g = graphemes[i];
 			if (old && segmentKey(g) === 'a' && ['i', 'u'].includes(segmentKey(graphemes[i + 1] ?? ''))) g += graphemes[++i];
 			while (/^[ʰʱʲʸʷː]$/.test(graphemes[i + 1] ?? '')) g += graphemes[++i];
-			if (g !== '#' && isDetachedNotation(g)) return invalidPattern('A diacritic or modifier must follow its sound.');
+			if (old && STOP.test(g) && graphemes[i + 1] === 'h') (g += 'ʰ'), i++;
+			if (g !== '#' && isDetachedNotation(g)) return invalidPattern('An accent or a raised letter has to follow the letter that it belongs to.');
 			tokens.push(['V', 'C'].includes(g) ? ':' + g : g);
 		}
 	}
-	if (!tokens.length || tokens.every(t => t === '#')) return invalidPattern('Include a sound between word boundaries.');
-	if (tokens.slice(1, -1).includes('#')) return invalidPattern('Use # only at the beginning or end of a sequence.');
-	if (tokens.length > 16) return invalidPattern('Use a sequence of at most 16 sounds or classes.');
-	if (targetStart != null && targetEnd == null) return invalidPattern('Close the target with ), for example V (k) V.');
+	if (!tokens.length || tokens.every(t => t === '#')) return invalidPattern('A sound has to stand beside the #.');
+	if (tokens.slice(1, -1).includes('#')) return invalidPattern('The # can only stand at the beginning or at the end.');
+	if (tokens.length > 16) return invalidPattern('At most 16 sounds can be asked for at once.');
+	if (targetStart != null && targetEnd == null) return invalidPattern('Close the round bracket, as in V (k) V.');
 	if (targetStart != null && targetEnd != null && (targetStart === targetEnd || tokens.slice(targetStart, targetEnd).includes('#'))) {
-		return invalidPattern('Select at least one sound as the target; keep word boundaries outside parentheses.');
+		return invalidPattern('A sound has to stand in the round brackets, and the # outside of them.');
 	}
 	return { tokens, whole: false, error: '', target: targetStart == null ? null : { start: targetStart, end: targetEnd! } };
 }
@@ -95,6 +99,52 @@ export function formatSoundPattern(pattern: SoundPattern, target: TargetRange | 
 	return pattern.tokens.map((token, i) =>
 		`${target?.start === i ? '(' : ''}${patternTokenText(token)}${target?.end === i + 1 ? ')' : ''}`
 	).join(' ');
+}
+
+const ADJECTIVES = ['short', 'long', 'high', 'retroflex', 'aspirated'];
+/** ‘retroflex stop’ for [retroflex+stop] */
+function className(token: string): string {
+	const names = token.slice(1).split('+');
+	const nouns = names.filter((name) => !ADJECTIVES.includes(name)).map((name) => ({ V: 'vowel', C: 'consonant' })[name] ?? name);
+	if (!nouns.length) nouns.push(names.some((name) => ['short', 'long', 'high'].includes(name)) ? 'vowel' : 'consonant');
+	return [...ADJECTIVES.filter((name) => names.includes(name)), ...nouns].join(' ');
+}
+
+/** A part of a pattern in words: a sound as it is written, or text about it. */
+export interface PatternPart { text: string; sound?: boolean }
+/** What a pattern asks for, in words: ‘k between vowels’ for V (k) V. */
+export function patternInWords({ tokens, whole, target }: SoundPattern): PatternPart[] {
+	if (whole) return [{ text: 'whole words' }];
+	const sequence = (part: string[]): PatternPart[] => {
+		const parts: PatternPart[] = [];
+		for (const token of part) {
+			const last = parts.at(-1);
+			if (token.startsWith(':')) {
+				const name = className(token);
+				parts.push({ text: `${last ? (last.sound ? ' and ' : ', ') : ''}${/^a/.test(name) ? 'an' : 'a'} ${name}` });
+			}
+			else if (last?.sound) last.text += token;
+			else {
+				if (last) last.text += ' and ';
+				parts.push({ text: token, sound: true });
+			}
+		}
+		return parts;
+	};
+	const sounds = tokens.filter((token) => token !== '#');
+	const shift = tokens[0] === '#' ? 1 : 0;
+	const [from, to] = target ? [target.start - shift, target.end - shift] : [0, sounds.length];
+	const [before, after] = [sounds.slice(0, from), sounds.slice(to)];
+	const parts = sequence(sounds.slice(from, to));
+	if (before.length === 1 && after.length === 1 && before[0] === after[0] && before[0].startsWith(':')) parts.push({ text: ` between ${className(before[0])}s` });
+	else {
+		if (before.length) parts.push({ text: ' after ' }, ...sequence(before));
+		if (after.length) parts.push({ text: before.length ? ' and before ' : ' before ' }, ...sequence(after));
+	}
+	const [start, end] = [tokens[0] === '#', tokens.at(-1) === '#'];
+	if (start && end) parts.push({ text: ' as a whole word' });
+	else if (start || end) parts.push({ text: ` at the ${start ? 'start' : 'end'} of a word` });
+	return parts;
 }
 
 export function targetSelectedText(text: string, start: number, end: number): { text: string; caret: number } {

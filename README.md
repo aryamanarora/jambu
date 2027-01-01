@@ -207,6 +207,13 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   origins of their everyday words, a colour for each that says so, and the sounds and meanings that draw
   the clearest lines on the map. `src/lib/server/isoglosses.ts` compares them when the site is built.
   `coupling.ts` compares them by the old words that live on in them, and does so in the browser.
+- `src/lib/soundsView.svelte.ts` — what is asked on the page of the sound correspondences, and what was
+  found. `soundPattern.ts` reads a pattern such as `V (k) V`, `phonology.ts` the syllables and accents.
+  [docs/sound-correspondences.md](docs/sound-correspondences.md) explains what is counted and how.
+- `src/lib/transcription.ts` — the letters in which Jambu writes all languages, each with its IPA. How the
+  sources spell them stands in `transcriptionChart.json`, which `scripts/build_transcription_chart.py` makes
+  from `conversion/` of the data repository; run it again when spelling tables are added there.
+  `src/lib/server/letters.ts` counts the letters in the words of each language.
 - `src/lib/server/headwords.ts` and `sources.ts` — do the same for the list of all headwords and for the
   pages of the sources. `src/lib/headwords.ts` and `src/lib/sources.ts` search and sort them in the browser.
 - `src/lib/wordSearch.ts` — what can be asked of a word in the list of all words. `findWords` in `query.ts`

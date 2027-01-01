@@ -1,18 +1,20 @@
 <script lang="ts" generics="Order extends string">
-	// Chooses what a list is sorted by.
+	// Chooses what a list is sorted by, or something else about it.
 	let {
+		label = 'Sorted by',
 		orders,
 		order,
 		onchoose
 	}: {
+		label?: string;
 		orders: (readonly [order: Order, name: string])[];
 		order: Order;
 		onchoose: (order: Order) => void;
 	} = $props();
 </script>
 
-<p class="sorted-by" role="group" aria-label="Sort the list">
-	<span class="muted">Sorted by</span>
+<p class="sorted-by" role="group" aria-label={label}>
+	<span class="muted">{label}</span>
 	{#each orders as [key, name] (key)}<button aria-pressed={order === key} onclick={() => onchoose(key)}>{name}</button>{/each}
 </p>
 

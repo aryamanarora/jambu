@@ -102,6 +102,10 @@ export const changelog: ChangelogEntry[] = [
 			"The page “Isoglosses” starts anew, with a map that gives alike colours to alike languages, by what became of the old sounds in them or by the origins of their everyday words. So the branches show without being drawn. Choose a language, and the land is darker the closer another one is to it: Nepali is closest to Dotyali, Khowar to Kalasha and Tamil to Malayalam. The comparison by the old words that live on in each language is there as before.",
 			"Below stand the clearest lines between languages, each on a small map. Sanskrit v- is b- in 103 languages and still v- in 41, most of them in the west, and the word for milk comes from dugdha in 117, from kṣīra in 22 and from Dravidian *pāl in 39. Each opens as a large map with the words behind it.",
 			"A table shows what became of every sound of Sanskrit, Proto-Dravidian and Proto-Munda, at the start, in the middle and at the end of words, with the number of languages.",
+			"The page “Sound correspondences” is new as well. Ask for any sound of Sanskrit, Proto-Dravidian and other old languages, and a bar for each language shows what became of it, in place of the pies. A map beside it shows what is usual where: Sanskrit kṣ is kʰ in 86 languages, k in 11 and ʦ̣ʰ in ten, from Kalasha to Shina. Choose one of these, and the map shows in how many percent of its words each language has it.",
+			"Every number there leads to its words, each beside the old word that it comes from, and a click on the sounds shows how the two were matched. The old sounds can be picked from a list, so nobody has to type ṭ or kʰ.",
+			"“Transcription” shows each of the 101 letters in which Jambu writes all languages, with its sound, examples, the spellings of the sources and a map of how often it occurs: ṇ is frequent from Sindhi to Tamil and hardly found along the Ganges. It also says which letters a language uses.",
+			"The blog has the new look too, with its charts and maps.",
 			"Sources without a named author go by their title, and an editor no longer counts as a second author: 58 of them have a better name, such as Śabdamaṇidarpaṇa 1872."
 		],
 		ingested: {

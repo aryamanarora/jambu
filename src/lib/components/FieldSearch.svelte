@@ -4,8 +4,9 @@
 		label: string;
 		/** an example, in a field that one types in */
 		hint?: string;
-		/** makes it a choice; the first one, with an empty value, stands for all */
-		choices?: { value: string; text: string }[];
+		/** Makes it a choice; the first one, with an empty value, stands for all. Those of one group that
+		 *  follow each other stand below its name. */
+		choices?: { value: string; text: string; group?: string }[];
 		/** on a phone it waits behind a button */
 		more?: boolean;
 		/** something is always chosen in it, and stays when the search is cleared */
@@ -34,6 +35,14 @@
 	let all = $state(false);
 	const used = $derived(fields.some(({ key, always }) => values[key] && !always));
 	const set = (key: string, value: string) => (values = { ...values, [key]: value });
+	const grouped = (choices: NonNullable<Field['choices']>) => {
+		const groups: { name?: string; members: typeof choices }[] = [];
+		for (const choice of choices) {
+			if (!groups.length || groups.at(-1)!.name !== choice.group) groups.push({ name: choice.group, members: [] });
+			groups.at(-1)!.members.push(choice);
+		}
+		return groups;
+	};
 	const clear = () => (values = Object.fromEntries(fields.map(({ key, always }) => [key, always ? values[key] : ''])) as Values);
 </script>
 
@@ -53,7 +62,13 @@
 				<label for="{id}-{key}">{label}</label>
 				{#if choices}
 					<select id="{id}-{key}" value={values[key]} onchange={(event) => set(key, event.currentTarget.value)}>
-						{#each choices as { value, text } (value)}<option {value}>{text}</option>{/each}
+						{#each grouped(choices) as { name, members }, i (i)}
+							{#if name}
+								<optgroup label={name}>{#each members as { value, text } (value)}<option {value}>{text}</option>{/each}</optgroup>
+							{:else}
+								{#each members as { value, text } (value)}<option {value}>{text}</option>{/each}
+							{/if}
+						{/each}
 					</select>
 				{:else}
 					<input
@@ -145,7 +160,8 @@
 			linear-gradient(-45deg, transparent 50%, var(--muted) 50%) right 0 center / 5px 5px no-repeat;
 		cursor: pointer;
 	}
-	option {
+	option,
+	optgroup {
 		background: var(--paper);
 	}
 	button {

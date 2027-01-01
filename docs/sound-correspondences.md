@@ -1,33 +1,41 @@
-# Sound correspondence explorer
+# Sound correspondences
 
-The explorer at `/correspondences` separates three query choices from their display:
+`/correspondences` shows what became of an old sound, or of a few beside each other, in every
+language. It asks three things, each with fields of its own in the strip at the top:
 
-1. Ancestor entries, a sound/class sequence, optional form properties, and an input facet.
-2. Descendant languages (all, individual selections, or matching a branch).
-3. A descendant outcome grouping: aligned sequences, accent position, tone/mark type,
-   syllable count/change, or place/manner of articulation.
+1. Which old words: their language, the sound or pattern, letters they have, their meaning, and
+   properties such as the accent or the place of the sound (“Only where”).
+2. Which languages: all, a branch, or single ones.
+3. How to divide the answer: a column for each group of old words (“A column for”), and how
+   outcomes are told apart (“What became of it”): by the sounds themselves, by place or manner of
+   articulation, or by accent, tone or number of syllables of the whole word.
 
-The ancestor toolbar reuses Entries search components and the same query conditions
-in `src/lib/query.ts`: broad search, form, meaning, etymology, tags, source, entry
-types, and relaxed Unicode matching. The preview link opens those filters in Entries.
-Search is applied to the resolved alignment ancestor, not the descendant form.
-The Entries query string is nested in `entry` so its parameters cannot collide
-with descendant language choices or correspondence properties.
+`SoundsView` (`src/lib/soundsView.svelte.ts`) keeps what is asked, for all parts of the page alike,
+and everything asked is in the address. What is typed is read from the database after a short pause.
+The page opens with the example kṣ, which its address does not name.
 
-Input edits are drafts until **Run/Update comparison**. Table/Map is a separate
-choice and preserves pending edits. The table has languages as rows and input
-facets as columns; pie slices show descendant outcomes. The explicit **Group
-ancestor inputs by** control defines those columns. Its Sound properties section
-covers target sequences, full sequences including context, C/V shape, place,
-manner, voicing, and aspiration. Sound properties describe the aligned target;
-Full sequence, including context preserves the complete matching ancestor sequence. Its Form properties section covers ancestor
-accent, syllable count, complete weight/quantity patterns, starred status, and
-matched-syllable weight, quantity, or closure. Unknown readings remain separate.
-Weight patterns use H/L (heavy/light); quantity patterns use S/L (short/long). The map uses the same
-cells with an input-group selector. A cell or map popup opens a URL-backed evidence
-drawer; Escape closes it and Back restores the previous state. Shared links retain
-the full query, display, selected map group, and evidence selection. Legacy `/set`
-links, including deletion outcomes, redirect into the same explorer.
+- **The table** (`SoundOutcomes.svelte`) has a line for each language with one bar in each column.
+  The parts of a bar are as wide as their share, and narrow ones are put together as “+3”. A click on
+  the name or the bar opens the words, a click on a part those with that outcome.
+- **The map** (`SoundsMap.svelte`) colours the area of each language by its most frequent outcome, or,
+  once an outcome is chosen above it, by the share that this one has. With several columns it shows
+  one of them, which can be chosen. Languages with fewer than three such words are left out.
+- **The words** (`SoundWords.svelte`) of a language, or of all (`detail=*`), stand where the table was,
+  each beside its old word with the sound in question in both. The outcomes above them are filters.
+  A click on the sounds shows how the two words were matched (`SoundRecord.svelte`). “Download as a
+  table” gives all of them with their positions, groups, accents, sources and reading flags.
+
+The fields for the old words use the conditions of the list of headwords (`src/lib/query.ts`), nested in
+`entry` so that they cannot collide with the others. They apply to the old word that the alignment goes
+back to, not to the descendant. An address can hold more of these conditions than the page has fields for,
+such as a source or a tag; they are shown with a × that takes them away. The same goes for the
+limits `totalMin`, `totalMax` (all words that Jambu has of a language) and `outcomeMin`, `outcomeMax`
+(those that go back to such an old word). “At least … a language” sets `outcomeMin`. Addresses of the
+earlier pages, `/correspondences/set` among them, lead to the same view.
+
+Columns go by properties of the sound (the sound itself, with or without its neighbours, its shape,
+place, manner, voicing and aspiration), of its syllable, or of the whole old word. What cannot be
+read stays a group of its own. Weight patterns use H/L (heavy/light), quantity patterns S/L (short/long).
 
 ## Sequence matching
 
@@ -36,16 +44,14 @@ classes (`VCV`, `V C V`, `[retroflex]`), class conjunctions
 (`[retroflex+stop]`), and word boundaries (`#kt`, `VCV#`). One parenthesized
 span selects the aligned target: `V (k) V` requires k between vowels but counts
 only the descendant sequence aligned to k. `V (kt) V` targets the consonant pair.
-Without parentheses, the complete matched sequence is the target. `*` or an empty
-input selects the whole form. Class patterns can be split by actual sound sequence
-without changing how descendant outcomes are grouped.
+Without parentheses, the complete matched sequence is the target. `*` selects the
+whole form. Class patterns can be split by actual sound sequence (“A column for:
+Each sound”) without changing how descendant outcomes are grouped. In Sanskrit
+patterns a plain h after a stop stands for the aspirated one: `kh` is `kʰ`, `k h` is not.
 
-The focused text field opens a class picker that inserts at the caret or replaces
-selected text. Inside brackets, descriptor buttons combine classes with `+`.
-Parsed-token buttons select the target; Shift-click extends it, and selected text
-can also be wrapped as the target. On blur, the field shows parsed chips with the
-target highlighted and context muted. Enter applies; Escape or Done closes the
-picker. The picker remains keyboard-accessible and uses an inline layout on phones.
+Under “All sounds” the page lists the sounds of the old language in the order of a
+grammar, and under “Help” the classes; both can be clicked. `patternInWords` says
+below the heading what was asked: “k between vowels” for `V (k) V`.
 
 Matches are contiguous in the ancestor's nonempty alignment columns. All context
 must match. Descendant insertions inside the target are part of its outcome;
@@ -73,19 +79,18 @@ Matched-syllable properties refer to the start of the aligned target.
 Recognized normalized source conventions support mora readings for Liljegren's
 Palula and Degener's Gilgit Shina. Mixed or unknown conventions keep the observed
 mark without assigning a mora. Tone grouping keeps source conventions distinct;
-unmarked data is not a toneless class. The folded reading notes link the references.
+unmarked data is not a toneless class. The help of the page links the references.
 
 ## Query and counts
 
-`getSoundObservations` uses the existing compact database. A recursive query resolves
-variant parents using the data aligner's accepted-ancestry rule. Descendant language
-and ancestor-entry restrictions apply before parsing; property filters reduce the
-retained cohort. There is no schema migration or new database artifact.
+`getSoundObservations` reads the site database. Variant parents are resolved by the data
+aligner's accepted-ancestry rule. The search for old words applies before the alignments
+are parsed; property filters reduce the retained cohort.
 
 Only one cohort is cached, with shared ancestor/source objects and cancellation of
 obsolete parsing. Display, evidence, facet, and outcome-group navigation reuse it.
-Changing the ancestor pattern, entry search, languages, or property restrictions
-loads another cohort. Broad selections still require more time and memory.
+Changing the pattern, the search for old words, or a property they must have loads
+another cohort; choosing languages does not. Broad selections still require more time and memory.
 
 `src/lib/soundStudy.ts` owns independent input/outcome grouping and matrix cells.
 `src/lib/soundExplorer.ts` supplies property filters and counting:
@@ -98,45 +103,31 @@ Each cell has its own denominator. A form or family with several distinct outcom
 splits its vote equally among them. Percentages sum to 100%; supporting counts can
 overlap. Forms appearing in several input facets contribute to each relevant cell.
 
-Evidence includes complete alignments with the target highlighted and matching context shaded, descriptive
-change events, reading flags, entry links, and source locators. CSV exports all
-matching spans with target/context bounds, stable IDs, input/outcome groups, prosody, sources, and flags.
-Tables page through six input groups and 25 languages; evidence pages show 30 forms.
-Pagination limits rendering, not the underlying comparison or export.
+The bars and the words below them go by the same rows, so a number always opens as many
+words as it says. The table shows eight columns and the list 120 words at first, each with
+a button for more; the download always has all of them.
 
 ## Validation
 
 Run the focused checks sequentially from their respective repositories:
 
 ```sh
-# jambu-static
+# jambu
 node --test tests/soundExplorer.test.mjs
-node scripts/check_sound_explorer.mjs .dbwork/jambu.db k --study
+node scripts/check_sound_explorer.mjs static/db k --study
 npm run check
-GOMAXPROCS=1 UV_THREADPOOL_SIZE=1 BASE_PATH=/jambu JAMBU_DB=.dbwork/jambu.db PRERENDER_LIMIT=2 PRERENDER_SMOKE=1 npm run build
+BASE_PATH=/jambu PRERENDER_LIMIT=2 PRERENDER_SMOKE=1 npm run build
 
 # data, if changing the aligner
 .venv/bin/python -m pytest -q tests/test_alignment_features.py
 ```
 
-The read-only database check executes the actual query module. It reconciles `k`
-with existing summaries (51,623 positions / 43,653 forms / 4,110 families in the
-current artifact), compares ancestor search against Entries, and checks literal
-sequences, class conjunctions, language restriction, whole-form selection, and
-empty searches. Pure tests cover Unicode, prosody, span boundaries/insertions,
-overlapping matches, independent grouping, counting, and URL round trips.
+The read-only database check runs the query module of the site. It reconciles `k` with the
+summaries in the database, compares the search for old words with the list of headwords, and
+checks literal sequences, class conjunctions, language restriction, whole-form selection, and
+empty searches. Pure tests cover Unicode, prosody, span boundaries/insertions, overlapping
+matches, independent grouping, counting, the words for a pattern, and round trips of addresses.
 
-Browser QA covers query construction, Entries filters, table/map equivalence,
-popups, evidence, Back/Escape, and narrow layouts. The smoke build disables link
-crawling so sampled entries cannot pull the full corpus into local prerendering;
-normal production builds retain the full crawl.
-
-The data-side `align.py` changes recognize syllabic liquids and ignore vowel-accent
-differences in segment identity for future alignment builds. This feature does not
-rebuild or publish the database. Full data generation and full production
-prerendering remain release-workflow gates.
-
-
-Language selection shares its search, branch colours, keyboard navigation and option rows with Favorites and the Entries/Forms language filters. Search by name, ID or branch; select several results or use pinned languages and clades. Favorites retain their ordering controls; form filters retain single selection and dialect options.
-
-The comparison language picker supports inclusive minimum and maximum **total forms** (the language's full Jambu lexicon count) and **outcome forms** (distinct descendant form IDs matching the current ancestor query and conditions, across all input groups). Repeated matches, multiple outcome classes and citations never inflate the outcome-form threshold. Zero is a valid bound; blank means no bound. Limits and language choices are stored in the URL and apply together to the table, map, summary and evidence/CSV. Changing these limits, language choices, facets, display or counting unit reuses the loaded cohort. Pending ancestor edits show outcome counts as unavailable until the comparison runs, rather than presenting stale counts as current.
+In a browser, try every field, a click on a bar and on a part of it, the way back from the words
+to the same place of the table, the map with and without a chosen outcome, and a narrow screen.
+The smoke build does not follow links, so that it cannot pull in the whole dictionary.

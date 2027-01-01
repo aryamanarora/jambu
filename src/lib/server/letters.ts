@@ -39,7 +39,7 @@ function countLetters(): LetterCounts {
 			counts.set(language, (counts.get(language) ?? 0) + 1);
 		}
 	}
-	const listed = [...size].filter(([, words]) => words >= LEAST_WORDS).map(([rid, words]) => ({ rid, words, ...languages().get(rid)! }));
+	const listed = [...size].filter(([, words]) => words >= LEAST_WORDS).map(([rid, words]) => ({ ...languages().get(rid)!, rid, words }));
 	const wordsOf = listed.map(({ id }) => everydayWords(id));
 
 	/** From the languages where the letter is most frequent, one of each group of languages first. */

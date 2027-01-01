@@ -476,6 +476,13 @@ const GRID = [
 	['ə', 'e', 'o', 'ɨ', 'au']
 ].map((row) => row.map((sound) => sound.normalize('NFC')));
 
+/** Those of these sounds that the grammars have a place for, in groups that belong together, and the others. */
+export function inGroups(sounds: string[]): string[][] {
+	const all = new Set(sounds);
+	const groups = GRID.map((row) => row.filter((sound) => all.delete(sound)));
+	return [...groups, [...all]].filter((group) => group.length);
+}
+
 /** The single sounds in rows of five, with gaps, and all the others in the order given. */
 export function arrange(sounds: Sound[]): { rows: (Sound | null)[][]; others: Sound[] } {
 	// where thousands of words are compared, a percentage of three of them says nothing

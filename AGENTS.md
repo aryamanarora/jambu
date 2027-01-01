@@ -160,6 +160,14 @@ own 404 for unknown paths, so 404.html is the only shell it returns for client-r
   more of its words stand under the reconstruction of one branch (`oldLanguageOf`).
 - The small maps begin with the clearest lines: neighbours mostly have the same, any two languages often
   do not (`clearest`).
+- **Sound correspondences.** `/correspondences` reads all words with an old sound at once, and the table,
+  the map and the lists of words count the same rows (`SoundsView` in `src/lib/soundsView.svelte.ts`, more
+  in `docs/sound-correspondences.md`). Its counts come straight from the alignments, while the table of
+  sounds on the page of a language corrects them (`outcomesOf`), so the two differ a little: here a
+  doubled consonant is two sounds, one of which often counts as lost, and there it is one.
+- **Transcription.** `/transcription` shows each letter with its IPA, the spellings of it in the sources and
+  a map of how often it occurs. A letter that is new in the data has to be added to the tables in
+  `src/lib/transcription.ts`, or it stays out of the page without a word.
 - **Lists.** `/entries` lists the headwords (one packed file), `/reflexes` all words and `/references/[ref]`
   those of a source (both from the database, through `AllWords.svelte`), `/references` the sources. Each has a
   view that keeps what is searched (`HeadwordView`, `WordsView`, `SourcesView`), for the list, the map
@@ -231,7 +239,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   in the colour of its group, and its word or name in it. It is a canvas, so the page has to list the
   same as text. No more than six groups get a colour (`groupColours`); the rest are grey. A dark line
   stands only where neighbours differ in what the map shows (`border`), and what a whole region has stands
-  once in the middle of it, in large letters (`regions`). `SmallMap.svelte` shows the same areas and lines
+  once in the middle of it, in large letters (`regions`; `outcomeMarks.ts` does both for the maps of what
+  became of a sound). `SmallMap.svelte` shows the same areas and lines
   without words, for many maps in a row, with a legend below each. The frame
   around such a map (`.page-strip`, `.map-head`, `.map-key` …) is in `src/app.css`. `CountMap.svelte` puts
   a number for each language on it, with darker land for higher ones. The map of a source moves in on its
