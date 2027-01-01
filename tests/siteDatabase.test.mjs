@@ -170,7 +170,7 @@ table('references', ['ID', 'Short', 'Source', 'Progress', 'Provenance', 'Editor'
 	{ ID: 'survey', Short: 'S1990', Source: 'A survey.', OCR: 'No' },
 	{ ID: 'dedr', Short: 'B1984', Source: 'Burrow and Emeneau.', OCR: 'No' }
 ]);
-table('form-id-aliases', ['Legacy_ID', 'Form_ID'], [
+table('old-addresses', ['Legacy_ID', 'Form_ID'], [
 	...Array.from({ length: 1500 }, (_, i) => ({ Legacy_ID: `0-${i * 3}`, Form_ID: `g${i % 700}` })),
 	{ Legacy_ID: 'old house', Form_ID: 'h_house' }
 ]);
