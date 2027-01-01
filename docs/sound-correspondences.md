@@ -30,7 +30,7 @@ The fields for the old words use the conditions of the list of headwords (`src/l
 back to, not to the descendant. An address can hold more of these conditions than the page has fields for,
 such as a source or a tag; they are shown with a × that takes them away. The same goes for the
 limits `totalMin`, `totalMax` (all words that Jambu has of a language) and `outcomeMin`, `outcomeMax`
-(those that go back to such an old word). “At least … a language” sets `outcomeMin`. Addresses of the
+(those that go back to such an old word). “Languages with at least …” sets `outcomeMin`. Addresses of the
 earlier pages, `/correspondences/set` among them, lead to the same view.
 
 Columns go by properties of the sound (the sound itself, with or without its neighbours, its shape,

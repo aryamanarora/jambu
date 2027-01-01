@@ -79,11 +79,10 @@
 		onchoose={(unit) => find(view.with({ unit }))}
 	/>
 	<label class="least">
-		<span class="muted">At least</span>
+		<span class="muted">Languages with at least</span>
 		<select value={view.search.outcomeMin} onchange={(event) => find(view.with({ outcomeMin: event.currentTarget.value }))}>
 			{#each [...new Set(['', '3', '10', '30', '100', view.search.outcomeMin])] as least (least)}<option value={least}>{least || '1'}</option>{/each}
 		</select>
-		<span class="muted">a language</span>
 	</label>
 </div>
 

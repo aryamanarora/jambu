@@ -113,8 +113,10 @@
 				{#each EXAMPLES as [s, name, facet] (s)}
 					<button aria-pressed={view.search.s === s} onclick={() => find(view.asked({ ...view.fields, s, facet }))}>{name}</button>
 				{/each}
-				<button aria-expanded={letters} onclick={() => (letters = !letters)}>All sounds</button>
-				<button aria-expanded={help} onclick={() => (help = !help)}>Help</button>
+				<span class="more">
+					<button aria-expanded={letters} onclick={() => (letters = !letters)}>All sounds</button>
+					<button aria-expanded={help} onclick={() => (help = !help)}>Help</button>
+				</span>
 			</p>
 			{#if letters || view.blank || nothing}
 				<p class="letters word-text" role="group" aria-label="The sounds of {view.old}">
@@ -196,7 +198,8 @@
 		color: var(--ink);
 	}
 	.conditions,
-	.examples {
+	.examples,
+	.more {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 1rem;
