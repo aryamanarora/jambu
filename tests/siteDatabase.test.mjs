@@ -444,7 +444,6 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		for (const { older } of words.filter((w) => w.older?.id)) assert.equal(older.older?.id ?? '', olderThan(older.id), `what lies above ${older.word}`);
 		assert.ok(words.every((w) => w.loan === page.kinds[w.kind].loan));
 		assert.deepEqual(old, id === 'P' || id === 'H' ? { id: 'Indo-Aryan', name: 'Sanskrit' } : null);
-		assert.equal(page.old, null, 'a handful of old sounds makes no table');
 		const found = (spelling) => words.find((w) => w.word === spelling);
 		const kindOf = (spelling) => page.kinds[found(spelling).kind];
 		if (id === 'H') {

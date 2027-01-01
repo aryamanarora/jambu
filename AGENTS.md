@@ -201,10 +201,15 @@ add up what something new takes on all pages of its kind.
   on to the next page (`folds` in `prefs.svelte.ts`).
 - **Page of a language.** `src/lib/server/languages.ts` collects it when the site is built. A small part is
   written into the page, and all words are one packed file (`words.bin`, 35 MB for all languages
-  together). `LanguageView` (`src/lib/languageView.svelte.ts`) keeps what a visitor chooses, for the map,
-  the sounds and the list alike. Every search there has an address (`/languages/H?meaning=water`,
-  `?dialect=…`, `?sound=k&at=1&now=`), so a number that lists words is a link and not a button.
-- The table of old sounds counts old words, not records, and leaves out new endings: no -nā of a Hindi
+  together). `LanguageView` (`src/lib/languageView.svelte.ts`) keeps what a visitor chooses, for the map
+  and the list alike. Every search there has an address (`/languages/H?meaning=water`, `?dialect=…`), so a
+  number that lists words is a link and not a button.
+- It is built like the page of a word: the map, then a closed line each for where its words come from, its
+  dialects, texts, sources and codes (`LanguageRecord`), then its words (`LanguageWords`). Both pages have
+  the same frame for them (`WordsOrSounds`). Beside their title a link opens the sound laws of the language,
+  or the page says that there are none yet (`lawLanguage` in its `+page.server.ts`). It has no table of
+  sounds: what became of them is shown by laws that run, and not compared sound by sound.
+- Where sounds are counted, old words count and not records, and new endings are left out: no -nā of a Hindi
   verb, no -ā or -ī after a lost -a (`outcomesOf` in `src/lib/language.ts`).
 - **Page of two languages.** `/languages/[lang1]/[lang2]` is worked out in the browser, because there are
   180,000 pairs. It takes the `words.bin` of both, their words for each meaning (`meanings.bin`) and the
@@ -229,9 +234,9 @@ add up what something new takes on all pages of its kind.
   do not (`clearest`).
 - **Sound correspondences.** `/correspondences` reads all words with an old sound at once, and the table,
   the map and the lists of words count the same rows (`SoundsView` in `src/lib/soundsView.svelte.ts`, more
-  in `docs/sound-correspondences.md`). Its counts come straight from the alignments, while the table of
-  sounds on the page of a language corrects them (`outcomesOf`), so the two differ a little: here a
-  doubled consonant is two sounds, one of which often counts as lost, and there it is one.
+  in `docs/sound-correspondences.md`). Its counts come straight from the alignments, while the isoglosses
+  correct them (`outcomesOf`), so the two differ a little: here a doubled consonant is two sounds, one of
+  which often counts as lost, and there it is one.
 - **Transcription.** `/transcription` shows each letter with its IPA, the spellings of it in the sources and
   a map of how often it occurs. A letter that is new in the data has to be added to the tables in
   `src/lib/transcription.ts`, or it stays out of the page without a word.
@@ -304,7 +309,8 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
   dictionary gave it (`EntryNumber.svelte`).
 - A page says each thing once. What most readers come for is open, set further in than the lines around it
   and with room between its groups. What only some need is one line that opens on a tap (`Fold.svelte`),
-  with a few words of what is in it. Two views of the same data share one place and a switch.
+  with a few words of what is in it. Two views of the same data share one place and a switch
+  (`WordsOrSounds.svelte`).
 - `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
   of every page (what it finds comes from `src/lib/suggest.ts`).
 - A search inside a page stands apart from its contents, in a strip with one field for each part of

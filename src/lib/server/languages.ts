@@ -27,10 +27,12 @@ import {
 	type LanguagePage,
 	type LanguageSource,
 	type LanguageText,
+	type Lexicon,
 	type PackedLexicon
 } from '$lib/language';
 import { closeness } from '$lib/pair';
-import { plainText } from '$lib/render';
+import { plainText, referenceLabel, referenceTitle } from '$lib/render';
+import { apartFrom } from '$lib/sourceNames';
 import type { Reference } from '$lib/types';
 import { getDb, getLanguageRow, idOf, languageList, once, references, words } from './db';
 import { everyday } from './meanings';
@@ -244,7 +246,8 @@ interface Collected {
 	dialects: LanguageDialect[];
 	texts: LanguageText[];
 	example: LanguagePage['example'];
-	old: LanguagePage['old'];
+	/** the language whose sounds are compared with those of its words, if enough is known of them */
+	old: Lexicon['old'];
 	/** the words as the page fetches them */
 	file: Buffer;
 }
@@ -395,7 +398,7 @@ function collectAnew(id: string): Collected {
 	};
 	return {
 		kinds,
-		sources: cited.map(([ref, words]) => citation(references().get(ref)!, words)),
+		sources: toldApart(cited.map(([ref, words]) => citation(references().get(ref)!, words))),
 		dialects,
 		texts: textsOf(rows.map(({ rid }) => rid)),
 		example,
@@ -416,6 +419,16 @@ const citation = ({ id, short, source, editor, ocr, lemma_count }: Reference, wo
 	lemma_count,
 	words
 });
+/** With what tells those apart that have the same name, if that is short. */
+function toldApart(sources: LanguageSource[]): LanguageSource[] {
+	const names = sources.map(referenceLabel);
+	const about = (source: LanguageSource) => ({ title: referenceTitle(source), language: '' });
+	return sources.map((source, i) => {
+		const others = sources.filter((_, j) => j !== i && names[j] === names[i]);
+		const apart = others.length ? apartFrom(others.map(about), about(source)) : '';
+		return apart && apart.length < 40 ? { ...source, apart } : source;
+	});
+}
 
 const listed = (lang: number): number[] =>
 	(getDb().prepare('SELECT data FROM lang_lex WHERE part BETWEEN ? AND ? ORDER BY part').pluck().all(lang * LIST_PART, (lang + 1) * LIST_PART - 1) as Uint8Array[]).flatMap(readDeltas);
@@ -503,7 +516,7 @@ const heirs = () =>
 export function languagePage(id: string): LanguagePage | null {
 	const language = getLanguageRow(id);
 	if (!language) return null;
-	const { kinds, sources, dialects, texts, example, old } = collect(id);
+	const { kinds, sources, dialects, texts, example } = collect(id);
 	const list = everyLanguage();
 	const compared = closest(id);
 	const handedOn = heirs().get(ridOf(id));
@@ -525,7 +538,6 @@ export function languagePage(id: string): LanguagePage | null {
 		example,
 		compares,
 		values: ranked,
-		closest: ranked.slice(0, CLOSEST).map(([id, value]) => ({ id, name: names.get(id)!, value })),
-		old
+		closest: ranked.slice(0, CLOSEST).map(([id, value]) => ({ id, name: names.get(id)!, value }))
 	};
 }

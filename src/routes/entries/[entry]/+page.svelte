@@ -147,7 +147,7 @@
 	<div class="folds">
 		{#if remarks.length}<WordNotes id={entry.id} {remarks} />{/if}
 		{#if view && written.length > 1}
-			<Fold title="Old texts" n={written.length} words={written.map(({ word = '' }) => word)} lazy>
+			<Fold title="Old texts" n={written.length} words={written.flatMap(({ word = '' }) => word.split(', '))} lazy>
 				<Timeline items={written} {today} />
 				<p class="muted">By the earliest text that a dictionary cites, or else by the usual dates of the language, which are rough.</p>
 			</Fold>
@@ -179,12 +179,6 @@
 		from {
 			opacity: 0;
 		}
-	}
-	.folds {
-		margin-top: 1rem;
-	}
-	.folds > :global(.fold:first-child) {
-		border-top: 1px solid var(--border);
 	}
 	.relatives > header {
 		display: flex;

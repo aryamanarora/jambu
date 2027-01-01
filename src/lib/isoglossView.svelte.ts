@@ -22,7 +22,7 @@ import {
 	type Feature,
 	type PackedComparison
 } from './isoglosses';
-import { readPlaced, shadesOf } from './language';
+import { shadesOf } from './language';
 import { bordersFor } from './mapPaint';
 import { once } from './once';
 import { packedFile, pageFile } from './pageFiles';
@@ -264,13 +264,6 @@ export class IsoglossView implements Searched<IsoglossSearch, Place> {
 	groups = $derived(this.feature ? this.groupsOf(this.feature) : []);
 	groupsOf(feature: Feature) {
 		return groupsOf(feature, this.onMap.map(({ place }) => place));
-	}
-
-	/** The page of a language with its words in which this became of the sound. */
-	wordsWith(language: string, outcome: number): string {
-		const { sound, at } = readPlaced(this.feature!.name);
-		const query = new URLSearchParams({ sound, ...(at ? { at: String(at) } : {}), now: this.feature!.outcomes[outcome].word });
-		return `${base}/languages/${encodeURIComponent(language)}?${query}`;
 	}
 
 	#neighbours = $derived(bordersFor(this.onMap).map(({ between }) => between));
