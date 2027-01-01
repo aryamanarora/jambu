@@ -23,9 +23,12 @@ export type OldSpelling = (word: string, read?: Record<string, string>) => (Pick
 const same = (a: string, b: string) => a.normalize('NFD') === b.normalize('NFD');
 const tagged = (e: Entry, tag: string) => e.tags.split(' ').includes(tag);
 
-/** An old word, or null where the dictionary has an entry without one that the laws can read. */
+/**
+ * An old word, or null where the dictionary has an entry without one that the laws can read. An entry
+ * that is `not-reconstructed` only has the word of one of its languages at its head.
+ */
 export function headOf(e: Entry, spell: OldSpelling, read?: Record<string, string>): Head | null {
-	const old = /^[*?\s]*$/.test(e.word) ? null : spell(e.word, read);
+	const old = /^[*?\s]*$/.test(e.word) || tagged(e, 'not-reconstructed') ? null : spell(e.word, read);
 	return old && { id: e.id, stem: false, star: e.word.startsWith('*'), ...old, source: same(e.word, old.form) ? '' : e.word, gloss: e.gloss.replace(/^[;,\s]+/, '') };
 }
 
