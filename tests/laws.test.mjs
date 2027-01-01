@@ -108,6 +108,7 @@ const FILE = `%lang Pa = mia pali
 %lang H = mia nia central
 %book Pischel = R. Pischel, Grammatik der Prakrit-Sprachen (1900) | https://scans.org/pischel/{}/up | 199=n148 201=145 p13=n12
 %book Bloch = J. Bloch, La formation de la langue marathe
+%book Masica = C. P. Masica, The Indo-Aryan Languages (1991) | https://doi.org/10.1/x
 %stage mia | Old to Middle Indo-Aryan | about 600 BCE to 1 CE
 
 ## accent-loss | The accent is lost | mia
@@ -160,7 +161,8 @@ test('a reference leads to the page of the scan, where the file knows it', () =>
 	const shown = (ref) => pieces(ref, books).map(({ text, title, href }) => `${text.replace('\u00a0', ' ')}${title ? '*' : ''}${href ? `<${href}>` : ''}`).join('');
 	assert.equal(shown('Pischel § 199–200, 203; Bloch § 150'), 'Pischel § *199–200*<https://scans.org/pischel/n148/up>, *203*; Bloch § *150*');
 	assert.equal(shown('Pischel p. 13–17'), 'Pischel p. *13–17*<https://scans.org/pischel/n12/up>');
-	assert.equal(shown('Masica 1991, p. 188; Bloch'), 'Masica 1991, p. 188; Bloch*');
+	assert.equal(shown('Turner 1966, p. 188; Bloch'), 'Turner 1966, p. 188; Bloch*');
+	assert.equal(shown('Masica p. 188, 190'), 'Masica p. *188*<https://doi.org/10.1/x>, *190*<https://doi.org/10.1/x>', 'an address without a page leads to the whole work');
 	assert.deepEqual(pieces('', books), []);
 });
 
