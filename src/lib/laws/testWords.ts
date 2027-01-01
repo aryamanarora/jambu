@@ -29,6 +29,12 @@ export function headOf(e: Entry, spell: OldSpelling, read?: Record<string, strin
 	return old && { id: e.id, stem: false, ...old, source: same(e.word, old.form) ? '' : e.word, gloss: e.gloss.replace(/^[;,\s]+/, ''), star: e.word.startsWith('*') };
 }
 
+const [byNumber, byLetter] = [{ numeric: true }, { ignorePunctuation: true }].map((how) => new Intl.Collator('en', how));
+const numbered = (h: Head) => !h.id.startsWith('f_');
+/** Old words as their dictionary numbers them, Turner's or the DEDR, and by the alphabet where they have no number. */
+export const inOrder = (a: Head, b: Head) =>
+	+numbered(b) - +numbered(a) || (numbered(a) ? byNumber.compare(a.id, b.id) : byLetter.compare(a.form, b.form));
+
 /** The language under which the dictionary has the words. */
 export const languageOf = (l: Pick<LanguageInfo, 'id' | 'dialect'>) => l.dialect?.of ?? l.id;
 

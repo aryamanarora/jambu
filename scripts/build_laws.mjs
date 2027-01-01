@@ -26,7 +26,7 @@ import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
-import { headOf, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
+import { headOf, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
 import { account, packVerdict } from '../src/lib/laws/verdict.ts';
 
 /** Laws ready to run, and what is wrong with them. */
@@ -107,7 +107,7 @@ async function main(laws, site, out) {
 		if (open) console.log(`${info.id}: ${open} old words have no row in ${info.read} and are read as the laws fit them best`);
 		if (unread.length) console.log(`${info.id}: ${unread.length} rows of ${info.read} are about another form than the entry has now: ${unread.slice(0, 20).join(', ')}`);
 		const tested = await Promise.all(info.languages.map(({ id }) => inWorker({ family: info.id, text, lang: id, words: words.get(id) })));
-		const heads = [...new Set([...words.values()].flat().map((w) => w.head))].sort((a, b) => a.rid - b.rid);
+		const heads = [...new Set([...words.values()].flat().map((w) => w.head))].sort((a, b) => a.place - b.place);
 		const at = new Map(heads.map((h, i) => [h, i]));
 		const written = [
 			['laws.txt', text],
@@ -203,9 +203,10 @@ async function openDictionary(path) {
 					if (head) unread.delete(e.id);
 					else if (info.branches && e.word.startsWith('*') && waysToRead(e.word, []).length) open.set((head = headOf(e, () => ({ form: '' }))), []);
 					else continue;
-					heads.set(r.rid, Object.assign(head, { rid: r.rid }, old === info.old ? {} : { from: name }));
+					heads.set(r.rid, Object.assign(head, old === info.old ? {} : { from: name }));
 				}
 			}
+			[...heads.values()].sort(inOrder).forEach((head, i) => (head.place = i));
 			const [inherited, variants] = [REL_REFLEX, REL_VARIANT].map((relation) => wordsWhere(`c.lang_rid = ? AND c.flags & ${RELATION} = ${relation}`));
 			for (const id of info.through ?? [])
 				for (const r of inherited.all(languages.get(id)?.rowid)) if (heads.has(r.origin)) heads.set(r.rid, heads.get(r.origin));
@@ -232,7 +233,7 @@ async function openDictionary(path) {
 					found.get(id).push(word);
 					open.get(head)?.push([id, word]);
 				}
-				found.set(id, merge(found.get(id)).sort((a, b) => a.head.rid - b.head.rid || (a.form < b.form ? -1 : 1)));
+				found.set(id, merge(found.get(id)).sort((a, b) => a.head.place - b.head.place || (a.form < b.form ? -1 : 1)));
 			}
 			decide(info, text, open);
 			return { words: found, noted, unread: [...unread], open: [...open.values()].filter((words) => words.length).length };

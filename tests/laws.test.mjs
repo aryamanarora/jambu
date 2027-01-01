@@ -25,6 +25,7 @@ import { lawsOf, oddOf, parseFile, run, writeLaw } from '../src/lib/laws/laws.ts
 import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
+import { inOrder } from '../src/lib/laws/testWords.ts';
 import { account, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
@@ -528,6 +529,12 @@ test('a dialect is tested like a language, on its own words of the dictionary', 
 	assert.deepEqual(await rows('Berger-HZ'), [['hz_alight', '', 'bō̌', 'bō̌', true], ['hz_brother', '-̇ʦ̣o', 'ʦ̣o', 'ʦ̣o', true], ['hz_name', '', 'ík', 'ík', true]]);
 	assert.deepEqual(await rows('Berger-NG'), [['hz_brother', '-̇ʦ̣o', 'ʦ̣o', 'ʦ̣o', true], ['ng_name', '', 'yík', 'ík', false]], 'also where the dictionary has the word as a variant of another dialect’s');
 	assert.deepEqual(await rows('Berger-YS'), [['ys_alight', 'waú man-', 'waú', 'baú', false], ['ys_name', '', 'yék', 'yék', true]]);
+});
+
+test('old words stand as their dictionary numbers them, the others by the alphabet', () => {
+	const old = { f_1: '-yúhar', f_2: 'acás', f_3: '*áltʰar', '1347-2': '*āriya', 14024: 'hásta', 1347: 'ā́rya', '9a': 'akarmán' };
+	const sorted = Object.entries(old).map(([id, form]) => ({ id, form })).sort(inOrder);
+	assert.deepEqual(sorted.map((h) => h.form), ['akarmán', 'ā́rya', '*āriya', 'hásta', 'acás', '*áltʰar', '-yúhar']);
 });
 
 test('a family is left out as long as the tables have no old words for it', () => {
