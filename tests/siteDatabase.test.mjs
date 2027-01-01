@@ -71,9 +71,13 @@ link('h_everyhouse', '1', 'derived');
 word('h_lord', 'H', 'gharpati', 'householder'); // has an origin of its own, so not a derivative
 link('h_lord', '3', 'reflex');
 link('h_lord', '1', 'component', 1);
-word('p_doubtful', 'P', 'garāṁ', 'village'); // only an alternative says it is formed from 1
+word('p_doubtful', 'P', 'garāṁ', 'village', { Status: 'unlinked' }); // only an alternative says it is formed from 1
 link('p_doubtful', '1', 'derived', '', 2);
 word('h_building', 'H', 'makān', 'house (building)', { Status: 'unlinked' });
+word('h_owner', 'H', 'makāndār', 'landlord', { Status: 'unlinked' }); // linked to no older word, but to that one
+link('h_owner', 'h_building', 'derived');
+word('h_owner2', 'H', 'makāndārin', 'landlady');
+link('h_owner2', 'h_owner', 'variant');
 word('ii_run', 'Indo-ir', '*dram-', 'to run', entry); // both dictionaries below keep their headword
 word('s_run', 'Indo-Aryan', '√dram', 'run', { ...entry, Etymology: '<b>√dram</b> ‘run’' });
 link('s_run', 'ii_run', 'reflex');
@@ -407,10 +411,15 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		assert.ok(words.every((w) => w.loan === page.kinds[w.kind].loan));
 		assert.deepEqual(old, id === 'P' || id === 'H' ? { id: 'Indo-Aryan', name: 'Sanskrit' } : null);
 		assert.equal(page.old, null, 'a handful of old sounds makes no table');
-		if (id !== 'P') continue;
-		assert.deepEqual([page.time, page.dialects.map((d) => [d.name, d.words])], [0, [['Ludhiana', current.filter((f) => tagsOf(f)[0].startsWith('dialect:')).length]]]);
 		const found = (spelling) => words.find((w) => w.word === spelling);
 		const kindOf = (spelling) => page.kinds[found(spelling).kind];
+		if (id === 'H') {
+			assert.deepEqual(page.kinds.slice(-2).map(({ name, loan, words }) => [name, loan, words]), [['Built from other words', false, 3], ['Not linked yet', false, 1]]);
+			const built = ['gharghar', 'makāndār', 'makāndārin']; // a word that is built from others does not count as one of theirs
+			assert.deepEqual(built.map((word) => [kindOf(word).name, found(word).older]), built.map(() => ['Built from other words', null]));
+		}
+		if (id !== 'P') continue;
+		assert.deepEqual([page.time, page.dialects.map((d) => [d.name, d.words])], [0, [['Ludhiana', current.filter((f) => tagsOf(f)[0].startsWith('dialect:')).length]]]);
 		assert.deepEqual([kindOf('gharu').name, kindOf('gharu').loan], ['Sanskrit, in the Rigveda', false]);
 		assert.deepEqual([kindOf('makān-ghar').name, kindOf('makān-ghar').loan, found('makān-ghar').older.word], ['Loans from Indo-Aryan', true, 'ghar']);
 		assert.deepEqual(found('gharu').sounds, { from: found('gharu').older, pairs: steps.map(([from, to]) => [from, to]) });
@@ -468,12 +477,15 @@ test('the finished lists of headwords, words and sources have what the tables ha
 	assert.deepEqual(sources.map(({ id, words }) => [id, words]), [...['CDIAL', 'survey', 'dedr']].map((id) => [id, idsWhere((f) => cites(f, id)).length]).sort((a, b) => b[1] - a[1]));
 	const spoken = (source) => countBy(current.filter((f) => cites(f, source)), (f) => f.Language_ID);
 	const all = server.sourcesPage();
+	const counted = new Map(new Database(join(folder, 'site.db'), { readonly: true }).prepare('SELECT id, unetymologised_count FROM "references"').raw().all());
 	for (const { id, words, languages, entered } of all.sources) {
 		assert.deepEqual(Object.fromEntries(languages.map(([place, n]) => [all.languages[place].id, n])), { ...spoken(id) });
 		assert.equal(words, idsWhere((f) => cites(f, id)).length);
 		assert.equal(entered, words ? 2 : 3);
 		const one = server.sourcePage(id);
 		assert.deepEqual([one.total, one.of], [words, id]);
+		const open = idsWhere((f) => cites(f, id) && hasNoLink(f)).length;
+		assert.deepEqual([one.unlinked, counted.get(id)], [open, open], `words of ${id} that are linked to nothing`);
 		assert.deepEqual(Object.fromEntries(one.languages.map(({ id, words }) => [id, words])), { ...spoken(id) });
 		assert.equal(one.placeless, id === 'dedr', 'only a reconstructed language');
 	}
@@ -495,6 +507,8 @@ const heirsBelow = (id) => (heirs.get(id) ?? []).flatMap((f) => [f, ...heirsBelo
 const heirsAbroad = (f) => heirsBelow(f.ID).filter((heir) => heir.Language_ID !== f.Language_ID);
 const tagsOf = (f) => (f.Tags ?? '').split(' ');
 const isHeadword = (f) => (!parent.has(f.ID) && f.Status !== 'unlinked') || ['s_run', 'i_run'].includes(f.ID);
+const isBuilt = (f) => edges.some((e) => e.Child_ID === f.ID && e.Rank === 1 && ['component', 'derived'].includes(e.Kind));
+const hasNoLink = (f) => f.Status === 'unlinked' && !isBuilt(f);
 const countBy = (list, key) => Object.fromEntries(Object.entries(Object.groupBy(list, key)).map(([name, rows]) => [name, rows.length]));
 const cites = (f, source) => (f.Source ?? '').split(';').some((s) => s.split('[')[0] === source);
 
@@ -538,7 +552,7 @@ test('lists', async () => {
 	assert.deepEqual((await wholeList('reflexes', {}, { referenceId: 'survey' })).sort(), idsWhere((f) => cites(f, 'survey')));
 	assert.deepEqual((await wholeList('reflexes', { origin_lang: 'Pk' })).sort(), idsWhere((f) => f.Language_ID === 'Pk'));
 	assert.deepEqual((await wholeList('reflexes', { tags: 'm pl' })).sort(), idsWhere((f) => ['m', 'pl'].every((t) => tagsOf(f).includes(t))));
-	assert.deepEqual((await wholeList('reflexes', { unetymologised: true })).sort(), idsWhere((f) => f.Status === 'unlinked'));
+	assert.deepEqual((await wholeList('reflexes', { unetymologised: true })).sort(), idsWhere(hasNoLink));
 	assert.deepEqual(
 		(await wholeList('reflexes', { source: 'S1990', gloss: 'fire', origin_lang: 'H' })).sort(),
 		idsWhere((f) => cites(f, 'survey') && f.Gloss.includes('fire') && f.Language_ID === 'H')
@@ -604,7 +618,9 @@ test('words are found by the parts of their entries', async () => {
 	await finds({ from: 'grha' }, (f) => parent.has(f.ID) && spelledLike('grha')(byId.get(parent.get(f.ID))));
 	await finds({ from: 'Proto-Dravidian' }, (f) => byId.get(parent.get(f.ID))?.Language_ID === 'PDr');
 	await finds({ kind: 'old' }, isHeadword);
-	await finds({ kind: 'unlinked' }, (f) => f.Status === 'unlinked');
+	await finds({ kind: 'built' }, isBuilt);
+	await finds({ kind: 'unlinked' }, hasNoLink);
+	for (const kind of ['built', 'unlinked']) for (const { id, built } of (await find({ kind })).rows) assert.equal(built, kind === 'built' ? 1 : 0, id);
 	await finds({ kind: 'borrowed' }, (f) => borrowed.has(f.ID));
 	await finds({ kind: 'inherited' }, (f) => inherited.has(f.ID));
 	await finds({ note: 'see fire' }, (f) => startsWord('see fire')(f.Description ?? ''));

@@ -34,6 +34,8 @@
 					class="muted">‘{@html safe(origin.gloss)}’</span
 				>{/if}
 		</div>
+	{:else if word.built}
+		<div class="muted">built from other words</div>
 	{/if}
 	<div class="muted">
 		{#each word.references ?? [] as reference, i (reference.id)}{i ? ', ' : ''}<ReferenceLink {reference} />{#if reference.locator}{' '}{reference.locator}{/if}{/each}

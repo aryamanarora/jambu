@@ -49,8 +49,8 @@ differences between sorted values, zigzag marks a signed first value):
   gloss_words, note_words   every word in the meanings and in the notes, in alphabetical order. A
              word is whatever stands between ASCII spaces and punctuation, as written
   gloss_lex, note_lex   the rids whose meaning or note has a word, like lang_lex (owner = the word)
-  lang_stats  per language: its tags, its sources and the languages its words come from (both with
-             counts)
+  lang_stats  per language: how many words it has and how many of them are linked to nothing, its tags,
+             its sources and the languages its words come from (both with counts)
   ref_stats   per source: how many words cite it, and the languages they belong to
   texts      key → the texts of a word: kind, format, content (or the key of the text it repeats),
              and the citation it belongs to: `cite` is an index into the word's own refs; ref_rid +
@@ -108,6 +108,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compact_db import (  # noqa: E402
+    FLAG_BUILT,
     FLAG_ENTRY,
     FLAG_LOAN_SOURCE,
     FLAG_OCR,
@@ -559,7 +560,7 @@ def build(source: str, target: str) -> None:
             lex_of[lang_rid].append(rid)
             if tagset is not None:
                 lang_tagsets[lang_rid].setdefault(tagset)
-            if flags & 7 == REL_UNLINKED:
+            if flags & (7 | FLAG_BUILT) == REL_UNLINKED:
                 lang_unlinked[lang_rid] += 1
         origin = rid_of[origin] if origin is not None else None
         etymon = rid_of[etymon] if etymon is not None else None

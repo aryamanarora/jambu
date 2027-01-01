@@ -362,7 +362,11 @@ report('cited texts');
 		same(0, all(now, `SELECT COUNT(*) FROM ${table} h JOIN lem l ON l.rid = h.rid WHERE ${differ}`)[0][0], () => `rows of ${table} that differ from their word`);
 	}
 	for (const [ref, forms] of each(now, 'SELECT ref_rid, forms FROM ref_stats')) same(wordsOfSource.get(newRef.get(ref))?.length, forms, () => `total of ${newRef.get(ref)}`);
-	for (const [lang, forms] of each(now, 'SELECT lang_rid, forms FROM lang_stats')) same(wordsOfLanguage.get(lang)?.length, forms, () => `total of language ${lang}`);
+	const open = (rid) => (brief[rid][6] & site.ANY_LINK) === site.REL_UNLINKED;
+	for (const [lang, forms, unlinked] of each(now, 'SELECT lang_rid, forms, unlinked FROM lang_stats')) {
+		same(wordsOfLanguage.get(lang)?.length, forms, () => `total of language ${lang}`);
+		same(wordsOfLanguage.get(lang)?.filter(open).length, unlinked, () => `words of language ${lang} that are linked to nothing`);
+	}
 	for (const table of ['languages', 'dialects', 'mask_clades', 'text_kinds', 'text_formats', 'references']) {
 		const names = all(old, `SELECT name FROM pragma_table_info('${table}') WHERE name != 'lex'`).map(([name]) => `"${name}"`).join(', ');
 		const rows = (db) => all(db, `SELECT ${names} FROM "${table}"`).map((row) => JSON.stringify(row)).sort();

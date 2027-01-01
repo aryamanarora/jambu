@@ -37,6 +37,7 @@ import type { Link, WordOrder, WordSearch, WordTally } from './wordSearch';
 import {
 	aliasKey,
 	aliasLookup,
+	ANY_LINK,
 	citationsOf,
 	hydrateLem,
 	LEM_COLUMNS,
@@ -45,6 +46,7 @@ import {
 	readPairs,
 	readVarints,
 	COUNT_STEP,
+	FLAG_BUILT,
 	FLAG_ENTRY,
 	FLAG_LOAN_SOURCE,
 	FLAG_OCR,
@@ -549,6 +551,7 @@ function sortOrder(params: ListParams): Order | undefined {
 }
 
 const flagged = (flag: number): Filter => ({ number: 'flags', mask: flag, in: [flag] });
+const LINKED_TO_NOTHING: Filter = { number: 'flags', mask: ANY_LINK, in: [REL_UNLINKED] };
 const contains = (column: string, needle: string, relaxed: boolean): Filter => ({
 	text: column,
 	contains: needle,
@@ -657,7 +660,7 @@ async function filtersOf(p: ListParams, mode: Mode): Promise<Filter[]> {
 		);
 	if (p.etymon_langs?.trim())
 		filters.push(originIs(inLanguages(p.etymon_langs.split(',').map(languageRid))));
-	if (p.unetymologised) filters.push({ number: 'flags', mask: RELATION, in: [REL_UNLINKED] });
+	if (p.unetymologised) filters.push(LINKED_TO_NOTHING);
 	if (p.dialect?.trim()) filters.push(await tagged(p.dialect.trim()));
 	const origin = typed(p.origin);
 	if (origin) filters.push(originIs(contains('word', origin, relaxed)));
@@ -852,7 +855,8 @@ async function linkedAs(link: Link): Promise<Filter> {
 	const relation = (relation: number): Filter => ({ number: 'flags', mask: RELATION, in: [relation] });
 	if (link === 'old') return flagged(FLAG_ENTRY);
 	if (link === 'lent') return flagged(FLAG_LOAN_SOURCE);
-	if (link === 'unlinked') return relation(REL_UNLINKED);
+	if (link === 'built') return flagged(FLAG_BUILT);
+	if (link === 'unlinked') return LINKED_TO_NOTHING;
 	const loans = await tagsWhere(isLoanTag);
 	return link === 'borrowed' ? { any: [relation(REL_BORROWED), loans] } : { all: [relation(REL_REFLEX), { not: loans }] };
 }

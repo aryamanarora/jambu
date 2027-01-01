@@ -33,7 +33,7 @@ export interface SourcesPage {
 export interface SourcePage extends WordsPage {
 	source: Reference;
 	name: string;
-	/** how many of its words are not linked to an older word yet */
+	/** how many of its words are not linked to any other word yet */
 	unlinked: number;
 	/** how many words that do not cite it have an article from it all the same */
 	articles: number;

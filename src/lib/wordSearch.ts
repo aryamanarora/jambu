@@ -4,11 +4,12 @@ const NOTHING = { word: '', meaning: '', language: '', from: '', kind: '', note:
 export type WordSearch = typeof NOTHING;
 export const NO_SEARCH: Readonly<WordSearch> = NOTHING;
 
-/** How a word is linked to an older one. */
+/** How a word is linked to an older one, or to the words that it is built from. */
 export const LINKS = {
 	inherited: 'Inherited',
 	borrowed: 'Borrowed',
 	old: 'An old word itself',
+	built: 'Built from other words',
 	unlinked: 'Not linked yet',
 	lent: 'Borrowed by others'
 };

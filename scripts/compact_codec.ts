@@ -259,6 +259,8 @@ export const FLAG_HAS_ALT = 64;
 /** A node shown in the Entries list. This is intentionally independent of origin_rid: a source
  * dictionary headword remains a headword after it gains an accepted external ancestor. */
 export const FLAG_ENTRY = 128;
+/** Has word-formation edges: a compound or a derived word. */
+export const FLAG_BUILT = 256;
 export const REL_NONE = 0,
 	REL_REFLEX = 1,
 	REL_VARIANT = 2,

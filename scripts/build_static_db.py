@@ -123,7 +123,8 @@ def build_base_schema(con: sqlite3.Connection) -> None:
         -- Only that of a reconstruction is kept, in its notes (see note_spelling).
         -- origin_lemma_id = the rank-1 (accepted) edge target: the actual variant target for
         -- variants, the loan source for borrowed forms. etymon_id = the attestation-tree root.
-        -- relation = the rank-1 edge kind, or 'unlinked' for unetymologised imports.
+        -- relation = the rank-1 edge kind, or 'unlinked' for words without such an edge, among them
+        -- compounds and derived words, whose links to other words are in the table edges.
         CREATE TABLE lemmas (
             id TEXT PRIMARY KEY, word TEXT, gloss TEXT, native TEXT, phonemic TEXT,
             notes TEXT, clades TEXT, cognateset TEXT, "order" INTEGER, language_id TEXT,
@@ -745,10 +746,14 @@ def load_lemmas(
         text_rows,
     )
     # One pass over the citations and one over the words, instead of one for each source and language.
+    # A compound or a derived word is linked to the words that it is built from.
+    con.execute("CREATE TEMP TABLE built (id TEXT PRIMARY KEY) WITHOUT ROWID")
+    con.executemany("INSERT INTO built VALUES (?)", ((child,) for child in derivation))
     con.execute(
         """
         CREATE TEMP TABLE reference_words AS
-        SELECT reference_rid AS rid, COUNT(*) AS words, SUM(l.relation IS 'unlinked') AS unlinked
+        SELECT reference_rid AS rid, COUNT(*) AS words,
+               SUM(l.relation IS 'unlinked' AND l.id NOT IN (SELECT id FROM built)) AS unlinked
         FROM (SELECT reference_rid, lemma_rid FROM lemma_reference
               UNION SELECT reference_rid, lemma_rid FROM lemma_text) cited
         JOIN lemmas l ON l.rowid = cited.lemma_rid
@@ -761,6 +766,7 @@ def load_lemmas(
             f'COALESCE((SELECT {value} FROM reference_words WHERE rid = "references".rowid), 0)'
         )
     con.execute("DROP TABLE reference_words")
+    con.execute("DROP TABLE built")
     words = dict(con.execute("SELECT language_id, COUNT(*) FROM lemmas GROUP BY language_id"))
     con.executemany(
         "UPDATE languages SET lemma_count = ? WHERE id = ?",

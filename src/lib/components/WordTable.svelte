@@ -71,7 +71,7 @@
 							<EntryNumber id={old.id} />
 							{#if old.reflex_count}<span class="size muted">{descendants(old)}</span>{/if}
 						{:else}
-							<span class="muted">Not linked to an older word yet</span>
+							<span class="muted">Not linked to an older word</span>
 						{/if}
 					</th>
 				</tr>
@@ -80,7 +80,8 @@
 				<tr>
 					{#if !alike}<td class="language">{word.language?.name}</td>{/if}
 					<td class="word">
-						{#if isLoan(word)}<span class="mark" title="a loan">←</span>{/if}<a href="{base}/entries/{word.id}"
+						{#if isLoan(word)}<span class="mark" title="a loan">←</span>{/if}{#if word.built}<span class="mark" title="built from other words">+</span
+							>{/if}<a href="{base}/entries/{word.id}"
 							><FormWord word={word.word || '…'} references={of ? [] : word.references} highlight={typed.word} relaxed /></a
 						>
 						{#if word.native}<span class="muted">{word.native}</span>{/if}
