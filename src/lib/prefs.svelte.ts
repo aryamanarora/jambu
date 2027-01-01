@@ -20,12 +20,29 @@ const KEY = 'jambu-favorites';
 let items = $state<FavToken[]>([]);
 let loaded = false;
 
+/** The parts of a page that the reader keeps open, by their titles: see Fold.svelte. */
+const OPEN = 'jambu-open';
+let kept = $state.raw<string[]>([]);
+export const folds = {
+	open: (title: string): boolean => kept.includes(title),
+	keep(title: string, open: boolean): void {
+		if (kept.includes(title) === open) return;
+		kept = open ? [...kept, title] : kept.filter((other) => other !== title);
+		try {
+			localStorage.setItem(OPEN, JSON.stringify(kept));
+		} catch {
+			/* ignore quota / disabled storage */
+		}
+	}
+};
+
 export function loadFavorites(): void {
 	if (loaded || !browser) return;
 	loaded = true;
 	try {
 		const raw = localStorage.getItem(KEY);
 		if (raw) items = JSON.parse(raw);
+		kept = JSON.parse(localStorage.getItem(OPEN) ?? '[]');
 	} catch {
 		/* ignore malformed storage */
 	}

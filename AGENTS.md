@@ -141,7 +141,7 @@ add up what something new takes on all pages of its kind.
 
 ## Sound laws
 
-- `/laws` and the derivation on a word page (`Derivation.svelte`) run the same laws on the same words:
+- `/laws` and the sound changes on a word page (`lawsOf` in `src/lib/wordLaws.ts`) run the same laws on the same words:
   `src/lib/laws/testWords.ts` decides for both which words are tested and how they are spelled.
 - A law has no exceptions and knows only sounds. Never let it ask for a word, a meaning or a source.
   What is irregular belongs after `%irregular` or into `exceptions.csv`, in the folder `sound_laws/` of
@@ -184,11 +184,16 @@ add up what something new takes on all pages of its kind.
   section form, a reflex, or a borrowed form (ancestry chain + its own alignment + its children).
   `/reflexes/[id]` is a **308 redirect** to `/entries/[id]`; don't add logic to the reflex route.
 - Children of a node = `origin_lemma_id = ? AND relation IN ('reflex','borrowed')`.
-- Its page is a row of components that each show nothing if they have nothing: `WordHead`, `FamilyMap`,
-  `Timeline`, `Derivation` (by the sound laws), `FamilyMeanings`, `FamilyWords`, `BuiltWords`, `WordNotes`,
-  `WordSources`. What scholars say (`WordNotes`) stands beside the map as far as there is room, and the longer
-  texts and the scans below (`besideMap` in `scholars.ts`). What a visitor chooses is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`),
-  so that the letters of the headword, the map and the lists always agree.
+- Its page is a row of components that each show nothing if they have nothing. First the word itself
+  (`WordHead`) and the map (`FamilyMap`), whose key is the only list of the meanings. Then what only some
+  readers need, each a closed line (`Fold`): what scholars say (`WordNotes`), the old texts (`Timeline`),
+  the words built from it (`BuiltWords`) and the sources (`WordSources`). Then all words that come from it
+  (`FamilyWords`), open, and in the same place, by one switch, their sound changes (`SoundChanges`: what the
+  sound laws make of the old word, and every word sound by sound). A word that nothing comes from has the
+  map of its relatives, and the laws that lead to it in a closed line (`Derivation`).
+- What a visitor chooses there is kept in one place, `FamilyView` (`src/lib/familyView.svelte.ts`), so that
+  the letters of the headword, the map and the lists always agree. Which lines are open, and the switch, go
+  on to the next page (`folds` in `prefs.svelte.ts`).
 - **Page of a language.** `src/lib/server/languages.ts` collects it when the site is built. A small part is
   written into the page, and all words are one packed file (`words.bin`, 35 MB for all languages
   together). `LanguageView` (`src/lib/languageView.svelte.ts`) keeps what a visitor chooses, for the map,
@@ -292,6 +297,9 @@ Tags have no copy here: `vite.config.ts` builds their names and groups into the 
 - No text under 12px, no labels in capitals, no shadows except below an open menu, and no badges:
   tags and sources are plain text. The number of an entry stands beside its word only if a printed
   dictionary gave it (`EntryNumber.svelte`).
+- A page says each thing once. What most readers come for is open, set further in than the lines around it
+  and with room between its groups. What only some need is one line that opens on a tap (`Fold.svelte`),
+  with a few words of what is in it. Two views of the same data share one place and a switch.
 - `SiteNav.svelte` holds the pages of the top line and the More menu, `Find.svelte` the search box
   of every page (what it finds comes from `src/lib/suggest.ts`).
 - A search inside a page stands apart from its contents, in a strip with one field for each part of

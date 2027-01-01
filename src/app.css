@@ -326,16 +326,6 @@ code {
 	/* all of the window below the title, but no taller than South Asia is at this width */
 	height: clamp(460px, 100dvh - 258px, 82vw);
 }
-/* above the key, on the page of a word: what scholars say about it, in lines of a length for reading */
-.map-spread.noted {
-	grid-template: auto 1fr / minmax(0, 1fr) clamp(288px, 27vw, 440px);
-}
-.map-spread.noted > .map-plate {
-	grid-area: 1 / 1 / span 2;
-}
-.map-notes {
-	padding-bottom: 1rem;
-}
 /* of few words: lower, or as tall as what stands beside it */
 .map-plate.small {
 	align-self: stretch;
@@ -344,7 +334,6 @@ code {
 	max-height: clamp(460px, 100dvh - 258px, 82vw);
 }
 .map-key h2,
-.map-notes h2,
 .index-columns h3 {
 	margin: 0;
 	color: var(--accent);
@@ -520,12 +509,12 @@ code {
 }
 
 @media (min-width: 1500px) {
-	.map-spread:not(.noted) {
+	.map-spread {
 		grid-template-columns: minmax(0, 1fr) 350px;
 	}
 }
 @media (max-width: 1100px) {
-	.map-spread:not(.noted) {
+	.map-spread {
 		grid-template-columns: minmax(0, 1fr) 240px;
 	}
 }
@@ -541,9 +530,6 @@ code {
 		columns: 2;
 		column-gap: 36px;
 		padding: 0.9rem var(--side) 0;
-	}
-	.map-notes {
-		padding: 0.5rem var(--side) 1rem;
 	}
 }
 @media (max-width: 760px) {

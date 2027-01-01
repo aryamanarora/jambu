@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The map on the page of a word: what each language has made of it, in the colour of its meaning
 	// or of what became of one of its sounds.
-	import type { Snippet } from 'svelte';
 	import { base } from '$app/paths';
 	import { COLOURS, groupColours } from '$lib/branches';
 	import { around } from '$lib/family';
@@ -12,7 +11,6 @@
 		view,
 		head,
 		own,
-		notes,
 		onopen
 	}: {
 		view: FamilyView;
@@ -20,8 +18,6 @@
 		head: string;
 		/** the language of the word that the page is about, if that is one of them */
 		own?: string;
-		/** what scholars say about the word, where it has room beside the map */
-		notes?: Snippet;
 		/** asks for all the words of a place, beside this element */
 		onopen: (spot: Spot, anchor: HTMLElement) => void;
 	} = $props();
@@ -63,8 +59,7 @@
 	{#if value}<span class="word-text">{value}</span>{:else}<em>lost</em>{/if}
 {/snippet}
 
-<div class="map-spread" class:noted={notes}>
-	{@render notes?.()}
+<div class="map-spread">
 	<div class="map-plate" class:small={marks.length < 5}>
 		<AreaMap
 			{marks}
@@ -91,12 +86,12 @@
 	<div class="map-key">
 		{#if view.aligned}
 			<p class="choice" role="group" aria-label="What the colours stand for">
-				<button aria-pressed={view.by === 'meaning'} onclick={() => view.colourBy('meaning')}>Meaning</button>
+				<button aria-pressed={view.by === 'meaning'} onclick={() => view.colourBy('meaning')}>Meaning today</button>
 				<button aria-pressed={view.by === 'sound'} onclick={() => view.colourBy('sound')}>Sound</button>
 			</p>
 		{/if}
 		{#if view.by === 'meaning'}
-			<h2>What it means today</h2>
+			{#if !view.aligned}<h2>Meaning today</h2>{/if}
 		{:else}
 			<h2>What became of the sound <span class="word-text">{seg}</span></h2>
 			<p class="sounds" role="group" aria-label="The sounds of {head}">
@@ -122,14 +117,13 @@
 			<button class="all" onclick={() => (all = true)}>and {view.groups.length - listed.length} more</button>
 		{/if}
 		{#if view.chosen !== null}<button class="all" onclick={() => (view.chosen = null)}>Show all</button>{/if}
-		<p class="note">
-			Counted in languages of today. Choose a language for all its words and their sources.
-			{#if dialects}
+		{#if dialects}
+			<p class="note">
 				<button class="all" aria-pressed={view.withDialects} onclick={() => (view.withDialects = !view.withDialects)}
 					>{view.withDialects ? 'Without the dialects' : dialects === 1 ? 'Show its dialect too' : `Show ${dialects} dialects too`}</button
 				>
-			{/if}
-		</p>
+			</p>
+		{/if}
 	</div>
 </div>
 

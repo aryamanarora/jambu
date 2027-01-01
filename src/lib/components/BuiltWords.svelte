@@ -3,6 +3,7 @@
 	import { base } from '$app/paths';
 	import { openingMeaning, striptags } from '$lib/render';
 	import type { DerivedNode } from '$lib/query';
+	import Fold from './Fold.svelte';
 	import FormWord from './FormWord.svelte';
 
 	let { words }: { words: DerivedNode[] } = $props();
@@ -30,16 +31,13 @@
 	</div>
 {/snippet}
 
-<section class="map-below">
-	<header>
-		<h2>Built from this word</h2>
-		<p class="muted">{total === 1 ? '1 word' : `${total} words`}, with the number of languages that have it today or had it later.</p>
-	</header>
+<Fold title="Built from this word" n={total} words={words.slice(0, 12).map(({ word }) => striptags(word))}>
 	<div class="index-columns">
 		{#each listed as word (word.id)}{@render line(word)}{/each}
 	</div>
 	{#if listed.length < words.length}<button onclick={() => (all = true)}>Show all {total}</button>{/if}
-</section>
+	<p class="muted">The number behind a word is that of the languages that have it today or had it later.</p>
+</Fold>
 
 <style>
 	.index-columns {

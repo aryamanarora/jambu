@@ -1,7 +1,9 @@
 <script lang="ts">
-	// What the sound laws make of a word, on its own page: of an old word with all its descendants, or
-	// of a descendant beside its relatives. Loads once the reader comes near it, and shows nothing for
-	// a word that no laws lead to or from.
+	// How the sound laws lead to a word, as a closed line on its page. Loads once the reader comes near
+	// it, and shows nothing for a word that no laws lead to.
+	import { lawsOf } from '$lib/wordLaws';
+	import Fold from './Fold.svelte';
+
 	let { word }: { word: string } = $props();
 	let near = $state('');
 
@@ -22,7 +24,9 @@
 {#key word}
 	<div use:approach>
 		{#if near === word}
-			{#await import('./laws/WordLaws.svelte') then { default: WordLaws }}<WordLaws {word} />{/await}
+			{#await lawsOf(word) then laws}
+				{#if laws}<Fold title="Sound laws" note={laws.note} lazy><laws.WordLaws {word} /></Fold>{/if}
+			{/await}
 		{/if}
 	</div>
 {/key}

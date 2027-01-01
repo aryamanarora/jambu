@@ -10,7 +10,7 @@ const server = await createServer({
 });
 after(() => server.close());
 const { article, md, openingMeaning, referenceLabel } = await server.ssrLoadModule('/src/lib/render.ts');
-const { besideMap, remarksOn } = await server.ssrLoadModule('/src/lib/scholars.ts');
+const { remarksOn } = await server.ssrLoadModule('/src/lib/scholars.ts');
 const label = (short, source) => referenceLabel({ id: 'id', short, source });
 
 test('a source is named after its authors and year', () => {
@@ -65,19 +65,12 @@ test('no line of an article ends after the hyphen of a suffix', () => {
 	for (const other of ['ghara-, aka- n.', 'non-Aryan, 1930-1', 'a - b', '<a href="x (-y)">z</a>']) assert.equal(article(other, 'html'), other);
 });
 
-test('what scholars say stands beside the map of a word as far as there is room', () => {
+test('an article that only repeats the word, or a mark, is nothing that a scholar says about it', () => {
 	const source = { id: 'CDIAL', short: 'Turner 1962' };
-	const text = (content, position = 1) => ({ position, format: 'html', content, source });
-	const said = (texts, comparisons = [], word = 'pā́da') => {
-		const { beside, below } = besideMap(remarksOn({ id: '1', word, texts }, comparisons));
-		return [beside, below].map((remarks) => remarks.map(({ key, content }) => `${key} ${content.slice(0, 5)}`));
-	};
-	const long = 'long '.repeat(200);
-	assert.deepEqual(said([text('short'), text(long), text('brief')]), [['said-1 short', 'said-3 brief'], ['said-2 long ']]);
-	assert.deepEqual(said([text('<img src="scan.png">')]), [[], ['said-1 <img ']], 'a scan needs the whole width');
-	assert.deepEqual(said([text('<b>pā́da</b>-.'), text('14844 <b>pā́da-²</b>'), text('m. foot')]), [['said-1 m. fo'], []], 'two articles that only repeat the word');
-	const comparison = { id: 'a', evidence: 'both mean foot', reference: source };
-	assert.deepEqual(said([], [comparison]), [['said-1 both '], []]);
-	const many = Array.from({ length: 9 }, (_, i) => ({ ...comparison, id: String(i) }));
-	assert.equal(said([text('m. foot')], many)[1].length, 7);
+	const text = (content) => ({ position: 1, format: 'html', content, source });
+	const said = (texts, comparisons = []) => remarksOn({ id: '1', word: 'pā́da', texts }, comparisons).map(({ key, content }) => `${key} ${content}`);
+	assert.deepEqual(said([text('<b>pā́da</b>-.'), text('14844 <b>pā́da-²</b>'), text('m. foot')]), ['said-1 m. foot']);
+	assert.deepEqual(said([text('m. foot')], [{ id: 'a', evidence: 'both mean foot', reference: source }]), ['said-1 m. foot', 'said-2 both mean foot']);
+	const noted = (notes) => remarksOn({ id: '1', word: 'pā́da', texts: [], notes }, []).map(({ content }) => content);
+	assert.deepEqual([...noted('³'), ...noted('[+]'), ...noted('<sup>2</sup>'), ...noted('?'), ...noted('S. only')], ['?', 'S. only']);
 });

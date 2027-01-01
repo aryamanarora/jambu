@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The words of a family under the sounds of the headword, so that each sound can be read downwards.
+	// On a phone a language stands above its words, so that the sounds have room beside them.
 	import { base } from '$app/paths';
 	import { alignmentGrid } from '$lib/alignmentGrid';
 	import type { FamilyWord, LanguageWords } from '$lib/family';
@@ -17,28 +18,33 @@
 		onopen: (words: FamilyWord[], language: PageLanguage, anchor: HTMLElement) => void;
 	} = $props();
 
+	const narrow = matchMedia('(max-width: 760px)').matches;
+	const SHOWN = narrow ? 2 : 4;
+	let whole = $state<string[]>([]); // languages with all of their words
 	const sounds = $derived(view.family.sounds);
 	const indices = $derived(sounds.map(({ idx }) => idx));
-	/** each spelling of a language once */
-	const rowsOf = ({ words }: LanguageWords) => {
+	const width = $derived(sounds.length + (narrow ? 2 : 3));
+	/** each spelling of a language once, and how many are left out */
+	function rowsOf({ language, words }: LanguageWords) {
 		const seen = new Set<string>();
-		return words.filter((word) => word.segs.length && view.fits(word) && !seen.has(word.word) && seen.add(word.word));
-	};
+		const all = words.filter((word) => word.segs.length && view.fits(word) && !seen.has(word.word) && seen.add(word.word));
+		const some = whole.includes(language.id) || view.searching || all.length <= SHOWN + 1 ? all : all.slice(0, SHOWN);
+		return { language, more: all.length - some.length, rows: some.map((word) => ({ word, grid: alignmentGrid(word.segs, indices) })) };
+	}
 	const sections = $derived(
 		groups
-			.map(({ title, items }) => ({
-				title,
-				rows: items.flatMap((item) => rowsOf(item).map((word, i) => ({ word, first: i === 0, grid: alignmentGrid(word.segs, indices) })))
-			}))
-			.filter(({ rows }) => rows.length)
+			.map(({ title, items }) => ({ title, languages: items.map(rowsOf).filter(({ rows }) => rows.length) }))
+			.filter(({ languages }) => languages.length)
 	);
 </script>
+
+{#snippet name({ id, name }: PageLanguage)}<a href="{base}/languages/{id}">{name}</a>{/snippet}
 
 <div class="table-wrap">
 	<table>
 		<thead>
 			<tr>
-				<th>Language</th>
+				{#if !narrow}<th>Language</th>{/if}
 				<th>Word</th>
 				{#each sounds as { idx, seg } (idx)}
 					<th class="sound">
@@ -48,27 +54,33 @@
 				<th>Meaning</th>
 			</tr>
 		</thead>
-		{#each sections as { title, rows } (title)}
+		{#each sections as { title, languages } (title)}
 			<tbody>
-				<tr class="branch"><th colspan={sounds.length + 3}>{title}</th></tr>
-				{#each rows as { word, first, grid } (word.lemma.id)}
-					<tr onpointerenter={() => (view.hot = word.language.id)} onpointerleave={() => (view.hot = null)}>
-						<th>{#if first}<a href="{base}/languages/{word.language.id}">{word.language.name}</a>{/if}</th>
-						<td><button class="word-text" onclick={(event) => onopen([word], word.language, event.currentTarget)}>{word.word}</button></td>
-						{#each grid.cells as { main, post }, i (i)}
-							{@const chosen = view.by === 'sound' && view.sound === indices[i]}
-							<td class="sound">
-								{#if i === 0}{#each grid.lead as seg (seg.pos)}<small title={changeLabel('', seg.reflexSeg, 'add')}>{seg.reflexSeg}</small>{/each}{/if}
-								{#if main}<span
-										class:kept={main.change === 'kept'}
-										class:lost={!main.reflexSeg}
-										style:color={chosen ? `var(${view.colours(word).ink})` : undefined}
-										title={main.reflexSeg ? `${main.etymonSeg} → ${main.reflexSeg}` : `${main.etymonSeg} lost`}>{main.reflexSeg || '–'}</span
-									>{/if}{#each post as seg (seg.pos)}<small title={changeLabel('', seg.reflexSeg, 'add')}>{seg.reflexSeg}</small>{/each}
-							</td>
-						{/each}
-						<td class="gloss">{word.gloss.length > 60 ? `${word.gloss.slice(0, 58).trimEnd()}…` : word.gloss}</td>
-					</tr>
+				<tr class="branch"><th colspan={width}>{title}</th></tr>
+				{#each languages as { language, rows, more } (language.id)}
+					{#if narrow}<tr class="language"><th colspan={width}>{@render name(language)}</th></tr>{/if}
+					{#each rows as { word, grid }, nth (word.lemma.id)}
+						<tr onpointerenter={() => (view.hot = language.id)} onpointerleave={() => (view.hot = null)}>
+							{#if !narrow}<th>{#if !nth}{@render name(language)}{/if}</th>{/if}
+							<td><button class="word-text" onclick={(event) => onopen([word], language, event.currentTarget)}>{word.word}</button></td>
+							{#each grid.cells as { main, post }, i (i)}
+								{@const chosen = view.by === 'sound' && view.sound === indices[i]}
+								<td class="sound">
+									{#if i === 0}{#each grid.lead as seg (seg.pos)}<small title={changeLabel('', seg.reflexSeg, 'add')}>{seg.reflexSeg}</small>{/each}{/if}
+									{#if main}<span
+											class:kept={main.change === 'kept'}
+											class:lost={!main.reflexSeg}
+											style:color={chosen ? `var(${view.colours(word).ink})` : undefined}
+											title={main.reflexSeg ? `${main.etymonSeg} → ${main.reflexSeg}` : `${main.etymonSeg} lost`}>{main.reflexSeg || '–'}</span
+										>{/if}{#each post as seg (seg.pos)}<small title={changeLabel('', seg.reflexSeg, 'add')}>{seg.reflexSeg}</small>{/each}
+								</td>
+							{/each}
+							<td class="gloss">{word.gloss.length > 60 ? `${word.gloss.slice(0, 58).trimEnd()}…` : word.gloss}</td>
+						</tr>
+					{/each}
+					{#if more}
+						<tr>{#if !narrow}<th></th>{/if}<td colspan={width}><button class="more" onclick={() => (whole = [...whole, language.id])}>and {more} more</button></td></tr>
+					{/if}
 				{/each}
 			</tbody>
 		{/each}
@@ -77,18 +89,19 @@
 
 <style>
 	.table-wrap {
+		margin: 0;
 		border: 0;
 	}
 	table {
 		border-collapse: collapse;
-		line-height: 1.4;
+		line-height: 1.25;
 	}
 	th,
 	td {
 		vertical-align: baseline;
 	}
 	th {
-		padding: 0.15rem 1rem 0.15rem 0;
+		padding: 0.1rem 1rem 0.1rem 0;
 		color: var(--muted);
 		font-weight: 400;
 		text-align: left;
@@ -99,7 +112,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	td {
-		padding: 0.15rem 1rem 0.15rem 0;
+		padding: 0.1rem 1rem 0.1rem 0;
 		white-space: nowrap;
 	}
 	.branch th {
@@ -134,6 +147,10 @@
 	button[aria-pressed='true'] {
 		color: var(--accent);
 	}
+	.more {
+		color: var(--accent);
+		font-family: inherit;
+	}
 	thead .sound button {
 		min-width: 1.6rem;
 		text-align: left;
@@ -159,15 +176,44 @@
 		}
 	}
 	@media (max-width: 760px) {
-		/* the language stays while the sounds scroll past */
-		tr > th:first-child:not([colspan]) {
+		/* as far as the edge of the screen */
+		.table-wrap {
+			max-width: none;
+			margin-right: calc(-1rem - var(--side));
+		}
+		th,
+		td {
+			padding-right: 0.5rem;
+		}
+		.language th {
+			padding-top: 0.45rem;
+		}
+		.branch + .language th {
+			padding-top: 0.1rem;
+		}
+		.sound {
+			min-width: 2.1rem;
+		}
+		/* two words side by side stand below each other, so that they don't push the sounds away */
+		td > .word-text {
+			max-width: 5.5rem;
+			overflow-wrap: break-word;
+			text-align: left;
+			white-space: normal;
+		}
+		.gloss {
+			padding-left: 0.5rem;
+		}
+		/* the word stays while the sounds scroll past */
+		tr > :first-child:not([colspan]) {
 			position: sticky;
 			left: 0;
 			z-index: 1;
-			max-width: 7.5rem;
-			overflow: hidden;
 			background: var(--paper);
-			text-overflow: ellipsis;
+		}
+		tr > [colspan] > * {
+			position: sticky;
+			left: 0;
 		}
 	}
 </style>
