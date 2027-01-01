@@ -132,14 +132,17 @@ who chose it. A class such as `s31` in a finished page is the number of a compon
   `src/lib/laws/testWords.ts` decides for both which words are tested and how they are spelled.
 - A law has no exceptions and knows only sounds. Never let it ask for a word, a meaning or a source.
   What is irregular belongs after `%irregular` or into `exceptions.csv`, in the folder `sound_laws/` of
-  the data repository. Outcomes are computed and never stored.
+  the data repository. Where a word continues another form of the old word than the dictionary gives, and no rule
+  finds it (*naṣṭa-* beside *náśyati*), `old-forms.csv` there names that form. Outcomes are computed and never stored.
 - `jambu.db` carries the files of that folder in its table `law_files`. After each `db:stage`, npm runs
   `scripts/build_laws.mjs` (half a minute), which makes `static/laws/<family>-<hash>/` from them. To try a
   changed law of a data checkout on all words, run
   `node scripts/build_laws.mjs ../data/sound_laws .dbwork/site.db static/laws`.
 - A new family or language goes into `src/lib/laws/source.ts`, with the same names as in the data. For a modern
-  Indo-Aryan language it says how the dictionaries write its verbs. Which old ending a noun continues follows
-  from the laws, so no list of endings is needed. A family appears on the site when the data has its file of laws.
+  Indo-Aryan language it says how the dictionaries write its verbs, and which old verbal noun their infinitive
+  continues (`noun`: Hindi *calnā* from *calanaka-*, Gujarati *karvũ* from *karitavyakam*). Which old ending a noun
+  continues follows from the laws, so no list of endings is needed. A language appears on the site when its `%lang`
+  line stands in the data's file of laws, and not before.
 - Where a family needs more than that, it has a file of its own: `dravidian.ts` cuts words to their roots, the
   only part that is compared there, and `munda.ts` brings the spellings of its sources into one. Both also say
   which suffix or spelling keeps a word from coming out right (`because`).

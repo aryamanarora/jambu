@@ -198,8 +198,9 @@
 			<select class="search-box" aria-label="Kind of reason" bind:value={failKind}>
 				<option value="">not known</option>
 				{#each KINDS as [id, label] (id)}<option value={id}>{label}</option>{/each}
+				<option value="never">none, because it only changes the notation</option>
 			</select>
-			{#if failKind}<input class="search-box" aria-label="The reason in a few words" placeholder="in a few words" bind:value={failNote} />{/if}
+			{#if failKind && failKind !== 'never'}<input class="search-box" aria-label="The reason in a few words" placeholder="in a few words" bind:value={failNote} />{/if}
 		</fieldset>
 	{/if}
 

@@ -86,8 +86,8 @@ export const NOFILTER: Filter = { status: '', law: '', how: 'changes', kind: '',
 const PLAIN: Record<string, string> = { ɛ: 'e', ə: 'e', æ: 'e', ɔ: 'o', ɤ: 'o', ɪ: 'i', ɨ: 'i', ʊ: 'u', ɟ: 'j', ɲ: 'n', ɖ: 'd', ʈ: 't', ɽ: 'r', ˀ: '', ʔ: '' };
 /** For searching: no accents or length, special letters as people type them. */
 export const loose = (s: string) =>
-	bare(s).toLowerCase().replace(/[ɛəæɔɤɪɨʊɟɲɖʈɽˀʔ]/g, (c) => PLAIN[c]).normalize('NFD').replace(/r\u0329/g, 'ri').replace(/s\u0323|s\u0301/g, 'sh').replace(/[\u0300-\u036f]/g, '')
-		.replace(/ʰ/g, 'h').replace(/ŋ/g, 'n').replace(/aa/g, 'a').replace(/ee|ii/g, 'i').replace(/oo|uu/g, 'u').replace(/w/g, 'v');
+	bare(s).toLowerCase().replace(/[ɛəæɔɤɪɨʊɟɲɖʈɽˀʔ]/g, (c) => PLAIN[c]).normalize('NFD').replace(/r\u0329/g, 'ri').replace(/[\u0300-\u036f]/g, '')
+		.replace(/ʰ/g, 'h').replace(/sh/g, 's').replace(/ŋ/g, 'n').replace(/aa/g, 'a').replace(/ee|ii/g, 'i').replace(/oo|uu/g, 'u').replace(/w/g, 'v');
 
 export class LabState {
 	source: LabSource;

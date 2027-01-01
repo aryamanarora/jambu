@@ -14,8 +14,8 @@ export type Cell = { from: number; span: number; form: number[]; changed: boolea
 export type Line = { law: Law | null; cells: Cell[] };
 
 const key = (w: number[]) => w.join(' ');
-/** A line for each language instead of a column: where only roots are compared they start from different vowels, and more than twelve do not fit side by side. */
-export const inLines = (head: Head, langs: number) => head.root !== undefined || langs > 12;
+/** Lines instead of a column for each language: where only roots are compared they start from different vowels, and more than `most` do not fit side by side. */
+export const inLines = (head: Head, langs: number, most = 12) => head.root !== undefined || langs > most;
 
 /** The columns of one language, the one with the most regular words first. */
 export function columnsOf(lab: Lab, words: Word[]): Column[] {
