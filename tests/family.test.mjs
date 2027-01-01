@@ -101,11 +101,13 @@ test('old words have the time of their language or of their first texts', () => 
 	assert.equal(dated({ language_id: 'H' }, 'Hindi'), null);
 });
 
-test('ts and dz are found as they are typed and as the letters ʦ and ʣ', () => {
+test('ts, dz and zh are found as they are typed and as the letters that Jambu has for them', () => {
 	assert.deepEqual(typedSpellings('batsa'), ['batsa', 'baca']);
 	assert.deepEqual(typedSpellings('gaanv'), ['gav']);
 	assert.deepEqual(typedSpellings('?'), []);
 	assert.equal(spelledLike('tsovrang')('ʦovṛang'), 2);
 	assert.equal(spelledLike('batsa')('batsa'), 3);
 	assert.equal(spelledLike('tsovrang')('sovrang'), 0);
+	assert.deepEqual(typedSpellings('pazham'), ['pazham', 'pazam', 'param']);
+	assert.deepEqual(['*paẓam', 'paṛ̆am', 'ʒaba'].map((word, i) => spelledLike(['pazham', 'pazham', 'zhaba'][i])(word)), [2, 2, 2]);
 });

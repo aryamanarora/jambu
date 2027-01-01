@@ -14,6 +14,7 @@
 	import ReferenceLink from './ReferenceLink.svelte';
 	import RefList from './RefList.svelte';
 	import SortToggle from './SortToggle.svelte';
+	import { firstWords, type ListedWord } from '$lib/firstWords';
 	import { dialectsOf, grammarOf } from '$lib/grammar';
 	import { createListState } from '$lib/listState.svelte';
 	import { isUntaggedLoan } from '$lib/loans';
@@ -25,7 +26,9 @@
 	/** The route makes this component anew for every text. */
 	let { text }: { text: TextPage } = $props();
 
-	const list = createListState('reflexes', { textId: untrack(() => text.id), withOrigin: true, relaxed: true });
+	const { id: textId, words: total } = untrack(() => text);
+	const begins = async () => ({ rows: await firstWords(`texts/${textId}`), count: total, page: 1 });
+	const list = createListState<ListedWord>('reflexes', { textId, withOrigin: true, relaxed: true, begins });
 	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
 
 	// Which columns say something. A dictionary with a word or two does not make a column of sources.

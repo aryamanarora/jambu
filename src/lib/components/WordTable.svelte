@@ -6,7 +6,7 @@
 	import { dialectsOf, grammarOf } from '$lib/grammar';
 	import { isLoanTag } from '$lib/loans';
 	import { highlightHtml, md, safe } from '$lib/render';
-	import type { Lemma } from '$lib/types';
+	import type { ListedWord } from '$lib/firstWords';
 	import type { WordSearch } from '$lib/wordSearch';
 	import EntryNumber from './EntryNumber.svelte';
 	import FormWord from './FormWord.svelte';
@@ -19,7 +19,7 @@
 		of,
 		alike = false
 	}: {
-		words: Lemma[];
+		words: ListedWord[];
 		/** below the old word that they come from */
 		families: boolean;
 		/** what is typed, to be marked in the words */
@@ -32,12 +32,12 @@
 	} = $props();
 
 	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
-	const descendants = ({ reflex_count = 0, lang_count = 0 }: Pick<Lemma, 'reflex_count' | 'lang_count'>) =>
+	const descendants = ({ reflex_count = 0, lang_count = 0 }: Pick<ListedWord, 'reflex_count' | 'lang_count'>) =>
 		`${count(reflex_count, 'word')} in ${count(lang_count, 'language')}`;
 	/** the old word that a word comes from, or that it is itself */
-	const oldWord = (word: Lemma) => word.origin_lemma ?? (word.relation ? null : word);
-	const isLoan = (word: Lemma) => word.relation === 'borrowed' || (word.tags ?? '').split(/\s+/).some(isLoanTag);
-	const placeIn = (word: Lemma) => word.references?.find(({ id }) => id === of)?.locator;
+	const oldWord = (word: ListedWord) => word.origin_lemma ?? (word.relation ? null : word);
+	const isLoan = (word: ListedWord) => word.relation === 'borrowed' || (word.tags ?? '').split(/\s+/).some(isLoanTag);
+	const placeIn = (word: ListedWord) => word.references?.find(({ id }) => id === of)?.locator;
 	const source = $derived(of === undefined ? 'Source' : words.some(placeIn) ? 'Page or number' : '');
 	const columns = $derived((alike ? 2 : 3) + (families ? 0 : 1) + (source ? 1 : 0));
 	const typed = $derived({ word: search.word || search.any, meaning: search.meaning || search.any });

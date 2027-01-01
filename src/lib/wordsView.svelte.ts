@@ -1,14 +1,16 @@
 /**
  * wordsView.svelte.ts — what is chosen on the page of all words, and on that of a source, which has the
- * same list. The words come from the database a hundred at a time. Which languages, sources and old
- * words the found ones belong to is counted after the first of them are on the page.
+ * same list. Its first words come from a file, all others from the database, a hundred at a time. Which
+ * languages, sources and old words the found ones belong to is counted after the first of them are on
+ * the page.
  */
 import { base } from '$app/paths';
 import type { Searched } from './addressedSearch.svelte';
+import { firstWords, LISTED, type ListedWord } from './firstWords';
 import { once } from './once';
 import { pageFile } from './pageFiles';
 import { findWords, tallyWords, type ConceptPick } from './query';
-import type { LanguageListRow, Lemma } from './types';
+import type { LanguageListRow } from './types';
 import { fieldsFrom, fieldsQuery } from './urlParams';
 import { NO_SEARCH, type Counted, type WordOrder, type WordSearch, type WordTally } from './wordSearch';
 
@@ -31,12 +33,11 @@ export interface WordsPage {
 }
 interface Answer {
 	count: number;
-	rows: Lemma[];
+	rows: ListedWord[];
 	/** the meaning with a page of its own that was typed */
 	meaning?: ConceptPick;
 }
 
-const SIZE = 100;
 /** The last answers, for a reader who comes back. */
 const answers = new Map<string, Answer>();
 const tallies = new Map<string, WordTally>();
@@ -95,7 +96,7 @@ export class WordsView implements Searched<WordSearch, Place> {
 	/** Shows what is asked for, from the top of the list. */
 	ask(search: WordSearch) {
 		this.search = search;
-		this.#fetch(SIZE, 180);
+		this.#fetch(LISTED, 180);
 	}
 	sort(order: WordOrder) {
 		this.order = order;
@@ -107,7 +108,7 @@ export class WordsView implements Searched<WordSearch, Place> {
 
 	#pause: ReturnType<typeof setTimeout> | undefined;
 	/** So many words of the list, once the reader has stopped typing for this long. */
-	#fetch(size = SIZE, pause = 0) {
+	#fetch(size = LISTED, pause = 0) {
 		if (!this.page.total) return;
 		clearTimeout(this.#pause);
 		this.failure = null;
@@ -119,9 +120,11 @@ export class WordsView implements Searched<WordSearch, Place> {
 			if (tally || !this.searching) return;
 		}
 		this.#pause = setTimeout(async () => {
-			const { of, start } = this.page;
+			const { of, start, path, total } = this.page;
+			const begins = !this.searching && this.order === 'origin' && size === LISTED;
 			try {
-				const answer = await findWords(search, { of, start, order: this.order, offset: 0, limit: size });
+				const first = begins && (await firstWords(path.slice(1)).catch(() => null));
+				const answer = first ? { count: total, rows: first } : await findWords(search, { of, start, order: this.order, offset: 0, limit: size });
 				if (asked !== this.#asked) return;
 				this.#answer = { to: asked, answer: keep(answers, asked, answer) };
 				if (tally || !this.searching) return;
@@ -137,7 +140,7 @@ export class WordsView implements Searched<WordSearch, Place> {
 		const { of, start } = this.page;
 		this.growing = true;
 		try {
-			const { rows } = await findWords(search, { of, start, order: this.order, offset: answer.rows.length, limit: SIZE });
+			const { rows } = await findWords(search, { of, start, order: this.order, offset: answer.rows.length, limit: LISTED });
 			if (asked !== this.#asked) return;
 			this.#answer = { to: asked, answer: keep(answers, asked, { ...answer, rows: [...answer.rows, ...rows] }) };
 		} catch (error) {
@@ -160,7 +163,7 @@ export class WordsView implements Searched<WordSearch, Place> {
 		}
 	}
 	place() {
-		return { search: this.search, order: this.order, size: this.answer?.rows.length ?? SIZE, y: Math.round(scrollY) };
+		return { search: this.search, order: this.order, size: this.answer?.rows.length ?? LISTED, y: Math.round(scrollY) };
 	}
 	back({ search, order, size }: Place) {
 		[this.search, this.order] = [search, order];

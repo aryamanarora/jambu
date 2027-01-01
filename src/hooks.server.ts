@@ -4,9 +4,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { building } from '$app/environment';
 import { base } from '$app/paths';
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, RequestEvent } from '@sveltejs/kit';
 import { PACK } from '$lib/dbMeta';
 import { earlyScript } from '$lib/earlyDatabase';
+import { wordsOfSource } from '$lib/server/sources';
 import { wordFileOf } from '$lib/wordPage';
 
 /** Where the browser build, which is finished by now, put the database thread. */
@@ -20,16 +21,34 @@ const files = (() => {
 	return worker && wasm ? { worker: `${WORKERS}/${worker}`, wasm: `${WORKERS}/assets/${wasm}`, info: PACK } : null;
 })();
 
+/** The pages that have their words, or the first of them, in a file, by its address from there. */
+const WORDS_OF: Record<string, (params: Record<string, string | undefined>) => string> = {
+	'/entries/[entry]': ({ entry }) => `words/${wordFileOf(entry!)}.bin`,
+	'/references/[ref]': ({ ref }) => (wordsOfSource(ref!) ? `${encodeURIComponent(ref!)}/first.bin` : ''),
+	'/texts/[text]': ({ text }) => `${encodeURIComponent(text!)}/first.bin`,
+	'/reflexes': () => 'reflexes/first.bin'
+};
 /**
- * The pages that cannot show their words without the database. null is 404.html, which GitHub sends for
- * every address without a finished page: most of them are words. Other pages start it later: see `preloadDb`.
+ * The pages that cannot show their words without the database, if their address fits. The lists need it
+ * for a search. null is 404.html, which GitHub sends for every address without a finished page: most of
+ * them are words. Other pages start it later: see `preloadDb`.
  */
-const NEED_DATABASE = new Set([null, '/reflexes', '/references/[ref]', '/texts/[text]', '/correspondences']);
+const NEED_DATABASE = new Map<string | null, string>([
+	[null, '^/entries/.'],
+	['/references/[ref]', '[?]'],
+	['/texts/[text]', '[?]'],
+	['/reflexes', '[?]'],
+	['/correspondences', '']
+]);
 
 /** What the browser can fetch while it still reads the page. */
-function early(route: string | null, entry?: string): string {
-	if (entry) return `<link rel="preload" as="fetch" crossorigin href="words/${wordFileOf(entry)}.bin">`;
-	return files && NEED_DATABASE.has(route) ? earlyScript({ ...files, base, words: !route }) : '';
+function early({ route: { id }, params }: RequestEvent): string {
+	const words = id && WORDS_OF[id]?.(params);
+	const only = NEED_DATABASE.get(id);
+	return (
+		(words ? `<link rel="preload" as="fetch" crossorigin href="${words}">` : '') +
+		(files && only !== undefined ? earlyScript({ ...files, base, only }) : '')
+	);
 }
 
 /**
@@ -49,7 +68,7 @@ function meanwhile(html: string): string {
 
 export const handle: Handle = ({ event, resolve }) => {
 	if (!building) return resolve(event);
-	const head = early(event.route.id, event.params.entry);
+	const head = early(event);
 	return resolve(event, {
 		transformPageChunk: ({ html }) => {
 			const page = html.replace('<head>', () => `<head>\n${head}`);

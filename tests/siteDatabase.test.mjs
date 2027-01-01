@@ -15,6 +15,7 @@ import { inflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { openEngine, openSite } from '../scripts/node_query.mjs';
+import { fromColumns } from '../src/lib/columns.ts';
 import { readsByColumn } from '../src/lib/pageCodec.ts';
 import { startsWord } from '../src/lib/match.ts';
 import { looseSpelling } from '../src/lib/spelling.ts';
@@ -222,7 +223,7 @@ changes.prepare('INSERT INTO changes VALUES (?, ?)').run(
 );
 changes.close();
 
-const { queries } = await openSite(join(folder, 'pack'), { also: ['./wordPage'] });
+const { queries } = await openSite(join(folder, 'pack'), { also: ['./wordPage', './firstWords'] });
 const list = (mode, params = {}, more = {}) => queries.fetchLemmaList({ mode, params, ...more });
 /** Every row of a list, page by page. */
 async function wholeList(mode, params, more) {
@@ -244,7 +245,7 @@ const server = await (async () => {
 	const { outputFiles } = await build({
 		stdin: {
 			contents:
-				['db', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
+				['db', 'firstWords', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
 				"export { unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
@@ -515,6 +516,23 @@ test('the file with the words of a page says the same as the database', async ()
 	assert.equal((await queries.wordEntry('old house')).id, 'h_house');
 	assert.equal((await queries.wordEntry('5')).redirect_to, '1');
 	assert.equal(await queries.wordPage('no such word'), null);
+});
+
+test('the files with the first words of a list say the same as the database', async () => {
+	const inFile = (file) => fromColumns(JSON.parse(inflateRawSync(file)));
+	const same = (file, { rows }, name) => {
+		assert.ok(rows.length, name);
+		assert.deepEqual(inFile(file), fromColumns(queries.listFile(rows)), name);
+	};
+	const begins = { order: 'origin', offset: 0, limit: 100 };
+	for (const of of ['CDIAL', 'survey', 'dedr']) same(await server.listBegins({ of }), await queries.findWords(NO_SEARCH, { of, ...begins }), of);
+	const { start } = server.wordsPage();
+	same(await server.listBegins({ start }), await queries.findWords(NO_SEARCH, { start, ...begins }), 'all words');
+	for (const { text: textId } of server.allTextIds())
+		same(await server.textBegins(textId), await queries.fetchLemmaList({ mode: 'reflexes', textId, params: {}, withOrigin: true }), textId);
+	const house = inFile(await server.listBegins({ of: 'CDIAL' })).find(({ id }) => id === '1');
+	assert.deepEqual([house.word, house.language, house.references.map(({ id, short }) => [id, short])], ['gr̥há', { id: 'Indo-Aryan', name: 'Indo-Aryan' }, [['CDIAL', 'T1966']]]);
+	assert.deepEqual(inFile(await server.listBegins({ of: 'no such source' })), []);
 });
 
 test('the finished lists of headwords, words and sources have what the tables have', () => {

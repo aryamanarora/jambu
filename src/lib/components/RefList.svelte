@@ -3,7 +3,7 @@
 	import type { HighlightQuery } from '$lib/render';
 	import ReferenceLink from './ReferenceLink.svelte';
 
-	let { references = [], highlight, relaxed = false }: { references?: Reference[]; highlight?: HighlightQuery; relaxed?: boolean } = $props();
+	let { references = [], highlight, relaxed = false }: { references?: (Partial<Reference> & { id: string })[]; highlight?: HighlightQuery; relaxed?: boolean } = $props();
 	// attachReferences already combines repeated locators for one source; retain a defensive dedupe.
 	const refs = $derived([...new Map(references.map((r) => [r.id, r])).values()]);
 </script>

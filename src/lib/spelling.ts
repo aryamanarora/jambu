@@ -36,9 +36,13 @@ export function looseSpelling(word: string): string {
 		.trim();
 }
 
-/** The spellings by which to look up what somebody typed. ʦ and ʣ count as c and z, but many people
- *  write ts and dz for them: tsovrang is Pashto ʦovrang. */
+/**
+ * The spellings by which to look up what somebody typed, first the typed one itself. Many people write ts
+ * and dz for ʦ and ʣ, which count as c and z: tsovrang is Pashto ʦovrang. And they write zh for a sound that
+ * has z or r in Jambu: pazham is Proto-Dravidian *paẓam and Tamil paṛ̆am.
+ */
 export function typedSpellings(typed: string): string[] {
 	const own = looseSpelling(typed);
-	return own ? [...new Set([own, own.replace(/ts/g, 'c').replace(/dz/g, 'z')])] : [];
+	const plain = own.replace(/ts/g, 'c').replace(/dz/g, 'z');
+	return own ? [...new Set([own, plain.replace(/zh/g, 'z'), plain.replace(/zh/g, 'r')])] : [];
 }
