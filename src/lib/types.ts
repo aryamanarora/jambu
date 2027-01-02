@@ -148,16 +148,8 @@ export interface EntryTextBlock {
 	kind: string;
 	format: 'html' | 'markdown' | 'text';
 	content: string;
-	source_id: string | null;
-	source_label: string | null;
-	source_citation: string | null;
-	source_progress: string | null;
-	source_provenance: string | null;
-	source_editor: string | null;
-	source_ocr: boolean | number | null;
-	source_lemma_count: number | null;
-	source_unetymologised_count: number | null;
-	locator: string | null;
+	/** in the order in which the text names them */
+	sources: Pick<Reference, 'id' | 'short' | 'source' | 'ocr' | 'locator'>[];
 }
 
 /** A source-attributed comparison between dictionary articles in different language families. */

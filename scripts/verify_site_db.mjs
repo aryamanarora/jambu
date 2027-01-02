@@ -153,8 +153,9 @@ report('ids');
 	const texts = new Map(); // rid → its texts
 	const whole = new Map(); // rid → parts of the etymology
 	let own = [0, []];
-	for (const [key, kind, format, main, txt, copyOf, cite, ref, locator] of each(
-		now, 'SELECT key, kind_rid, format_rid, main, txt, same_as, cite, ref_rid, locator FROM texts ORDER BY key'
+	const others = (also, refs) => JSON.parse(also ?? '[]').flatMap(([ref, locator]) => [refs.get(ref), locator || null]);
+	for (const [key, kind, format, main, txt, copyOf, cite, ref, locator, also] of each(
+		now, 'SELECT key, kind_rid, format_rid, main, txt, same_as, cite, ref_rid, locator, also FROM texts ORDER BY key'
 	)) {
 		const rid = Math.floor(key / site.SLOTS);
 		const text = txt ?? content.get(copyOf);
@@ -165,19 +166,20 @@ report('ids');
 			if (own[0] !== rid) own = [rid, site.citationsOf(refsOf.get(rid))];
 			source = [newRef.get(own[1][cite].ref), own[1][cite].locator || null];
 		}
-		append(texts, rid, [newKind.get(kind), newFormat.get(format), text, ...source]);
+		append(texts, rid, [newKind.get(kind), newFormat.get(format), text, ...source, ...others(also, newRef)]);
 	}
 	const seen = new Map();
-	for (const [rowid, kind, format, text, ref, locator] of each(
+	for (const [rowid, kind, format, text, ref, locator, also] of each(
 		old,
-		`SELECT t.lemma_rid, t.kind_rid, t.format_rid, c.txt, t.ref_rid, l.txt FROM texts t
+		`SELECT t.lemma_rid, t.kind_rid, t.format_rid, c.txt, t.ref_rid, l.txt, t.also FROM texts t
 		   JOIN text_contents c ON c.rowid = t.content_rid LEFT JOIN text_locators l ON l.rowid = t.locator_rid
 		  ORDER BY t.lemma_rid, t.pos`
 	)) {
 		const rid = ridOf[rowid];
 		const i = seen.get(rid) ?? 0;
 		seen.set(rid, i + 1);
-		same([oldKind.get(kind), oldFormat.get(format), text, ref === null ? null : oldRef.get(ref), locator || null], texts.get(rid)?.[i], () => `text ${i} of ${idOf[rid]}`);
+		const source = [ref === null ? null : oldRef.get(ref), locator || null, ...others(also, oldRef)];
+		same([oldKind.get(kind), oldFormat.get(format), text, ...source], texts.get(rid)?.[i], () => `text ${i} of ${idOf[rid]}`);
 	}
 	for (const [rid, list] of texts) same(seen.get(rid), list.length, () => `number of texts of ${idOf[rid]}`);
 	let etymologies = 0;

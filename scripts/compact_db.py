@@ -478,9 +478,9 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
     # Independently ordered/attributed entry prose.  Keep kind and format as readable strings:
     # their cardinality is tiny and this makes future block types schema-compatible.
     raw_text_rows = [
-        (new_rowid_of_old[lemma_rid], pos, kind, fmt, content, ref_rid, locator)
-        for lemma_rid, pos, kind, fmt, content, ref_rid, locator in con.execute(
-            "SELECT lemma_rid,pos,kind,format,content,reference_rid,locator "
+        (new_rowid_of_old[lemma_rid], pos, kind, fmt, content, ref_rid, locator, also)
+        for lemma_rid, pos, kind, fmt, content, ref_rid, locator, also in con.execute(
+            "SELECT lemma_rid,pos,kind,format,content,reference_rid,locator,also "
             "FROM lemma_text ORDER BY lemma_rid,pos"
         )
     ]
@@ -501,7 +501,7 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
         CREATE TABLE texts (
             lemma_rid INTEGER NOT NULL, pos INTEGER NOT NULL,
             kind_rid INTEGER NOT NULL, format_rid INTEGER NOT NULL,
-            content_rid INTEGER NOT NULL, ref_rid INTEGER, locator_rid INTEGER,
+            content_rid INTEGER NOT NULL, ref_rid INTEGER, locator_rid INTEGER, also TEXT,
             PRIMARY KEY (lemma_rid,pos)
         ) WITHOUT ROWID;
         """
@@ -517,13 +517,13 @@ def compact(con: sqlite3.Connection, clade_order: list[str]) -> None:
             [(i + 1, value) for i, value in enumerate(values)],
         )
     con.executemany(
-        "INSERT INTO texts VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO texts VALUES (?,?,?,?,?,?,?,?)",
         [
             (
                 lemma_rid, pos, kind_rid[kind], format_rid[fmt], content_rid[content],
-                ref_rid, locator_rid.get(locator),
+                ref_rid, locator_rid.get(locator), also,
             )
-            for lemma_rid, pos, kind, fmt, content, ref_rid, locator in raw_text_rows
+            for lemma_rid, pos, kind, fmt, content, ref_rid, locator, also in raw_text_rows
         ],
     )
 

@@ -35,7 +35,7 @@ def make_fixture(directory):
         INSERT INTO lemma_aliases VALUES('legacy-1',2),('misc',3);
         INSERT INTO concepts(id,name) VALUES(1,'concept');
         INSERT INTO lemma_concept VALUES(1,2);
-        INSERT INTO lemma_text VALUES(2,1,'comparison','text','bounded prose',1,'p.2');
+        INSERT INTO lemma_text VALUES(2,1,'comparison','text','bounded prose',1,'p.2','[[1, "p.3"]]');
         CREATE TABLE edges(child_id TEXT,parent_id TEXT,kind TEXT,rank INTEGER,pos INTEGER,note TEXT);
         INSERT INTO edges VALUES('3','1','derived',1,NULL,'source');
         CREATE TABLE meta(key TEXT PRIMARY KEY,value INTEGER);

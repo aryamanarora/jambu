@@ -12,21 +12,27 @@
 
 	let { id, remarks }: { /** of the word */ id: string; remarks: Remark[] } = $props();
 
-	const sources = $derived(remarks.flatMap(({ source }) => (typeof source === 'string' ? [] : [source.short])));
+	/** the long lists of sources that are open, each with the word it belongs to */
+	let whole = $state.raw<string[]>([]);
+	const named = $derived(remarks.flatMap(({ sources }) => (typeof sources === 'string' ? [] : sources.map(({ short }) => short))));
 </script>
 
-{#snippet from(reference: PageSource)}
-	<ReferenceLink {reference} />{#if reference.locator}{' '}<span class="where">{reference.locator}</span>{/if}
+{#snippet from(key: string, sources: PageSource[])}
+	{@const shown = sources.length > 3 && !whole.includes(`${id} ${key}`) ? sources.slice(0, 2) : sources}
+	{@const between = sources.some(({ locator }) => locator) ? '; ' : ', '}
+	{#each shown as reference, i (i)}{i ? between : ''}<ReferenceLink {reference} />{#if reference.locator}{' '}<span class="where">{reference.locator}</span>{/if}{/each}{#if shown.length < sources.length}{between}<button
+			onclick={() => (whole = [...whole, `${id} ${key}`])}>{sources.length - shown.length} more</button
+		>{/if}
 {/snippet}
 
 <Fold
-	title={sources.length ? 'What scholars say' : 'Notes'}
-	note={sources.length ? [...new Set(sources)].join(', ') : striptags(remarks.map(({ content }) => content).join(' '))}
+	title={named.length ? 'What scholars say' : 'Notes'}
+	note={named.length ? [...new Set(named)].join(', ') : striptags(remarks.map(({ content }) => content).join(' '))}
 >
 	<div class="notes">
-		{#each remarks as { key, source, format, content, comparison } (key)}
+		{#each remarks as { key, sources, format, content, comparison } (key)}
 			<div id={key}>
-				<div class="from">{#if typeof source !== 'string'}{@render from(source)}{:else if sources.length}{source}{/if}</div>
+				<div class="from">{#if typeof sources !== 'string'}{@render from(key, sources)}{:else if named.length}{sources}{/if}</div>
 				<div class="text">
 					{#if comparison}
 						{@const relation = comparisonLabel(comparison, id)}
@@ -38,7 +44,7 @@
 						>{#if number}{' '}<span class="id-tag">[{number}]</span>{/if}{#if comparison.other_gloss}{' '}‘{striptags(comparison.other_gloss)}’{/if}
 						<span class="muted" title="How sure the source is in print">({comparison.confidence} confidence)</span>
 						<p class="evidence">{content}</p>
-					{:else if typeof source !== 'string' && source.id === 'mayrhofer-kewa' && format === 'html'}
+					{:else if typeof sources !== 'string' && sources[0].id === 'mayrhofer-kewa' && format === 'html'}
 						<CollapsibleSourceScan {content} scanId={`kewa-scan-${id}-${key}`} />
 					{:else}
 						<div class:markdown={format === 'markdown'}>{@html article(content, format)}</div>
@@ -72,6 +78,14 @@
 	}
 	.where {
 		font-size: 0.92rem;
+	}
+	.from button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font: inherit;
+		cursor: pointer;
 	}
 	.text {
 		overflow-wrap: anywhere;

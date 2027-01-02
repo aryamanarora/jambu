@@ -364,14 +364,14 @@ const ctx = {
 
 {
 
-    const oldText=oldDb.prepare(`SELECT l.id,t.pos,t.kind,t.format,t.content,t.reference_rid,t.locator
+    const oldText=oldDb.prepare(`SELECT l.id,t.pos,t.kind,t.format,t.content,t.reference_rid,t.locator,t.also
         FROM lemma_text t JOIN lemmas l ON l.rowid=t.lemma_rid WHERE l.id=? AND t.pos=?`);
     let checked=0;
     for(const r of newDb.prepare(`SELECT t.lemma_rid,t.pos,tk.txt AS kind,tf.txt AS format,
-        tc.txt AS content,t.ref_rid AS reference_rid,tl.txt AS locator FROM texts t
+        tc.txt AS content,t.ref_rid AS reference_rid,tl.txt AS locator,t.also FROM texts t
         JOIN text_kinds tk ON tk.rowid=t.kind_rid JOIN text_formats tf ON tf.rowid=t.format_rid
         JOIN text_contents tc ON tc.rowid=t.content_rid LEFT JOIN text_locators tl ON tl.rowid=t.locator_rid`).iterate()){
-        const got={id:ids.idOf(r.lemma_rid),pos:r.pos,kind:r.kind,format:r.format,content:r.content,reference_rid:r.reference_rid,locator:r.locator};
+        const got={id:ids.idOf(r.lemma_rid),pos:r.pos,kind:r.kind,format:r.format,content:r.content,reference_rid:r.reference_rid,locator:r.locator,also:r.also};
         eq(got,oldText.get(got.id,got.pos),`structured article text ${got.id}:${got.pos}`);checked++;
     }
     const expected=oldDb.prepare('SELECT COUNT(*) AS n FROM lemma_text').get().n;
