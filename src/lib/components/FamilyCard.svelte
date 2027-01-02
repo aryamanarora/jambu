@@ -36,7 +36,7 @@
 	const KINDS = {
 		inherited: '',
 		loan: 'a loan',
-		alternate: 'most sources give it another origin',
+		alternate: 'probably from another word',
 		compound: 'a compound',
 		derivative: 'built on the older word'
 	};

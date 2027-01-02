@@ -49,6 +49,8 @@
 	});
 	const allLoans = $derived(words.every((word) => word.kind === 'loan'));
 	const someLoans = $derived(!allLoans && words.some((word) => word.kind === 'loan'));
+	/** words that are listed here by a second proposal, while their accepted origin is another */
+	const doubtful = $derived(words.some((word) => word.kind === 'alternate'));
 	/** some words have their meaning beside them and others leave it out */
 	const meant = $derived(!!usual && words.some((word) => word.sense === usual) && words.some((word) => word.sense && word.sense !== usual));
 
@@ -125,7 +127,7 @@
 					{@const stop = i === shown.length - 1 ? '' : last ? ';' : ','}
 					<span class="one"
 						><button onclick={(event) => onopen(records, language, event.currentTarget)}
-							>{#if word.kind === 'loan' && !allLoans}<span class="loan" title="a loan">←</span>{/if}{@render print(word)}</button
+							>{#if word.kind === 'loan' && !allLoans}<span class="loan" title="a loan">←</span>{:else if word.kind === 'alternate'}<span class="loan" title="probably from another word">?</span>{/if}{@render print(word)}</button
 						>{meaning && last ? '' : stop}</span
 					>{#if meaning && last}{' '}<span class="muted">‘{meaning}’{stop}</span>{/if}{' '}
 				{/each}
@@ -140,6 +142,7 @@
 {#snippet legend()}
 	{#if meant && usual}Those without a meaning mean ‘{usual.name}’.{/if}
 	{#if allLoans}Every word here is a loan.{:else if someLoans}<span class="loan">←</span>&nbsp;marks a loan.{/if}
+	{#if doubtful}<span class="loan">?</span>&nbsp;marks a word that probably comes from another one.{/if}
 	Choose a word for its source.
 {/snippet}
 
