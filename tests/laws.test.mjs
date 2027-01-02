@@ -638,7 +638,7 @@ a > ∅ / C _ #
 a t i > e ∅ ∅ / _ #`);
 	assert.deepEqual(hindi('dʰur', 'dʰur', 'pole of a cart'), ['dʰur', 'dʰura as a noun, -a-']);
 	assert.deepEqual(hindi('caṭṭ', 'caṭṭnā', 'to lick')[0], 'caṭṭati as a verb, -ati : caṭṭe in the 3rd person singular');
-	assert.deepEqual(hindi('tvac', 'tvac', 'skin'), ['tvac'], 'c, t and ś also end nouns that have no -a');
+	assert.deepEqual(hindi('tvac', 'tvac', 'skin'), ['tvac', 'tvaca -a-'], 'c, t and ś also end nouns, so that a verb is not tried; the noun has an -a in Pali taca');
 });
 
 test('the raised vowels of Kashmiri are sounds, and its nouns can stand in the dative', () => {
