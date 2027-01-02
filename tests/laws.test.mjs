@@ -203,8 +203,8 @@ function exceptions(text, make) {
 	const labs = Object.fromEntries(Object.entries(make(fam)).map(([id, lang]) => [id, new Lab(lang, lawsOf(file, id))]));
 	const entry = (form, more) => ({ id: '1', form, source: '', gloss: '', stem: false, ...more });
 	const word = (old, form) => ({ id: form, head: typeof old === 'string' ? entry(old) : old, form, source: '', gloss: '', ref: '', note: '' });
-	const why = (id, old, form) => {
-		const lab = labs[id], w = word(old, form), r = lab.test(w), s = slots(lab.laws, oddOf(file, id), file.laws);
+	const why = (id, old, form, more) => {
+		const lab = labs[id], w = { ...word(old, form), ...more }, r = lab.test(w), s = slots(lab.laws, oddOf(file, id), file.laws);
 		if (r.ok) return ['regular'];
 		const v = account(lab, s, w, r);
 		assert.deepEqual(unpackVerdict(packVerdict(v), lab, s, w, r), v, `${form}: the same after it was kept in short`);
@@ -718,6 +718,30 @@ test('what a suffix has done to a Dravidian root is a reason', () => {
 	assert.match(why('key', ['a'], 'kīppu'), /have become one long vowel/, 'or one of almost the same height');
 	assert.match(why('kay', ['a'], 'kēl'), /have become one long vowel/);
 	assert.match(why('kav', ['a'], 'kēl'), /more than one part of the root differs/);
+});
+
+test('a word of an older time misses all the later laws at once, and what a suffix has done to it is a reason beside that', () => {
+	const { labs, entry, why } = exceptions(`%lang Kannada = kt
+## p-h | p becomes h at the start of a word |
+? older | p stays
+p > h / # _
+## zh-l | ẓ becomes ḷ |
+? older | ẓ is still there
+ẓ > ḷ
+## written | ẓ is written ṛ̆ |
+? never
+ẓ > ṛ̆
+## end | The vowel after the root is not compared |
+a y > ∅ / C _ #
+{a i u} > ∅ / C _ #`, (fam) => ({ Kannada: new Dravidian('Kannada', 'Kannada', fam) }));
+	const root = (root, next, whole) => why('Kannada', entry(root + next, { root, next: [next] }), labs.Kannada.lang.spell(whole), { whole });
+	assert.deepEqual(root('paẓ', 'a', 'haḷe'), ['regular']);
+	assert.deepEqual(root('paẓ', 'a', 'paḷe'), ['older', 'p stays']);
+	assert.deepEqual(root('paẓ', 'a', 'paṛ̆e'), ['older', 'p stays', 'ẓ is still there']);
+	assert.deepEqual(root('paẓ', 'u', 'pakke'), ['older+affix', 'p stays', 'ẓ is still there', 'the root consonant is lost before the consonant of a suffix']);
+	assert.deepEqual(root('paẓ', 'u', 'hakke'), ['affix', 'the root consonant is lost before the consonant of a suffix'], 'a word of today');
+	assert.deepEqual(root('paẓ', 'a', 'poṛ̆e').slice(0, 1), [''], 'one sound that nothing explains, beside p and ẓ');
+	assert.deepEqual(root('paẓ', 'a', 'mēle'), ['etymology', 'probably, as more than one part of the root differs']);
 });
 
 test('Munda words from all sources stand in one spelling', () => {

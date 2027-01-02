@@ -1,5 +1,5 @@
 // From an explanation to a verdict: which kind of exception a word is, in words.
-import { diffs, distance, explain, pack, unpack, type Diff, type Slots, type Why } from './explain.ts';
+import { diffs, distance, early, explain, pack, unpack, type Diff, type Slots, type Why } from './explain.ts';
 import type { Lab, Result, Variant } from './lab.ts';
 import { alsoWord, type Language, type Reading, type Word } from './language.ts';
 import type { Inventory } from './segments.ts';
@@ -32,7 +32,7 @@ export type Verdict = {
 	way: { at: number; reading: Reading } | null; // `why` begins with this other way to read the word, whose place in the list this is
 	older: ReturnType<Lab['older']>; // it is regular from this other form of the old word
 	from: boolean; // the account starts from that form instead, and `why` says what still differs
-	built: string; // a reason that lies in how the word is built or written
+	built: string; // a reason that lies in how the word is built or written; `why` has the laws that it does not follow yet, if it is of an older time
 };
 
 /** How well a word stands for its old word: regular ones first, then those with a reason, last those that belong elsewhere. */
@@ -88,6 +88,20 @@ function fromVariant(lab: Lab, { also, r: { reading } }: Variant, look: Look, s:
 /** The form of the old word with which the second way of a word begins, if it is not the one that the laws were tested on. */
 export const otherStart = (v: Verdict) => v.suffix ?? v.way?.reading ?? (v.from ? v.older!.reading : null);
 
+/** The word as one of an older time, if that comes nearer to it than what all the laws give: Kannada paṛ̆e, which keeps the p and the ẓ of *paẓ-a. */
+function asOld(lab: Lab, s: Slots, { reading: { basis, target }, out }: Result): Why | null {
+	const why = early(s, lab.lang.fam.inv.cut(basis.form), target, lab.lang.fam, (o) => lab.lang.fold(o));
+	return why && distance(why.out, target) < distance(out, target) ? why : null;
+}
+/** What the build or the spelling of a word says, beside the laws that it does not follow because it is old. */
+function built(lab: Lab, s: Slots, word: Word, r: Result, old = asOld(lab, s, r)): Verdict | null {
+	const { fam } = lab.lang, fold = (o: number[]) => lab.lang.fold(o);
+	const is = lab.because(word, r, old ? (form) => early(s, fam.inv.cut(form), [], fam, fold)?.out ?? lab.outcome(form).out : undefined);
+	if (!is) return null;
+	const [kind, note] = is;
+	return old && kind !== 'etymology' ? { ...NOTHING, kind: 'older+' + kind, built: note, why: old } : apart(kind, r.out, { built: note });
+}
+
 /** From another way to read the word, such as amr̥ta for Prakrit amaya, where amr̥ta-ka comes nearest: one deviation that has a reason. */
 function fromWay(lab: Lab, word: Word, at: number, look: Look, s: Slots): Verdict | null {
 	const reading = lab.readings(word)[at], form = reading && lab.lang.fam.inv.cut(reading.basis.form), why = reading && look(form, reading.target);
@@ -117,8 +131,10 @@ export function account(lab: Lab, s: Slots, word: Word, r: Result): Verdict {
 	const plain = one.rest.length ? null : fit(one);
 	const older = lab.older(word);
 	if (plain?.kind) return { ...plain, older };
-	const built = lab.because(word, r);
-	if (built) return apart(built[0], r.out, { built: built[1], older });
+	const old = asOld(lab, s, r);
+	if (old && !old.rest.length) return { ...judge(old, target, lab.lang), older };
+	const made = built(lab, s, word, r, old);
+	if (made) return { ...made, older };
 	if (older) return regular(r.out, older);
 	for (const at of lab.ways(word, r)) {
 		const v = whole(fromWay(lab, word, at, (from, to) => look(from, to, false), s));
@@ -140,7 +156,7 @@ export function account(lab: Lab, s: Slots, word: Word, r: Result): Verdict {
 }
 /** The same in short, to be kept in a file, and back again. Another form of the old word stands first, after > where the laws named begin with it. */
 export const packVerdict = (v: Verdict) =>
-	((v.older ? (v.from && v.kind !== 'older' ? '>' : '<') + v.older.also.form + ' ' : '') + (v.suffix ? '~' + v.suffix.basis.label : v.built ? '=' : (v.way ? '@' + v.way.at + ' ' : '') + pack(v.why))).trimEnd();
+	((v.older ? (v.from && v.kind !== 'older' ? '>' : '<') + v.older.also.form + ' ' : '') + (v.suffix ? '~' + v.suffix.basis.label : v.built ? (v.why.devs.length ? '=-' : '=') : (v.way ? '@' + v.way.at + ' ' : '') + pack(v.why))).trimEnd();
 /** That form, or ''. */
 export const olderIn = (packed: string) => packed.match(/^[<>](\S+)/)?.[1] ?? '';
 export function unpackVerdict(packed: string, lab: Lab, s: Slots, word: Word, r: Result): Verdict | null {
@@ -165,9 +181,9 @@ export function unpackVerdict(packed: string, lab: Lab, s: Slots, word: Word, r:
 		const suffix = lab.suffixed(word);
 		return suffix && '~' + suffix.basis.label === text ? suffixed(lab, suffix) : null;
 	}
-	if (text === '=') {
-		const { given } = word.head, built = lab.because(word, r) ?? (given && [given.kind, given.note]);
-		return built ? apart(built[0], r.out, { built: built[1] }) : null;
+	if (text === '=' || text === '=-') {
+		const { given } = word.head;
+		return built(lab, s, word, r) ?? (given ? apart(given.kind, r.out, { built: given.note }) : null);
 	}
 	const why = unpack(text, s, fam.inv.cut(r.reading.basis.form), r.reading.target, fam, fold);
 	return why && judge(why, r.reading.target, lab.lang, word.crossed);
@@ -184,12 +200,13 @@ export function reasons({ older, from, ...v }: Verdict, inv: Inventory): string[
 		const old = alsoWord(older.also), all = from && v.kind === 'older', more = all ? [] : reasons({ ...v, older: null, from: false }, inv);
 		return from && !all ? ['from ' + old, ...more] : [...more, 'regular from ' + old];
 	}
-	if (v.built) return [v.built];
+	const missed = v.why.devs.map((d) => (d.how === 'odd' ? inText(d.law.name) : inText(d.named?.name ?? d.law.fails?.note ?? '') || `does not follow “${d.law.name}”`));
+	if (v.built) return [...missed, v.built];
 	if (v.crossed) return ['mixed with another word, says the dictionary'];
 	if (v.suffix) return [`regular with the suffix ${v.suffix.basis.label}`];
 	if (v.ending && !v.why.devs.length) return ['the stem is regular, the ending is another'];
 	return [
-		...v.why.devs.map((d) => (d.how === 'odd' ? inText(d.law.name) : inText(d.named?.name ?? d.law.fails?.note ?? '') || `does not follow “${d.law.name}”`)),
+		...missed,
 		...(v.ending ? ['the ending is another'] : v.why.rest.map((d) => changeName(d, inv)))
 	];
 }

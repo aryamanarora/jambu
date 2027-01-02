@@ -142,8 +142,8 @@ export class Lab {
 		return first?.r.ok ? { also: first.also, reading: first.r.reading } : null;
 	}
 	/** What the build or the spelling of a word says about why it does not come out right. */
-	because(w: Word, r: Result): Built | null {
-		return this.lang.because(w, r.out, r.reading.target, (form) => this.outcome(form).out);
+	because(w: Word, r: Result, outcome = (form: string) => this.outcome(form).out): Built | null {
+		return this.lang.because(w, outcome(r.reading.basis.form), r.reading.target, outcome);
 	}
 	/** Each step of a word: the law and the form after it. */
 	steps(form: string): { law: Law | null; form: number[] }[] {

@@ -233,6 +233,20 @@ export function explain(s: Slots, form: number[], target: number[], fam: Family,
 	return best;
 }
 
+/** The word as one of an older time has it: none of the laws marked `? older` has reached it yet. Null if none of them has a part in it. */
+export function early(s: Slots, form: number[], target: number[], fam: Family, fold: (o: number[]) => number[]): Why | null {
+	const late = (at: number) => (s.kept[at]?.kind ?? s.laws[at].fails?.kind) === 'older', devs: Dev[] = [];
+	if (!s.laws.some((_, at) => late(at))) return null;
+	let cur = form;
+	s.laws.forEach((law, at) => {
+		const next = law.off ? cur : applyLaw(law, cur, fam), named = s.kept[at];
+		if (next !== cur && late(at)) devs.push({ law, how: 'skip', at, ...(named ? { named } : {}) });
+		else cur = next;
+	});
+	const out = fold(cur);
+	return devs.length ? { devs, rest: diffs(out, target), out } : null;
+}
+
 export type Step = { law: Law | null; how: '' | 'skip' | 'odd'; form: number[] };
 /** The word after every law that changes it. Where a deviation is given, it takes that way instead. */
 export function path(s: Slots, form: number[], devs: Dev[], fam: Family): Step[] {
