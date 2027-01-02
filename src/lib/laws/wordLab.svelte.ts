@@ -2,11 +2,11 @@
 // whenever a reader tries another wording, and everything on the page that goes by them follows.
 
 import { changeOf, patch, type LawChange } from './changes';
-import { accountOf, changedBy, columnsOf, type Column, type Found } from './derive';
+import { accountOf, changedBy, columnsByForm, type Column, type Found } from './derive';
 import { tell, type FileSource, type Said } from './files';
 import { Lab, addOlder, equal } from './lab';
 import type { LanguageInfo } from './labState.svelte';
-import { newWord, type Head, type Word } from './language';
+import { alsoWord, newWord, type Head, type Word } from './language';
 import { lawsOf, type Family, type Law, type LawFile } from './laws';
 
 /** What the laws of one family need to run on an old word. */
@@ -26,8 +26,8 @@ export type Gathered = {
 };
 /** A word of the page with what the laws make of it; a word of several dialects has one for each. */
 export type Tested = { part: Part; column: Column; word: Found };
-/** regular; known: an exception with a reason; open: one that nothing explains */
-export type Status = 'regular' | 'known' | 'open';
+/** regular; other: regular from the other form that the data gives the old word; known: an exception with a reason; open: one that nothing explains */
+export type Status = 'regular' | 'other' | 'known' | 'open';
 /** What a law did to a word: it changed it, or the word does not follow it. */
 export type Effect = 'changed' | 'against';
 /** A word that comes out in another way than before. */
@@ -68,7 +68,7 @@ export class Part {
 		]);
 		addOlder(tested);
 		if (!this.source.read) tell(head, this.#said); // the others have been told
-		return { head, cols: tested.flatMap(([lab, words]) => columnsOf(lab, words)) };
+		return { head, cols: tested.flatMap(([lab, words]) => columnsByForm(lab, words)) };
 	}
 	/** the laws as the reader keeps them, and what came of the words before anything was tried */
 	readonly kept = $derived(this.#patched(this.changes));
@@ -140,16 +140,24 @@ export class WordLab {
 	constructor(parts: Part[]) {
 		this.parts = parts;
 	}
+	/** The other form that the data gives an old word beside its headword, where words go back to it: *viggaṭatē for vigʰaṭatē. */
+	readonly other = $derived.by(() => {
+		const also = this.parts.flatMap(({ cols }) => cols).find(({ also }) => also)?.also;
+		return also ? alsoWord(also) : '';
+	});
 	readonly note = $derived.by(() => {
-		const words = this.parts.flatMap(({ cols }) => cols.flatMap(({ words }) => words));
-		return `${words.filter(({ r }) => r.ok).length} of ${words.length} ${words.length === 1 ? 'word' : 'words'} regular`;
+		const cols = this.parts.flatMap(({ cols }) => cols);
+		const count = (fits: (c: Column, x: Found) => boolean) => cols.reduce((n, c) => n + c.words.filter((x) => fits(c, x)).length, 0);
+		const words = count(() => true), more = count((c, x) => !!c.also && x.r.ok);
+		return `${count((c, x) => !c.also && x.r.ok)} of ${words} ${words === 1 ? 'word' : 'words'} regular${more ? `, ${more} more from ${this.other}` : ''}`;
 	});
 	of = (id: string): Tested[] => this.parts.flatMap((part) => part.of(id));
 	/** What the laws make of a word, where they lead to it. */
 	status(id: string): Status | undefined {
 		const found = this.of(id);
 		if (!found.length) return undefined;
-		if (found.some(({ word }) => word.r.ok)) return 'regular';
+		const good = found.filter(({ word }) => word.r.ok);
+		if (good.length) return good.every(({ column }) => column.also) ? 'other' : 'regular';
 		return found.some(({ part, column, word }) => word.word.given?.kind || accountOf(column, word, part.file).kind) ? 'known' : 'open';
 	}
 	/** What each law, by its id, did to a word. */

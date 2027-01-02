@@ -40,13 +40,14 @@
 		return all || groups.length < some.length + 2 ? groups : some;
 	});
 	const dialects = $derived(view.dialectCount);
-	const SAYS = {
+	const SAYS = $derived({
 		regular: 'as the laws give it',
+		other: `as they give it from ${view.laws?.lab?.other}`,
 		known: 'an exception with a reason',
 		open: 'unexplained',
 		changed: 'the law changed it',
 		against: 'it does not follow the law'
-	};
+	});
 	/** the laws that were at work in the most languages, and the others when somebody asks */
 	const MOST = 10;
 	let every = $state(false);
