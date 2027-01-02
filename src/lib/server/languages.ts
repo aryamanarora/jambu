@@ -9,6 +9,7 @@ import {
 	COUNT_STEP,
 	FLAG_BUILT,
 	FLAG_ENTRY,
+	isStem,
 	LIST_PART,
 	readDeltas,
 	readVarints,
@@ -171,10 +172,12 @@ export const ancestry = () =>
 		/** An entry without a headword, all of whose words are of one language, says nothing about origins. */
 		const saysNothing = (rid: number) => counts[rid] > 0 && counts[rid] % COUNT_STEP < 2 && older(rid).blank;
 		const isBorrowed = (rid: number) => (flags[rid] & RELATION) === REL_BORROWED;
-		/** The word of another language that a word comes from, by whatever steps, or 0. */
+		/** The word of another language that a word comes from, by whatever steps, or 0. A stem of an
+		 *  entry comes from that one, though both are of the same language. */
 		function olderThan(rid: number): number {
+			const inside = isStem(idOf(rid));
 			let word = above(rid);
-			while (word && (language[word] === language[rid] || saysNothing(word))) word = above(word);
+			while (word && ((language[word] === language[rid] && !inside) || saysNothing(word))) word = above(word);
 			return word;
 		}
 

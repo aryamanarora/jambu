@@ -80,6 +80,8 @@ differences between sorted values, zigzag marks a signed first value):
   compared   key of the other word → the key in comparisons
   root_langs  per ancestor language, for each of its headwords that has no origin itself: how many
              languages have a reflex of it, then which
+  stems      rid of a stem (d228.5) → that of its entry (d228). A word with a stem has the stem for its
+             origin, and counts as one of the entry in concept_etyma, root_langs and spellings
   spellings  (loose spelling, headword) → what a search box shows of the headword's descendants that
              are spelled so: how many languages have them (`langs`), the most widespread one (`word`),
              the best recorded language that has it (`lang_rid`), and whether all of them are borrowed
@@ -116,6 +118,7 @@ from compact_db import (  # noqa: E402
     FLAG_OCR,
     FLAG_SECTION,
     F_ALPHABET,
+    STEM,
     decode_id,
     put_varint,
     varints,
@@ -432,6 +435,7 @@ CREATE TABLE comparisons (
 );
 CREATE TABLE compared (key INTEGER PRIMARY KEY, comparison INTEGER NOT NULL);
 CREATE TABLE root_langs (family_rid INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE stems (rid INTEGER PRIMARY KEY, entry_rid INTEGER NOT NULL);
 CREATE TABLE spellings (
     spelling TEXT NOT NULL, rid INTEGER NOT NULL, word TEXT NOT NULL, lang_rid INTEGER NOT NULL,
     langs INTEGER NOT NULL, loan INTEGER NOT NULL, size INTEGER, id TEXT, old TEXT, gloss TEXT,
@@ -615,6 +619,16 @@ def build(source: str, target: str) -> None:
             flush()
     flush()
     log(f"words stored; {len(head_rows):,} heads")
+    stems = {rid for rid in range(1, n + 1) if STEM.fullmatch(id_of[rid])}
+
+    def entry_of(rid: int) -> int:
+        """The word that this one comes from, or itself. An entry stands for each of its stems."""
+        head = origin_of[rid] or rid
+        while head in stems:
+            head = origin_of[head]
+        return head
+
+    many("INSERT INTO stems VALUES (?,?)", ((rid, entry_of(rid)) for rid in sorted(stems)))
 
     # 5. The typed graph. The original order of a word's links breaks ties, so keep it.
     edges = [
@@ -968,7 +982,7 @@ def build(source: str, target: str) -> None:
         etyma: dict[int, list[int]] = defaultdict(list)
         for rid in members:
             if flags_of[rid] & 7 != REL_UNLINKED:
-                etyma[origin_of[rid] or rid].append(lang_of[rid])
+                etyma[entry_of(rid)].append(lang_of[rid])
         packed = bytearray()
         prev = 0
         for etymon in sorted(etyma):
@@ -1023,8 +1037,8 @@ def build(source: str, target: str) -> None:
     # 14. How many languages have a word from each headword of an ancestor language, and which.
     reflex_langs: dict[int, set[int]] = defaultdict(set)
     for rid in range(1, n + 1):
-        if flags_of[rid] & 7 == REL_REFLEX and not origin_of[origin_of[rid]]:
-            reflex_langs[origin_of[rid]].add(lang_of[rid])
+        if flags_of[rid] & 7 == REL_REFLEX and rid not in stems and not origin_of[entry_of(rid)]:
+            reflex_langs[entry_of(rid)].add(lang_of[rid])
     roots: dict[int, list[int]] = defaultdict(list)
     for rid in sorted(reflex_langs):
         roots[lang_of[rid]] += [len(reflex_langs[rid]), *sorted(reflex_langs[rid])]
@@ -1056,7 +1070,7 @@ def build(source: str, target: str) -> None:
     for rid in range(1, n + 1):
         if redirect[rid] or not word_of[rid] or not lang_of[rid] or not (head := headword(rid)):
             continue
-        if rid != head:
+        if rid != head and rid not in stems:
             descendant_langs[head].add(lang_of[rid])
         for spelling in word_spellings(word_of[rid]):
             spelled[spelling, head].append(rid)

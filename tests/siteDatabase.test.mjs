@@ -37,7 +37,7 @@ const word = (ID, Language_ID, Form, Gloss, more = {}) => {
 	forms.push(row);
 	return row;
 };
-const link = (Child_ID, Parent_ID, Kind, Pos = '', Rank = 1, Note = '') => edges.push({ Child_ID, Parent_ID, Kind, Rank, Pos, Note });
+const link = (Child_ID, Parent_ID, Kind, Pos = '', Rank = 1, Note = '', Source = '') => edges.push({ Child_ID, Parent_ID, Kind, Rank, Pos, Source, Note });
 const entry = { Status: 'entry', Source: 'CDIAL' };
 
 word('1', 'Indo-Aryan', 'gr̥há', 'house', { ...entry, Tags: 'm RV', Etymology: '<b>gr̥há</b> m. ‘house’ RV.' });
@@ -56,6 +56,28 @@ word('d2', 'PDr', '*paẓ-am', 'ripe fruit', { Status: 'entry', Source: 'dedr[2]
 word('t_fruit', 'Tamil', 'paṛ̆am', 'ripe fruit'); // pazham for most people
 link('t_fruit', 'd2', 'reflex');
 word('t_shield', 'Tamil', 'param', 'shield', { Status: 'unlinked' });
+
+// an entry that is divided into stems: d3.2 and, formed from that, d3.3; d3.10 shows that they are in the order of their numbers
+word('d3', 'PDr', '*iṟ-', 'to go down', { Status: 'entry', Source: 'dedr[3]' });
+word('t_godown', 'Tamil', 'iṟu', 'to go down');
+link('t_godown', 'd3', 'reflex');
+const stem = (id, parent, form, gloss) => {
+	word(id, 'PDr', form, gloss, { Source: 'dedr[3];survey' });
+	for (const kind of ['derived', 'reflex']) link(id, parent, kind);
+};
+stem('d3.10', 'd3', '*iṟ-av-', 'slope');
+stem('d3.2', 'd3', '*iṟ-aŋk-', 'to descend');
+stem('d3.3', 'd3.2', '*iṟ-aŋk-al-', 'descent');
+word('t_descend', 'Tamil', 'iṟaṅku', 'to descend');
+link('t_descend', 'd3.2', 'reflex');
+word('t_descent', 'Tamil', 'iṟaṅkal', 'descent');
+link('t_descent', 'd3.3', 'reflex');
+word('k_descend', 'Kannada', 'iṟaku', 'to descend', { Description: 'rare' });
+link('k_descend', 'd3.2', 'reflex', '', 1, 'probably borrowed from Tamil', 'dedr[3];survey');
+word('k_descend2', 'Kannada', 'iṟagu', 'to descend');
+link('k_descend2', 'k_descend', 'variant');
+word('k_slope', 'Kannada', 'iṟavu', 'slope');
+link('k_slope', 'd3.10', 'reflex');
 
 word('h_house', 'H', 'ghar', 'house, home', { Native: 'घर', Phonemic: 'ɡʱər', Tags: 'm', Source: 'survey[p. 5];CDIAL', Description: 'also “family”' });
 link('h_house', '1', 'reflex');
@@ -148,7 +170,8 @@ table('languages', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade'
 	{ ID: 'H', Name: 'Hindi', Latitude: 28.7, Longitude: 77.1, Clade: 'W. Hindi' },
 	{ ID: 'P', Name: 'Punjabi', Latitude: 30, Longitude: 75.7, Clade: 'Punjabic' },
 	{ ID: 'Pk', Name: 'Prakrit', Clade: 'MIA' },
-	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' }
+	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' },
+	{ ID: 'Kannada', Name: 'Kannada', Latitude: 13.6, Longitude: 76.1, Clade: 'S. Dravidian I' }
 ]);
 table('dialects', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
 	{ ID: 'ludh', Tag: 'dialect:P:ludh:Ludhiana', Language_ID: 'P', Source_Language_ID: 'ludh', Name: 'Ludhiana', Latitude: 30.9, Longitude: 75.9, Clade: 'Punjabic' }
@@ -169,10 +192,13 @@ table('old-addresses', ['Legacy_ID', 'Form_ID'], [
 table('comparisons', ['ID', 'Entry_ID', 'Compared_Entry_ID', 'Relation', 'Direction', 'Confidence', 'Source', 'Evidence'], [
 	{ ID: 'c1', Entry_ID: 'd1', Compared_Entry_ID: '1', Relation: 'loan', Direction: 'undetermined', Confidence: 'medium', Source: 'dedr[1]', Evidence: 'cf. Skt. gr̥há' }
 ]);
-const [HOUSE, HUT] = [1252, 1678]; // their numbers in Concepticon
-table('concepts', ['ID', 'Name', 'Category'], [{ ID: HOUSE, Name: 'HOUSE', Category: 'noun' }, { ID: HUT, Name: 'HUT', Category: 'noun' }]);
+const [HOUSE, HUT, DESCEND] = [1252, 1678, 2014]; // their numbers in Concepticon
+table('concepts', ['ID', 'Name', 'Category'], [
+	{ ID: HOUSE, Name: 'HOUSE', Category: 'noun' }, { ID: HUT, Name: 'HUT', Category: 'noun' }, { ID: DESCEND, Name: 'GO DOWN (DESCEND)', Category: 'verb' }
+]);
 table('form_concepts', ['Form_ID', 'Concept_ID'], [
-	...['1', 'h_house', 'p_house', 'h_building'].map((Form_ID) => ({ Form_ID, Concept_ID: HOUSE })), { Form_ID: 'p_house', Concept_ID: HUT }
+	...['1', 'h_house', 'p_house', 'h_building'].map((Form_ID) => ({ Form_ID, Concept_ID: HOUSE })), { Form_ID: 'p_house', Concept_ID: HUT },
+	...['t_godown', 'd3.2', 't_descend', 'k_descend'].map((Form_ID) => ({ Form_ID, Concept_ID: DESCEND }))
 ]);
 // Texts, each with the words that are cited from it. A word names its texts in the order of their
 // dates, by the year by which each was surely written, and those without a date last.
@@ -352,6 +378,37 @@ test('variants, loans, ancestors and proposals', async () => {
 	assert.equal(comparison.reference.id, 'dedr');
 });
 
+test('the words of a stem stand on the page of its entry, and count for it', async () => {
+	const shown = ({ reflexes, derivatives, stems }) => [
+		reflexes.map(({ lemma, stem }) => `${lemma.word} ${stem ?? ''}`).sort(),
+		derivatives.length,
+		stems.map(({ id, word, gloss }) => `${id} ${word} ${gloss}`)
+	];
+	assert.deepEqual(shown(await queries.getDescendants('d3')), [
+		['iṟu ', 'iṟaṅku d3.2', 'iṟaku d3.2', 'iṟaṅkal d3.3', 'iṟavu d3.10'].sort(),
+		0,
+		['d3.2 *iṟ-aŋk- to descend', 'd3.3 *iṟ-aŋk-al- descent', 'd3.10 *iṟ-av- slope']
+	]);
+	assert.deepEqual(shown(await queries.getDescendants('d3.2')), [['iṟaṅku ', 'iṟaku ', 'iṟaṅkal d3.3'].sort(), 0, ['d3.3 *iṟ-aŋk-al- descent']]);
+	assert.deepEqual((await queries.getDerivedTree('d3')).length, 0, 'they are no words that are built from it');
+	assert.deepEqual((await queries.getAncestryChain('t_descent')).map((level) => level.map((a) => a.id)), [['d3.3'], ['d3.2'], ['d3']]);
+	const [entry, loan] = [await queries.getLemma('d3'), await queries.getLemma('k_descend')];
+	assert.deepEqual([entry.reflex_count, entry.lang_count, entry.clades], [5, 2, 'Old Dravidian,S. Dravidian I']);
+	assert.equal(loan.notes, 'rare\n\nProbably borrowed from Tamil (S1990).');
+	// in all that goes by entries, the words of two stems have the same origin
+	const { rows } = await queries.compareLanguages('Tamil', 'Kannada');
+	assert.deepEqual(rows.map(({ entryId, left, right }) => [entryId, left.length, right.length]), [['d3', 3, 2]]);
+	const [meaning] = await queries.compareLanguageConcepts('Tamil', 'Kannada');
+	assert.deepEqual(meaning.sharedEtyma.map(({ word }) => word), ['*iṟ-']);
+	assert.deepEqual((await queries.getConceptReflexes('d3', String(DESCEND))).map((l) => l.id).sort(), ['k_descend', 't_descend', 't_godown']);
+	const { rows: heads } = await list('entries', {}, { conceptId: String(DESCEND) });
+	assert.deepEqual(heads.map((row) => [row.id, row.concept_match]), [['d3', 4]]);
+	const lexicon = (id) => server.unpackLexicon(JSON.parse(inflateRawSync(server.languageWords(id)).toString()));
+	const above = (word) => (word ? [word.id, ...above(word.older)] : []);
+	assert.deepEqual(['iṟu', 'iṟaṅkal'].map((spelling) => above(lexicon('Tamil').words.find(({ word }) => word === spelling).older)), [['d3'], ['d3.3', 'd3.2', 'd3']]);
+	assert.ok(!server.allEntryIds().some(({ entry }) => entry.startsWith('d3.')), 'a stem has no finished page');
+});
+
 test('the meanings that words are linked to', async () => {
 	const { reflexes } = await queries.getDescendants('1');
 	assert.deepEqual(reflexes.find((r) => r.lemma.id === 'p_house').concepts.map((c) => c.name), ['HOUSE', 'HUT']);
@@ -398,9 +455,9 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.deepEqual(house.times, [
 		{ origin: 0, id: '1', word: 'gr̥há', gloss: 'house', words: [dated('Indo-Aryan', 'Indo-Aryan', 'gr̥há', '1', 'R̥gveda', -1500, -1000), dated('H', 'Hindi', 'ghar', 'h_house', 'Padmāvat', 1545, 1545)] }
 	]);
-	assert.deepEqual(server.changeList(), { topics: ['The house'], changes: [['lair', HOUSE, 'house', 0, 2, '1']] });
+	assert.deepEqual(server.changeList(), { topics: ['Motion', 'The house'], changes: [['lair', HOUSE, 'house', 1, 2, '1']] });
 	assert.equal(server.meaning(1), null, 'a meaning that no word has');
-	assert.deepEqual(server.meaningList().meanings.map(([id, name, , , languages]) => [id, name, languages]), [[HOUSE, 'HOUSE', 2], [HUT, 'HUT', 1]]);
+	assert.deepEqual(server.meaningList().meanings.map(([id, name, , , languages]) => [id, name, languages]), [[DESCEND, 'GO DOWN (DESCEND)', 2], [HOUSE, 'HOUSE', 2], [HUT, 'HUT', 1]]);
 	assert.deepEqual(server.meaningsBySpelling('gh'), { ghar: [HOUSE, 1], gharu: [HOUSE, 1, HUT, 1] });
 	assert.deepEqual(server.dialectPlaces(), { P: ['Ludhiana'] });
 	assert.deepEqual(server.languageList().find(([id]) => id === 'P').slice(0, 3), ['P', 'Punjabi', 'Punjabic']);
@@ -442,7 +499,7 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	// two languages: the words of each for all meanings
 	const meant = (id) => server.unpackMeanings(JSON.parse(inflateRawSync(server.languageMeanings(id)).toString()));
 	assert.deepEqual([...meant('P')], [[HOUSE, { word: 'gharu', loan: false, old: { id: '1', word: 'gr̥há' }, guessed: false }], [HUT, { word: 'gharu', loan: false, old: { id: '1', word: 'gr̥há' }, guessed: false }]]);
-	assert.deepEqual([meant('H').get(HOUSE).old, meant('Tamil').size], [{ id: '1', word: 'gr̥há' }, 0]);
+	assert.deepEqual([meant('H').get(HOUSE).old, [...meant('Kannada')].map(([id, { old }]) => [id, old.id])], [{ id: '1', word: 'gr̥há' }, [[DESCEND, 'd3']]], 'the entry of a stem');
 	assert.equal(server.languageMeanings('no such language'), null);
 	assert.deepEqual(JSON.parse(inflateRawSync(server.everydayFile()).toString()), {}, 'no language has enough everyday words here');
 	assert.equal(server.everyday().P[0], 1);
@@ -553,10 +610,10 @@ test('the finished lists of headwords, words and sources have what the tables ha
 const current = forms.filter((f) => !f.Redirect);
 const parent = new Map(edges.filter((e) => e.Rank === 1 && ['reflex', 'variant', 'borrowed'].includes(e.Kind)).map((e) => [e.Child_ID, e.Parent_ID]));
 const idsWhere = (test) => current.filter(test).map((f) => f.ID).sort();
-/** The word of another language that a word comes from, by whatever steps, or ''. */
+/** The word of another language that a word comes from, by whatever steps, or ''. Only a stem comes from an entry of its own language. */
 const olderThan = (id) => {
 	let above = parent.get(id);
-	while (above && byId.get(above).Language_ID === byId.get(id).Language_ID) above = parent.get(above);
+	while (above && !id.startsWith('d3.') && byId.get(above).Language_ID === byId.get(id).Language_ID) above = parent.get(above);
 	return above ?? '';
 };
 const heirs = Map.groupBy(current.filter((f) => parent.has(f.ID)), (f) => parent.get(f.ID));
@@ -676,7 +733,7 @@ test('words are found by the parts of their entries', async () => {
 	for (const meaning of ['water', 'wat', 'tree-t', 'arbol', 'house (b']) await finds({ meaning }, (f) => startsWord(meaning)(f.Gloss));
 	await finds({ language: 'punjabi' }, (f) => f.Language_ID === 'P');
 	await finds({ language: 'Sanskrit' }, (f) => f.Language_ID === 'Indo-Aryan');
-	await finds({ language: 'dravidian' }, (f) => ['PDr', 'Tamil'].includes(f.Language_ID));
+	await finds({ language: 'dravidian' }, (f) => ['PDr', 'Tamil', 'Kannada'].includes(f.Language_ID));
 	await finds({ language: 'Ludhiana' }, (f) => tagsOf(f).includes('dialect:P:ludh:Ludhiana'));
 	for (const from of ['gr̥há [1]', '1']) await finds({ from }, (f) => parent.get(f.ID) === '1');
 	await finds({ from: 'grha' }, (f) => parent.has(f.ID) && spelledLike('grha')(byId.get(parent.get(f.ID))));

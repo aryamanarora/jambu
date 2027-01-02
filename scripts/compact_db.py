@@ -74,6 +74,9 @@ FLAG_ENTRY = 128
 FLAG_BUILT = 256
 
 _NUM = re.compile(r"0|[1-9]\d*")
+#: A stem of an entry of DEDR is a part of it, with a number behind a dot: d228.5 of d228. Its words hang on the stem, and the
+#: stem on the entry or on another of its stems, but they count as words of the entry (isStem in src/lib/dbCodec.ts).
+STEM = re.compile(r"d\d.*\.\d+")
 
 
 def log(msg: str) -> None:

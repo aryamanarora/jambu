@@ -3,7 +3,7 @@
  * below it all go by the same choices.
  */
 import { branchName, COLOURS, groupColours } from './branches';
-import { byLanguage, isOld, variantsOf, type Family, type FamilyWord, type LanguageWords, type Sense } from './family';
+import { byLanguage, byStem, isOld, variantsOf, type Family, type FamilyWord, type LanguageWords, type Sense, type StemWords } from './family';
 import type { Effect, Status } from './laws/wordLab.svelte';
 import { spelledLike, startsWord } from './match';
 import { lawsLead, lawsOf, type Laws } from './wordLaws';
@@ -41,6 +41,8 @@ export class FamilyView {
 	readonly head: Pick<PageEntry, 'id' | 'language_id' | 'language'>;
 	readonly family: Family;
 	readonly languages: LanguageWords[];
+	/** the same words by the stem that they have */
+	readonly parts: StemWords[];
 	/** a language of today has a word from the headword */
 	readonly living: boolean;
 	/** there are words that are no loans */
@@ -54,6 +56,7 @@ export class FamilyView {
 		this.#places = new Map(dialects.filter((d) => d.lat !== null && d.long !== null).map((d) => [d.token, d]));
 		this.#records = new Map(family.words.map((word) => [word.lemma.id, word]));
 		this.languages = byLanguage(family);
+		this.parts = byStem(family);
 		this.living = this.languages.some(({ old }) => !old);
 		this.inherited = family.words.some(({ kind }) => kind === 'inherited');
 	}

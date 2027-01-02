@@ -246,14 +246,21 @@ report('links and comparisons');
 	const forms = mapOf(now, 'SELECT concept_id, data FROM concept_forms');
 	const etyma = mapOf(now, 'SELECT concept_id, data FROM concept_etyma');
 	const conceptsOf = new Map();
+	const entryOf = (rid) => {
+		let head = brief[rid][4] ?? rid;
+		while (site.isStem(idOf[head])) head = brief[head][4];
+		return head;
+	};
+	const stems = all(now, 'SELECT rid, entry_rid FROM stems ORDER BY rid');
+	same(idOf.flatMap((id, rid) => (id && site.isStem(id) ? [[rid, entryOf(rid)]] : [])), stems, () => 'stems');
 	for (const [concept, rids] of all(old, 'SELECT id, rids FROM concepts WHERE rids IS NOT NULL ORDER BY name, id')) {
 		const words = compact.readDeltas(rids).map((r) => ridOf[r]).sort((a, b) => a - b);
 		same(words, site.readDeltas(forms.get(concept)), () => `words of meaning ${concept}`);
 		const languages = new Map();
 		for (const rid of words) {
 			append(conceptsOf, rid, concept);
-			const [, , , lang, origin, , flags] = brief[rid];
-			if ((flags & site.RELATION) !== site.REL_UNLINKED) append(languages, origin ?? rid, lang);
+			const [, , , lang, , , flags] = brief[rid];
+			if ((flags & site.RELATION) !== site.REL_UNLINKED) append(languages, entryOf(rid), lang);
 		}
 		const values = [];
 		let previous = 0;
@@ -393,7 +400,7 @@ report('lists');
 		const [, word, , lang] = brief[rid];
 		const head = word && lang && !redirected.has(rid) && headword(rid);
 		if (!head) continue;
-		if (rid !== head) append(descendants, head, rid);
+		if (rid !== head && !site.isStem(idOf[rid])) append(descendants, head, rid);
 		for (const spelling of wordSpellings(word)) append(words, `${spelling} ${head}`, rid);
 	}
 	for (const [spelling, head, word, lang, langs, loan, size, id, old] of each(now, 'SELECT * FROM spellings')) {

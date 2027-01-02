@@ -24,6 +24,7 @@ import {
 	hydrateLem,
 	idCandidates,
 	idSlot,
+	isStem,
 	readDeltas,
 	readVarints,
 	sourcesOfText,
@@ -180,7 +181,8 @@ export function limit<T>(rows: T[]): T[] {
 // ---- id enumerations for prerender `entries()` ---------------------------
 
 /** The words whose pages are finished in advance: every headword, and every other word that another
- *  language has a word from. The pages of the rest are drawn in the browser. */
+ *  language has a word from, but not the stems of an entry, which are on its own page. The pages of
+ *  the rest are drawn in the browser. */
 export function allEntryIds(): { entry: string }[] {
 	const parts = all<{ data: Buffer }>('SELECT data FROM entry_lex ORDER BY part');
 	const found = new Set(parts.flatMap((part) => readDeltas(part.data)));
@@ -188,7 +190,7 @@ export function allEntryIds(): { entry: string }[] {
 	origin.forEach((older, rid) => {
 		if (older && language[older] && language[rid] && language[older] !== language[rid]) found.add(older);
 	});
-	return limit([...found]).map((rid) => ({ entry: idOf(rid) }));
+	return limit([...found].map(idOf).filter((id) => !isStem(id))).map((entry) => ({ entry }));
 }
 
 export function allLanguageIds(): { lang1: string }[] {
