@@ -31,7 +31,7 @@ import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { fromMiddle } from '../src/lib/laws/spellings.ts';
 import { inOrder, mainOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
-import { account, author, inText, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
+import { account, author, inText, levelled, otherStart, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
 	const fam = family(new Inventory(sounds));
@@ -215,7 +215,12 @@ function exceptions(text, make) {
 		const lab = labs[id], w = word(old, form), r = lab.test(w), s = slots(lab.laws, oddOf(file, id), file.laws);
 		return path(s, fam.inv.cut(r.reading.basis.form), account(lab, s, w, r).why.devs, fam).map((x) => ({ ...x, form: fam.inv.spell(x.form) }));
 	};
-	return { labs, entry, word, why, steps };
+	/** the form with which the second way of a word begins, where that is not the one that the laws were tested on */
+	const start = (id, old, form) => {
+		const lab = labs[id], w = word(old, form), r = lab.test(w);
+		return otherStart(account(lab, slots(lab.laws, oddOf(file, id), file.laws), w, r))?.basis.form ?? '';
+	};
+	return { labs, entry, word, why, steps, start };
 }
 
 test('an exception without a change of its own is a name for not following a law', () => {
@@ -272,7 +277,7 @@ t > d / V _
 const indoAryan = (fam) => ({ Pk: new MiddleIndoAryan('Pk', 'Prakrit', fam), H: new NewIndoAryan('H', 'Hindi', fam, { verb: /nā$/ }), X: new PlainLanguage('X', 'X', fam) });
 
 test('a word that is irregular can go back to another form of its old word: a Prakrit one, or one on which several languages agree', () => {
-	const { labs, entry, word, why } = exceptions(SHORTER, indoAryan);
+	const { labs, entry, word, why, start } = exceptions(SHORTER, indoAryan);
 	const prakrit = entry('cʰatvara');
 	addOlder([[labs.Pk, [word(prakrit, 'cʰattara'), word(prakrit, 'cʰappara')]], [labs.H, [word(prakrit, 'cʰākar')]]]);
 	assert.deepEqual(prakrit.also, [{ form: 'cʰappara', from: 'Prakrit' }, { form: 'cʰattara', from: 'Prakrit' }], 'the forms of the middle languages, the irregular ones first');
@@ -281,11 +286,31 @@ test('a word that is irregular can go back to another form of its old word: a Pr
 	assert.deepEqual(why('H', prakrit, 'capar'), ['older+analogy+sporadic', 'from Prakrit cʰappara', 'the vowel stays short', 'an aspirate loses its breath'], 'or two');
 	assert.deepEqual(why('H', prakrit, 'cʰāpariā'), ['older+affix', 'from Prakrit cʰappara', 'the stem is regular, the ending is another']);
 	assert.deepEqual(why('H', prakrit, 'cʰatar'), ['analogy', 'the vowel stays short'], 'not where the form of the dictionary explains as much');
+	assert.deepEqual(['cʰāpar', 'cʰapar', 'cʰatar'].map((form) => start('H', prakrit, form)), ['cʰappara', 'cʰappara', ''], 'and only then the second way begins with that form');
 	assert.deepEqual(why('Pk', prakrit, 'cʰabbara')[0], '', 'Prakrit words do not go back to each other');
 	assert.deepEqual(why('H', 'cʰatvara', 'cʰāpar'), ['', 't > p']);
 	const several = tell(entry('cʰatvara'), { old: { form: 'cʰappara', name: '' }, given: { kind: 'expressive', note: 'imitates a sound', by: 'claude-opus-5-6', date: '2027-01-01' } });
 	assert.deepEqual(why('H', several, 'cʰāpar'), ['older', 'regular from *cʰappara'], 'a form that no text has');
 	assert.deepEqual(why('H', several, 'kuṭ'), ['expressive', 'imitates a sound'], 'what the data says about all words from an old word comes last');
+});
+
+test('a word of an older time does not follow a law yet, and that is no other form of its old word', () => {
+	const { entry, why, start } = exceptions(`%lang H = nia
+## tv-tt | tv becomes tt |
+? older | tv is still there
+t v > t t
+## single | A double consonant is made single |
+C1 C1 > C1
+## final | Final short vowels are lost |
+{a i u} > ∅ / C _ #
+%irregular
+## asp-lost | An aspirate loses its breath | nia | sporadic | | before final
+cʰ > c`, indoAryan);
+	const both = entry('cʰatva', { also: [{ form: 'cʰatvva', from: '' }] });
+	assert.deepEqual(why('H', 'cʰatva', 'cʰatv'), ['older', 'tv is still there']);
+	assert.deepEqual(why('H', 'cʰatva', 'catv'), ['older+sporadic', 'tv is still there', 'an aspirate loses its breath']);
+	assert.deepEqual(why('H', both, 'cʰatv'), ['older', 'tv is still there', 'regular from *cʰatvva']);
+	assert.deepEqual([start('H', 'cʰatva', 'cʰatv'), start('H', 'cʰatva', 'catv'), start('H', both, 'cʰatv')], ['', '', ''], 'the second way begins with the same form as the first one');
 });
 
 test('a word can have another ending beside an irregular stem, if nothing explains all of it', () => {

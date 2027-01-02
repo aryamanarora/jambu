@@ -30,7 +30,8 @@ export type Verdict = {
 	crossed: boolean; // the dictionary says that it was mixed with another word
 	suffix: Reading | null; // it is regular if the old word had this suffix
 	way: { at: number; reading: Reading } | null; // `why` begins with this other way to read the word, whose place in the list this is
-	older: ReturnType<Lab['older']>; // it is regular from this other form of the old word; if `kind` begins with older+, `why` says what still differs
+	older: ReturnType<Lab['older']>; // it is regular from this other form of the old word
+	from: boolean; // the account starts from that form instead, and `why` says what still differs
 	built: string; // a reason that lies in how the word is built or written
 };
 
@@ -50,9 +51,11 @@ export function otherEnding(out: number[], target: number[], inv: Inventory, lea
 	return target.length - n <= 3 && target.length > n - 1;
 }
 
-const NOTHING = { kind: '', ending: false, crossed: false, suffix: null, way: null, older: null, built: '' };
+const NOTHING = { kind: '', ending: false, crossed: false, suffix: null, way: null, older: null, from: false, built: '' };
 /** A verdict that no law has a part in; the word stays as the laws give it. */
 const apart = (kind: string, out: number[], more: Partial<Verdict>): Verdict => ({ ...NOTHING, kind, why: { devs: [], rest: [], out }, ...more });
+/** Another form of the old word gives the word, and nothing is left to explain. */
+const regular = (out: number[], older: Verdict['older']) => apart('older', out, { older, from: true });
 const suffixed = (lab: Lab, suffix: Reading) => apart('affix', lab.outcome(suffix.basis.form).out, { suffix });
 
 export function judge(why: Why, target: number[], lang: Language, crossed = false): Verdict {
@@ -80,10 +83,10 @@ function fewer(v: Verdict, lab: Lab, s: Slots, form: number[], target: number[])
 function fromVariant(lab: Lab, { also, r: { reading } }: Variant, look: Look, s: Slots): Verdict | null {
 	const form = lab.lang.fam.inv.cut(reading.basis.form), why = look(form, reading.target);
 	const v = why && fewer(judge(why, reading.target, lab.lang), lab, s, form, reading.target);
-	return v?.kind ? { ...v, kind: 'older+' + v.kind, older: { also, reading } } : null;
+	return v?.kind ? { ...v, kind: 'older+' + v.kind, older: { also, reading }, from: true } : null;
 }
 /** The form of the old word with which the second way of a word begins, if it is not the one that the laws were tested on. */
-export const otherStart = (v: Verdict) => v.suffix ?? v.way?.reading ?? (/^older/.test(v.kind) ? v.older!.reading : null);
+export const otherStart = (v: Verdict) => v.suffix ?? v.way?.reading ?? (v.from ? v.older!.reading : null);
 
 /** From another way to read the word, such as amr̥ta for Prakrit amaya, where amr̥ta-ka comes nearest: one deviation that has a reason. */
 function fromWay(lab: Lab, word: Word, at: number, look: Look, s: Slots): Verdict | null {
@@ -116,7 +119,7 @@ export function account(lab: Lab, s: Slots, word: Word, r: Result): Verdict {
 	if (plain?.kind) return { ...plain, older };
 	const built = lab.because(word, r);
 	if (built) return apart(built[0], r.out, { built: built[1], older });
-	if (older) return apart('older', r.out, { older });
+	if (older) return regular(r.out, older);
 	for (const at of lab.ways(word, r)) {
 		const v = whole(fromWay(lab, word, at, (from, to) => look(from, to, false), s));
 		if (v) return v;
@@ -137,7 +140,7 @@ export function account(lab: Lab, s: Slots, word: Word, r: Result): Verdict {
 }
 /** The same in short, to be kept in a file, and back again. Another form of the old word stands first, after > where the laws named begin with it. */
 export const packVerdict = (v: Verdict) =>
-	((v.older ? (/^older\+/.test(v.kind) ? '>' : '<') + v.older.also.form + ' ' : '') + (v.suffix ? '~' + v.suffix.basis.label : v.built ? '=' : (v.way ? '@' + v.way.at + ' ' : '') + pack(v.why))).trimEnd();
+	((v.older ? (v.from && v.kind !== 'older' ? '>' : '<') + v.older.also.form + ' ' : '') + (v.suffix ? '~' + v.suffix.basis.label : v.built ? '=' : (v.way ? '@' + v.way.at + ' ' : '') + pack(v.why))).trimEnd();
 /** That form, or ''. */
 export const olderIn = (packed: string) => packed.match(/^[<>](\S+)/)?.[1] ?? '';
 export function unpackVerdict(packed: string, lab: Lab, s: Slots, word: Word, r: Result): Verdict | null {
@@ -150,7 +153,7 @@ export function unpackVerdict(packed: string, lab: Lab, s: Slots, word: Word, r:
 	if (form) {
 		const older = lab.older(word);
 		if (older?.also.form !== form) return null;
-		if (!text) return apart('older', r.out, { older });
+		if (!text) return regular(r.out, older);
 		const v = unpackVerdict(text, lab, s, word, r);
 		return v && { ...v, older };
 	}
@@ -176,10 +179,10 @@ export const changeName = (d: Diff, inv: Inventory) => (d.from.map((x) => inv.na
 export const inText = (name: string) => name.replace(/^(?!\S+ writes )(A(?= )|[A-Z](?=[a-z]))/, (c) => c.toLowerCase());
 
 /** What is odd about a word, one line for each deviation. */
-export function reasons({ older, ...v }: Verdict, inv: Inventory): string[] {
+export function reasons({ older, from, ...v }: Verdict, inv: Inventory): string[] {
 	if (older) {
-		const from = alsoWord(older.also), more = v.kind === 'older' ? [] : reasons({ ...v, older: null }, inv);
-		return /^older\+/.test(v.kind) ? ['from ' + from, ...more] : [...more, 'regular from ' + from];
+		const old = alsoWord(older.also), all = from && v.kind === 'older', more = all ? [] : reasons({ ...v, older: null, from: false }, inv);
+		return from && !all ? ['from ' + old, ...more] : [...more, 'regular from ' + old];
 	}
 	if (v.built) return [v.built];
 	if (v.crossed) return ['mixed with another word, says the dictionary'];
