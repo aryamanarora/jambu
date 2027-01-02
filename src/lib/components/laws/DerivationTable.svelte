@@ -6,7 +6,7 @@
 	// said once. Verbs are followed in the 3rd person singular, and their infinitives stand beside it.
 	import { MediaQuery } from 'svelte/reactivity';
 	import { accountOf, compared, inLines, isReal, linesOf, outcomesOf, reasonOf, shapeOf, sideBySide, type Column, type Found, type Outcome, type Way } from '$lib/laws/derive';
-	import { alsoWord, headword, newWord, starred, type Head, type Word } from '$lib/laws/language';
+	import { headword, newWord, starred, type Head } from '$lib/laws/language';
 	import type { Result } from '$lib/laws/lab';
 	import type { Family, Law, LawFile } from '$lib/laws/laws';
 	import { inText, kindNames, levelled, type Verdict } from '$lib/laws/verdict';
@@ -38,12 +38,8 @@
 	const isGeneral = (v: Verdict) => !!v.built && v.built === head.given?.note;
 	const why = (c: Column, x: Found) =>
 		x.r.ok ? levelled(x.forms) : !x.word.given?.kind && isGeneral(accountOf(c, x, file)) ? kindNames(head.given!.kind) : reasonOf(c, x, file);
-	/** What holds for several exceptions is said once, below the table: a reason for all words from this old word, and where the form comes from that no text has. */
-	const notes = $derived.by(() => {
-		const form = head.also?.find(({ from }) => !from);
-		const odd = head.given || form ? cols.flatMap((c) => some(c, c.words).filter((x) => !x.r.ok && !x.word.given?.kind).map((x) => accountOf(c, x, file))) : [];
-		return { reason: odd.some(isGeneral) && head.given, form: odd.some((v) => form && v.older?.also === form) && form };
-	});
+	/** What holds for several exceptions is said once, below the table: a reason for all words from this old word. */
+	const general = $derived(head.given && cols.some((c) => some(c, c.words).some((x) => !x.r.ok && !x.word.given?.kind && isGeneral(accountOf(c, x, file)))) ? head.given : null);
 	const spell = (w: number[]) => fam.inv.spell(w);
 	const other = (x: Found) => compared(x, fam.inv);
 	const shape = (x: Found) => shapeOf(x, fam.inv);
@@ -190,8 +186,7 @@
 		{#each others as c}<button type="button" onclick={() => (chosen = { ...chosen, [c.lang]: c.form })}>{c.name} <span class="word-text">{c.words.map((w) => newWord(w.word)).slice(0, 3).join(', ')}</span>{c.words.length > 3 ? ' …' : ''} <span class="muted">&lt; <span class="word-text">{c.form}</span></span></button>{/each}
 	</p>
 {/if}
-{#if notes.reason}<p class="below muted">{kindNames(notes.reason.kind)}: {notes.reason.note}</p>{/if}
-{#if notes.form}<p class="below muted">No text has <span class="word-text">{alsoWord(notes.form)}</span>, but several languages agree on it.</p>{/if}
+{#if general}<p class="below muted">{kindNames(general.kind)}: {general.note}</p>{/if}
 
 <style>
 	.wrap { max-width: 100%; overflow-x: auto; }

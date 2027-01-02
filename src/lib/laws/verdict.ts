@@ -197,6 +197,8 @@ export const levelled = ([third, infinitive]: Result[]) =>
 
 /** ‘ ’ around meanings, whatever was typed. */
 export const quotes = (s: string) => s.replace(/(^|[\s(])'([^']+)'/g, '$1‘$2’');
+/** The same for what stands in round brackets itself. */
+export const inBrackets = (s: string) => quotes(s).replace(/\(([^()]*)\)/g, '[$1]');
 /** A meaning short enough for one line of a list. */
 export function brief(gloss: string, max = 44): string {
 	const s = gloss.split(';')[0].replace(/\s*\([^)]*\)/g, '').replace(/^\W+/, '').trim() || gloss;

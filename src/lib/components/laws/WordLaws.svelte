@@ -6,7 +6,7 @@
 	import type { Law } from '$lib/laws/laws';
 	import { lawHref } from '$lib/laws/site';
 	import type { Part, WordLab } from '$lib/laws/wordLab.svelte';
-	import DerivationTable from './DerivationTable.svelte';
+	import Forms from './Forms.svelte';
 	import LawCard from './LawCard.svelte';
 
 	let { lab, fits }: {
@@ -22,7 +22,7 @@
 	{@const cols = fits ? part.only(fits) : part.cols}
 	{#if cols.length}
 		<section>
-			<DerivationTable {cols} {head} fam={part.fam} file={part.file} {from} begin={source.from} form={part.asked} few={source.once && !inLines(head, words.length) ? 1 : 3} onlaw={(law) => (open = { part, law })} />
+			<Forms {cols} {head} fam={part.fam} file={part.file} {from} begin={source.from} form={part.asked} few={source.once && !inLines(head, words.length) ? 1 : 3} onlaw={(law) => (open = { part, law })} />
 			<p>
 				{#if head.root !== undefined}Only the root is compared, {#if head.from}read as {source.from}{/if} <span class="word-text">{oldWord(head, head.root)}-</span>, because endings differ from word to word.{/if}
 				{#if part.changes.length}With the laws as you have changed them.{/if}

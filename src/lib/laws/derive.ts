@@ -1,9 +1,9 @@
 // One old word in several languages at once: a table of laws against languages, in which languages
 // share a cell as long as they share their history.
 
-import { slots } from './explain.ts';
+import { distance, slots } from './explain.ts';
 import { Lab, type Result } from './lab.ts';
-import { newWord, starred, type Head, type Word } from './language.ts';
+import { newWord, starred, type Also, type Head, type Word } from './language.ts';
 import { lawsOf, oddOf, type Law, type LawFile } from './laws.ts';
 import { ID, type Inventory } from './segments.ts';
 import { account, kindNames, rank, reasons, type Verdict } from './verdict.ts';
@@ -15,8 +15,9 @@ export type Way = { form: string; label: string; out: number[]; steps: Map<Law, 
 /**
  * One form of the old word (with or without a suffix) in one language, and the words that go back to it; for
  * verbs also the old noun that their infinitives go back to. Where only roots are compared, one outcome of the root.
+ * `also`: the other form of the old word that these words go back to (columnsByForm).
  */
-export type Column = Way & { lang: string; name: string; words: Found[]; beside?: Way; lab: Lab };
+export type Column = Way & { lang: string; name: string; words: Found[]; beside?: Way; lab: Lab; also?: Also };
 export type Cell = { from: number; span: number; form: number[]; changed: boolean };
 export type Line = { law: Law | null; cells: Cell[] };
 
@@ -45,6 +46,24 @@ export function columnsOf(lab: Lab, words: Word[]): Column[] {
 	const at = (x: Found) => rank(x.r, x.word.given?.kind ?? '');
 	for (const c of by.values()) c.words.sort((a, b) => at(a) - at(b));
 	return [...by.values()].sort((a, b) => good(b) - good(a) || a.label.length - b.label.length || b.words.length - a.words.length);
+}
+
+/**
+ * The same where the data gives the old word another form beside its headword (*viggaṭatē beside vigʰaṭatē, see Also):
+ * that one has columns of its own, with the words that only it gives or that at least come nearer to it.
+ */
+export function columnsByForm(lab: Lab, words: Word[]): Column[] {
+	const also = words[0]?.head.also?.find(({ from }) => !from);
+	if (!also) return columnsOf(lab, words);
+	const head: Head = { ...words[0].head, form: also.form, source: '', star: !also.about?.attested, also: undefined };
+	const own: Word[] = [], theirs: Word[] = [];
+	const off = ({ out, reading }: Result) => distance(out, reading.target);
+	for (const w of words) {
+		const r = lab.test(w), there = { ...w, head }, its = r.ok || w.old || w.given?.kind ? r : lab.test(there);
+		if (its !== r && (its.ok || (off(its) < off(r) && !lab.older(w)))) theirs.push(there);
+		else own.push(w);
+	}
+	return [...columnsOf(lab, own), ...columnsOf(lab, theirs).map((c) => ({ ...c, also }))];
 }
 
 /** Not one of those that only cut a word down to what is compared. */

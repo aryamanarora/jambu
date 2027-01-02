@@ -104,7 +104,8 @@ async function main(laws, site, out) {
 	const given = new Map(csv(files.get('exceptions.csv') ?? '').map((x) => [x.Form_ID, reason(x)]));
 	const old = new Map(csv(files.get('old-forms.csv') ?? '').map((x) => [x.Form_ID, { form: x.Old_Form, name: x.Name }]));
 	// and about old words, for all later ones: a reason for the exceptions, and another form on which several languages agree
-	const entries = new Map(csv(files.get('entries.csv') ?? '').map((x) => [x.Entry, { ...(x.Kind && { given: reason(x) }), ...(x.Old_Form && { old: { form: x.Old_Form, name: '' } }) }]));
+	const about = (x) => ({ stage: x.Stage ?? '', change: x.Change ?? '', attested: x.Attested ?? '', by: x.By });
+	const entries = new Map(csv(files.get('entries.csv') ?? '').map((x) => [x.Entry, { ...(x.Kind && { given: reason(x) }), ...(x.Old_Form && { old: { form: x.Old_Form, name: '', about: about(x) } }) }]));
 	const dictionary = await openDictionary(site);
 	const unused = new Map([['exceptions.csv', new Set(given.keys())], ['old-forms.csv', new Set(old.keys())], ['entries.csv', new Set(entries.keys())]]);
 	const index = {};
