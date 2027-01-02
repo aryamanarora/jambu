@@ -18,6 +18,19 @@ type ChangelogLink = {
 // About page remains deterministic when it is prerendered in a different timezone.
 export const changelog: ChangelogEntry[] = [
 	{
+		date: '2027-01-02',
+		label: '2 January 2027',
+		title: 'Sound laws for ten more languages, Old Hindi and Sinhala among them',
+		changes: [
+			"The sound laws now also lead from Old Indo-Aryan to Old Hindi, Old Awadhi, Braj, Bihari, Old Punjabi, Saraiki, Old Marathi, Middle Bengali, Sinhala and Dhivehi. That makes 25 Indo-Aryan languages, and 44,700 more words whose pages show the laws that made them.",
+			"They give exactly the attested word for 45% of the words of Old Awadhi, 40% in Braj and Middle Bengali, 36% in Old Hindi, 34% in Saraiki, 31% in Sinhala, 29% in Bihari, 28% in Old Punjabi and 20% in Dhivehi. Old Marathi has only 12%, because most words of its dictionary were taken over from Sanskrit. For seven in ten of the others the page names a reason.",
+			"Sinhala and Dhivehi share their sound laws up to about 900 CE and go their own ways after that: kaṇṭaka ‘thorn’ became Sinhala kaṭu and Dhivehi kaṣi. Their laws link to the pages of Geiger’s grammars that describe them.",
+			"The dictionaries of Old Hindi, Old Awadhi and Braj give words as the old texts have them, in any case, person and tense. The laws compare a noun as it is in the nominative, and a verb in the 3rd person singular.",
+			"Bihari, Braj, Saraiki, Sinhala and Dhivehi count among the isoglosses now. Bihari shares 98% of its sound changes with Hindi, Saraiki 97% with Lahnda, and Dhivehi 79% with Sinhala.",
+			"In the 15 Indo-Aryan languages that had laws before, 39,400 of the 50,600 words that the laws do not give exactly have a reason now, 6,000 more than yesterday. One kind of reason is new: an older form on which at least three languages agree. Hindi bigaṛnā ‘be spoilt’, Nepali bigranu and five others cannot come from vigʰaṭatē, but all seven come out exactly from *viggaṭatē."
+		]
+	},
+	{
 		date: '2027-01-01',
 		label: '1 January 2027',
 		title: 'Dictionaries of Kannada, Marathi, Bengali, Assamese and Pali, Turner and the Dravidian Etymological Dictionary read again, and searches in ten scripts',
