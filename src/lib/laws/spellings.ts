@@ -59,12 +59,13 @@ export function middleIndoAryan(word: string, pali = false): string | null {
 export const fromMiddle = (form: string) =>
 	form.replace(/ai/g, 'aï').replace(/au/g, 'aü').replace(/^ṇ/, 'n').replace(/(?<=.[aāēō])[iï]$/, 'ti').replace(/(?<=[aāiīuūēō].*)ā[pv]ēti$/, 'āpayati');
 
-/** A word of a modern Indo-Aryan language; null for a part of a word and for several words. `mid`: e and o are short or long. */
-export function newIndoAryan(word: string, quantity = true, mid = false): string | null {
+/** A word of a modern Indo-Aryan language; null for a part of a word and for several words. `mid`: e and o are short or long; `raised`: ü is another vowel than u. */
+export function newIndoAryan(word: string, quantity = true, mid = false, raised = false): string | null {
 	if (/[° ]/.test(word)) return null;
 	let f = nfc(word).replace(/'/g, '').replace(/\([^)]*\)/g, '').replace(/^\*?-?|-$/g, '');
 	f = nfc(nfd(f).replace(/([aeiouəɔɛæʌɨ][\u0303\u0304]*)[\u0301\u0300]/gu, '$1'));
-	f = f.replace(/ü/g, 'u').replace(/ï/g, 'i').replace(/ṝ/g, 'r̩');
+	if (!raised) f = f.replace(/ü/g, 'u');
+	f = f.replace(/ï/g, 'i').replace(/ṝ/g, 'r̩');
 	if (!mid) f = f.replace(/ē/g, 'e').replace(/ō/g, 'o');
 	f = nasals(f, /ṁ(?=([kgcjṭḍtdpb]))/gu);
 	// one i and one u, written long or short by habit; a final ⁱ that is no longer spoken
