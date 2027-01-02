@@ -52,9 +52,9 @@ npm run db:stage       # → .dbwork/site.db, checked against jambu.db → stati
 npm run dev
 ```
 
-`db:build` downloads about 610 MB and takes 5 minutes. To see the data of a checkout of the data
-repository in `../data` instead, run `npm run db:transform` in its place. Node 22.18 or newer,
-Python 3 and Git LFS are needed.
+`db:build` downloads about 400 MB and takes 5 minutes. To see the data of a checkout of the data
+repository in `../data` instead, run `npm run db:transform` in its place. Node 22.18 or newer and
+Python 3 are needed, and up to version 49 of the data Git LFS.
 
 For a fast production build while iterating, cap prerendering:
 
@@ -153,12 +153,11 @@ from that commit, so nothing has to be kept or uploaded. The earliest that still
 with the words of version 41: commits from before it lack the sound laws in `sound_laws/`, and those
 from before version 42 also `cldf/tags.csv`, the names of the tags.
 
-Two of the tables, 510 MB, are in Git LFS. GitHub's free plan includes 10 GB of LFS downloads a
-month for the whole data repository. A version with rebuilt tables uses up to 1,020 MB of it, half for
-the pull request and half for `main`. A version that changes only other tables uses nothing, and
-neither does a change of the site or its build scripts, because the workflow keeps these two tables
-as well as the database. GitHub deletes both when no run has asked for them for a week, and the next
-run then fetches and builds them again.
+Up to version 49, the largest tables are in Git LFS, and GitHub's free plan includes 10 GB of LFS downloads
+a month for the whole data repository. So the workflow keeps these tables as well as the database, and a
+version with the same tables, or a change of the site, downloads nothing. GitHub deletes both when no run
+has asked for them for a week. From the next rebuild on the tables are ordinary files in pieces, without such
+a limit (`large_tables.py` in the data repository).
 
 ### Google Analytics
 
@@ -241,14 +240,18 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   reads 0.4 to 1 MB the first time. Only a word in a script that is not read here, such as that of Urdu, is
   looked for in all that is written beside the words (3 MB), and so is one in a script of India that is found
   fewer than ten times.
-- The finished site is 0.69 GB with 1.8 million words (version 49). Two fifths of that are the word pages and the
-  files with their words, nearly a quarter the database, and a sixth the pages of the meanings. There are 50,700
-  pages, so what all of them repeat adds up: 0.3 GB, if they named forty small scripts and style sheets each,
-  held the rows of the “More” menu, kept their indentation and had Svelte’s long names for components.
-  What a word page needs is therefore one script and one style sheet (`vite.config.ts`), the menu gets
-  its rows once the page runs (`SiteNav.svelte`), the indentation is taken out (`src/hooks.server.ts`),
-  and components have numbers (`svelte.config.js`).
+- The finished site is 0.65 GB with 1.8 million words (version 49.1), and 100,000 words more add about 30 MB.
+  More than two fifths of it are the word pages and the files with their words, nearly a quarter the database,
+  and a seventh the pages of the meanings. There are 51,000 pages, so what all of them repeat adds up: 0.3 GB,
+  if they named forty small scripts and style sheets each, held the rows of the “More” menu, kept their
+  indentation and their quotes and had Svelte’s long names for components. What a word page needs is therefore
+  one script and one style sheet (`vite.config.ts`), the menu gets its rows once the page runs
+  (`SiteNav.svelte`), indentation and quotes are taken out (`src/lib/server/compact.ts`), and components have
+  numbers (`svelte.config.js`).
   GitHub officially supports 1 GB for a Pages site. It published ours at 1.27 GB all the same, but it
-  refuses sites over 10 GB and deployments that take longer than 10 minutes.
+  refuses sites over 10 GB and deployments that take longer than 10 minutes. The summary of each deployment
+  says how large the site is, part by part, and warns from 900 MB on. If it gets too large, move the database
+  (`static/db`) to a repository of its own under the same account. The pages of that one have a limit of their
+  own and the same origin, so browsers can read the files from there as they do now.
 - Text fields (`word`, `gloss`, `notes`) may contain hand-authored HTML and are rendered as such,
   matching the original site (trusted, curated content).

@@ -7,6 +7,7 @@ import { base } from '$app/paths';
 import type { Handle, RequestEvent } from '@sveltejs/kit';
 import { PACK } from '$lib/dbMeta';
 import { earlyScript } from '$lib/earlyDatabase';
+import { compact } from '$lib/server/compact';
 import { wordsOfSource } from '$lib/server/sources';
 import { wordFileOf } from '$lib/wordPage';
 
@@ -61,7 +62,7 @@ function meanwhile(html: string): string {
 	const word = existsSync(folder) && readdirSync(folder).find((file) => file.endsWith('.html'));
 	const header = word && /<header[\s\S]*?<\/header>/.exec(readFileSync(`${folder}/${word}`, 'utf8'))?.[0];
 	if (!header) return html;
-	const anywhere = header.replaceAll(' aria-current="page"', '').replaceAll('"../', `"${base}/`).replace('<form', '<form inert');
+	const anywhere = header.replaceAll(' aria-current=page', '').replace(/(="?)\.\.\//g, `$1${base}/`).replace('<form', '<form inert');
 	const shown = `<div id="meanwhile">${anywhere}<main class="content wide"><p class="muted" aria-busy="true">Fetching the page…</p></main></div>`;
 	return html.replace('</head>', '<title>Jambu</title>\n</head>').replace('<div style="display: contents">', (start) => start + shown);
 }
@@ -76,17 +77,3 @@ export const handle: Handle = ({ event, resolve }) => {
 		}
 	});
 };
-
-/**
- * Takes out of a page what no browser needs: the indentation of its head and of its last script,
- * which starts SvelteKit, and two thirds of the comments by which Svelte finds its place when it
- * takes the page over. <!--[--> and <![> are the same comment. Together 50 MB in 60,000 pages.
- */
-function compact(html: string): string {
-	const body = html.indexOf('<body');
-	const last = html.lastIndexOf('<script>');
-	if (body < 0 || last < body) return html;
-	const flat = (part: string) => part.replace(/\n\s+/g, '\n');
-	const comments = html.slice(body, last).replace(/<!--(\[(?:-?\d+|!)?|\]|)-->/g, '<!$1>');
-	return flat(html.slice(0, body)) + comments + flat(html.slice(last));
-}
