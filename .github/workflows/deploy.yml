@@ -51,8 +51,9 @@ jobs:
           path: .dbwork/jambu.db
           key: jambu-db-${{ hashFiles('data-version.json', 'scripts/build_db.sh', 'scripts/build_static_db.py', 'scripts/compact_db.py') }}
 
-      # The two largest tables (310 MB) are in Git LFS, whose downloads GitHub limits per month. They
-      # are kept as well, so that a change of the scripts or of a small table does not fetch them again.
+      # Up to version 49 of the data its largest tables are in Git LFS, whose downloads GitHub limits per
+      # month. They are kept as well, so that a change of the scripts or of a small table does not fetch
+      # them again. With the next rebuild this step and "Keep the large tables" can go (scripts/build_db.sh).
       - name: Look for the large tables of an earlier build
         if: steps.database.outputs.cache-hit != 'true'
         id: tables
@@ -74,7 +75,7 @@ jobs:
           key: ${{ steps.database.outputs.cache-primary-key }}
 
       - name: Keep the large tables
-        if: steps.database.outputs.cache-hit != 'true' && steps.tables.outputs.cache-hit != 'true'
+        if: steps.database.outputs.cache-hit != 'true' && steps.tables.outputs.cache-hit != 'true' && hashFiles('.dbwork/data/.git/lfs/objects/**') != ''
         uses: actions/cache/save@v4
         with:
           path: .dbwork/data/.git/lfs/objects
@@ -96,6 +97,22 @@ jobs:
           SITE_URL: ${{ env.SITE_URL }}
           # empty → prerender ALL entries/languages/references
           PRERENDER_LIMIT: ${{ github.event_name == 'pull_request' && '200' || '' }}
+
+      - name: Say how large the site is
+        if: github.event_name != 'pull_request'
+        run: |
+          size() { du --summarize --apparent-size --block-size=1000000 "$@"; }
+          total=$(size build | cut -f1)
+          {
+            echo "The finished site has $total MB. GitHub Pages allows 1,000."
+            echo
+            echo '| Part | MB |'
+            echo '| --- | ---: |'
+            size build/*/ | sort -rn | awk '$1 > 1 { split($2, path, "/"); print "| " path[2] " | " $1 " |" }'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$total" -gt 900 ]; then
+            echo "::warning title=Size of the site::$total MB of the 1,000 that GitHub Pages allows. The README says what to do."
+          fi
 
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
