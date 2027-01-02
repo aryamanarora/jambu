@@ -115,6 +115,10 @@ const verbStem = (h: string) => {
 const verbStems = (h: string) => [...new Set([verbStem(h), ...(/[^nṇ]ā$/.test(h.replace(ENDING, '')) ? [h.replace(ENDING, '')] : [])])];
 /** With r, r̩ or ṣ before it, the n of a suffix is ṇ: karaṇa beside calana. Pali has n there as well, as in maramāna. */
 const join = (stem: string, suffix: string) => (stem + suffix).replace(/(?<=(?:r|r\u0329|ṣ)[aāiīuūēōkgŋpbmyvhʰṁ]*)n(?=[aāiīuūēō])/gu, (n, at) => (at < stem.length ? n : 'ṇ'));
+/** The ending of a noun whose stem ends in a consonant: nábʰas, ádʰvan, śván. In a root such as *tʰar 'tremble' or *kʰis 'slip' it is none, since no vowel would be left. */
+const LAST = /(?<=[aāiīuūēōv\u0329].*)(an|in|as|us|is|ant|at|ar)$/;
+/** Any other consonant at the end: MIA. has disā for díś, and a root such as *kʰēll makes its nouns with -a- as well. */
+const CLOSED = /[^aāiīuūēō\u0329]$/;
 const after = (stem: string, suffix: string) => (/[āēō]$/.test(stem) ? suffix.replace(/^[ai]/, '') : suffix);
 const onStem = (stem: string, suffix: string) => join(stem, after(stem, suffix));
 
@@ -258,7 +262,7 @@ export class MiddleIndoAryan extends Language {
 			if (verb > 1) return out;
 		}
 		if (/viṁśati$/.test(h)) for (const s of ['', 'm']) add(h.slice(0, -2) + s, 'without -ti');
-		let b = h.replace(/r̩$/, '').replace(/(an|in|as|us|is|at|ant|ar)$/, '').replace(/[aāiīuūēō]$/, '');
+		let b = h.replace(/r̩$/, '').replace(LAST, '').replace(/[aāiīuūēō]$/, '');
 		if (!b) b = h;
 		for (const [s, label] of NOUN) if (fits(s) && (s !== 'yati' || w.head.stem)) both(b, s, label);
 		const v = /r̩$/.test(h) ? 'u' : (h.match(/([aiu])[nsr]?$/)?.[1] ?? 'a');
@@ -477,7 +481,7 @@ export class NewIndoAryan extends Language {
 		return end.length <= o.length && end.every((x, i) => x === (o[o.length - end.length + i] & ID));
 	}
 	private base(h: string) {
-		return h.replace(/r̩$/, '').replace(/(an|in|as|us|is|ant|at|ar)$/, '').replace(/[aāiīuūēō]$/, '') || h;
+		return h.replace(/r̩$/, '').replace(LAST, '').replace(/[aāiīuūēō]$/, '') || h;
 	}
 	/** An infinitive as it is compared: without a last vowel that it has and the laws take away. */
 	private infinitive({ form }: Word): Pick<Reading, 'target' | 'rest'> {
@@ -533,6 +537,7 @@ export class NewIndoAryan extends Language {
 		if (!sure) {
 			if (old < 2) {
 				add(this.noun(head.form, h, target));
+				if (!old && CLOSED.test(h) && !LAST.test(h)) add({ form: head.form + 'a', label: '-a-' });
 				const end = this.tail(target).map((x) => this.fam.inv.names[x & ID]).join('');
 				for (const worn of this.cites.worn?.[end] ?? []) add(this.noun(head.form, h, this.cut(worn)));
 			}

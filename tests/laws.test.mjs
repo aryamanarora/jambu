@@ -410,6 +410,15 @@ k > ∅ / V _ V
 	assert.deepEqual(['śīśu', 'dūr'].map((form) => nepali.spell(form)), ['sisu', 'dur'], 'differences that only the script makes');
 });
 
+test('a root keeps its last consonant, and a stem that ends in one can make a noun in -a-', () => {
+	const hindi = reader({ verb: /nā$/, noun: 'anaka' }), prakrit = reader('Pk');
+	assert.deepEqual(hindi('kʰis', 'kʰisnā', 'to slip'), ['kʰisati as a verb, -ati : kʰise in the 3rd person singular', 'kʰisanaka as a verb, -ana-ka-'], '-is is no ending here, since no vowel would be left');
+	assert.deepEqual([hindi('tʰar', 'tʰar').map((x) => x.split(' ')[0]), hindi('díś', 'dis'), hindi('nábʰas', 'nabʰ')], [['tʰar', 'tʰara'], ['díś', 'díśa -a-'], ['nábʰas']]);
+	assert.ok(prakrit('tʰar', 'tʰarai').some((x) => x.startsWith('tʰarati ')));
+	assert.ok(prakrit('díś', 'disā').includes('diśā -ā-'));
+	assert.ok(prakrit('nábʰas', 'ṇaha').includes('nabʰa -a-'), 'but the -as of a noun is an ending');
+});
+
 test('a verb is tested in the 3rd person, and beside it in the infinitive from the noun that this continues', () => {
 	const third = 'in the 3rd person singular';
 	const hindi = reader({ verb: /nā$/, noun: 'anaka' });
