@@ -140,7 +140,8 @@ Also enable **Settings → Pages → Source: GitHub Actions**.
   built from the tables in its `cldf/` folder and the laws in `sound_laws/` as they are there. Sources
   that were added after the tables were last rebuilt are not in them.
 - `version` is the number that “Dictionary data” in the site's “More” menu shows. Count it up with
-  every new commit.
+  every new commit: by one after a rebuild of the tables, and from 49 to 49.1 if only the laws in
+  `sound_laws/` are new.
 
 **To put new data live**, change both in a pull request, along with the changelog of the About page.
 The check of that pull request builds the database and takes about 5 minutes longer than usual.

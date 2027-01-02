@@ -342,6 +342,13 @@ test('a word that is said twice keeps its halves alike, whatever the laws make o
 	assert.equal(why(prakrit, 'kaṭakaṭāyatē', 'kaḍakaḍai'), '', 'the old word is doubled already, and the laws hold for both halves');
 });
 
+test('a word that still has the form of the Sanskrit one was taken over from there', () => {
+	const marathi = new NewIndoAryan('OM', 'Old Marathi', read('').fam, { verb: /ṇẽ$/ });
+	const why = (old, form, star = false) => marathi.because({ form, head: { form: old, star } }, [], [], () => [])?.[0] ?? '';
+	assert.deepEqual([why('prakaṭa', 'prakaṭ'), why('prakaṭáyati', 'prakaṭaṇẽ'), why('śabda', 'sabda'), why('vicāra', 'bicār')], ['loan', 'loan', 'loan', 'loan'], 'a single stop between vowels, or two unlike consonants');
+	assert.deepEqual([why('hásta', 'hāt'), why('nāman', 'nām'), why('danta', 'dant'), why('*prakaṭa', 'prakaṭ', true)], ['', '', '', ''], 'worn, as inherited words can be, or from a word that no text has');
+});
+
 test('no word can fail to follow a law that only changes the notation', () => {
 	const why = (usual) => exceptions(`## length-gone | Long e is written e |\n${usual}\nē > e\n%irregular`, (fam) => ({ To: new PlainLanguage('To', 'Toda', fam) })).why('To', 'kēl', 'kēl').slice(1);
 	assert.deepEqual(why('? dialect'), ['does not follow “Long e is written e”']);
@@ -392,6 +399,13 @@ test('the ending of a modern word shows which form of the old word it continues'
 	const bengali = reader({ verb: /ā$/, noun: 'aka', alike: true, quantity: false, worn: { e: ['iā', 'ā'], o: ['uā', 'ā'] } });
 	assert.deepEqual(bengali('kūṭa', 'kuṭo'), ['kūṭa', 'kūṭukaka -uka-ka-', 'kūṭaka -ka-'], 'an ending of today can have been two others: kuṭo was kuṭā, and bene was bāniyā');
 	assert.deepEqual(bengali('vāṇija', 'bene'), ['vāṇija', 'vāṇijikā -ikā-', 'vāṇijaka -ka-']);
+	const umlaut = reader({ verb: /nā$/ }, `## umlaut | a becomes e before i |
+a > e / _ C i
+## loss | k is lost between vowels |
+k > ∅ / V _ V
+## one-vowel | Two vowels become one |
+{a i} {a ā} > ā`);
+	assert.deepEqual([umlaut('māla', 'mālā'), umlaut('mala', 'malā'), umlaut('mala', 'melā')], [['mālaka -ka-'], ['malaka -ka-'], ['malikā -ikā-']], 'where two suffixes lead to the same ending, the rest of the word decides');
 	const nepali = new NewIndoAryan('N', 'Nepali', read('').fam, { verb: /a?nu$/, quantity: false, letters: [[/[śṣ]/g, 's']] });
 	assert.deepEqual(['śīśu', 'dūr'].map((form) => nepali.spell(form)), ['sisu', 'dur'], 'differences that only the script makes');
 });
@@ -445,6 +459,26 @@ test('participles, gerunds and nouns made from a verb are tested with their own 
 	assert.ok(pali('jānāti', 'jānita', '', 'knows').includes('jānita -ita-'), 'or to the ending');
 });
 
+test('a word quoted from a text is compared in the nominative, or in the 3rd person singular', () => {
+	const awadhi = reader({ verb: /./, text: /^(?:ai|ahi|ata|iyai|ā)$/u, cases: true, nasals: true });
+	assert.deepEqual(awadhi('hásta', 'hastu'), ['hásta', 'hásta : hasta in the nominative', 'hastaka -ka- : hastā in the nominative'], 'another case: the laws decide');
+	assert.ok(awadhi('gʰōṭa', 'gʰoṭahi').includes('gʰōṭa : gʰoṭa in the nominative'));
+	for (const form of ['calai', 'calata', 'calahi']) assert.deepEqual(awadhi('cálati', form, 'to move', 'moves'), ['cálati : cale in the 3rd person singular'], form);
+});
+
+test('nouns and verbs of Sinhala are compared without the endings that came in later', () => {
+	const level = { passive: /enavā$/, cause: /(?<=[aāiīuū].*[^aāiīuū])a?v(?=[ae]navā$)|(?<=([^aāiīuū]))\1(?=a?navā$)/ };
+	const sinhala = reader({ verb: /[ae]navā$/, mid: true, bare: [/a$/, /ya$/], level });
+	assert.deepEqual(sinhala('gāma', 'gama'), ['gāma', 'gāma : gam without the ending of the nominative']);
+	assert.ok(sinhala('gā', 'gaya').includes('gā : gā without the ending of the nominative'), 'before it a long vowel is written as a short one');
+	const third = 'in the 3rd person singular', verb = (old, form) => sinhala(old, form, 'to move', 'moves');
+	assert.deepEqual(verb('cālayati', 'salanavā'), [`cālati with the endings of -ati : sale ${third}`]);
+	assert.deepEqual(verb('cálati', 'salenavā'), [`calīyati passive, -īya- : salīe ${third}`]);
+	for (const form of ['salavanavā', 'salvanavā', 'sallanavā']) assert.deepEqual(verb('cálati', form), [`calāpati -āpaya- with the endings of -ati : salave ${third}`], form);
+	assert.deepEqual(verb('cálati', 'salavenavā'), [`calāpīyati passive of a causative, -āpīya- : salavīe ${third}`]);
+	assert.deepEqual(verb('mucyatē', 'midenavā'), [`mucyati with the endings of -ati : mide ${third}`, `mucyīyati passive, -īya- : midīe ${third}`], 'from an old passive, or from one made of it');
+});
+
 test('an old word made from a verb with a suffix has not the ending of the verb', () => {
 	const { spell } = FAMILIES[0];
 	assert.deepEqual(['*lipyatēṭṭ-', '*pacyatēkk-', '*calatill-', 'hásta-', '*kuṭṭ'].map((word) => spell(word).form), ['lipyaṭṭa', 'pacyakka', 'calalla', 'hásta', 'kuṭṭa']);
@@ -459,6 +493,15 @@ test('words that the sources write by letters or by sounds stand in one spelling
 	assert.deepEqual(spelled('Ku', 'ʦɔ̌kũṛ̃', 'nɔ̄̃ṛ̃ⁱ', 'pɔ̌ṛʌ̃ṛ̃', 'bā̃ṛ̃ə', 'loi'), ['caukuṇ', 'nauṇ', 'pauṛaṇ', 'bāṇ', 'loī']);
 	assert.deepEqual(spelled('P', 'āiā', 'bʰāī'), ['āyā', 'bʰāī']);
 	assert.deepEqual(spelled('H', '*hātʰ', '-vāl', 'hātʰ-'), ['hātʰ', 'vāl', 'hātʰ'], 'the signs of a reconstruction and of a part of a word are no sounds');
+	assert.deepEqual(spelled('Md', 'r̆aṣi', 'rat', 'dum'), ['ṣaṣi', 'rai', 'dun'], 'a last t and m are written for what is spoken as i and n');
+	const alike = (id, ...forms) => {
+		const language = info(id).make(id, '', fam);
+		return [...new Set(forms.map((form) => fam.inv.spell(language.fold(fam.inv.cut(language.spell(form))))))];
+	};
+	assert.deepEqual(alike('OH', 'bandʰa', 'bãdʰa', 'baṁdʰa', 'bandʰ'), ['bãdʰa'], 'a nasal before a stop, and a last a that newer books leave out');
+	assert.deepEqual([alike('srk', 'kannᵘ', 'kan'), alike('MB', 'yāy', 'jāy'), alike('MB', 'śĭśu', 'sisu')], [['kan'], ['jāy'], ['sisu']]);
+	const awadhi = info('OAw').make('OAw', '', fam);
+	assert.equal(new Set(['jāvaï', 'jāyaï', 'jāaï', 'jāï'].map((form) => fam.inv.spell(awadhi.fold(fam.inv.cut(form))))).size, 1, 'what stands between a vowel and the ending of the 3rd person');
 	const stem = (id, form) => {
 		const { target, verb } = info(id).make(id, '', fam).readings({ form, gloss: 'to earn', head: { form: 'karmāpayati' } }).find((r) => r.as);
 		return verb && fam.inv.spell(target.slice(0, -1));
