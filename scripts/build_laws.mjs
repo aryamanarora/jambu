@@ -31,7 +31,7 @@ import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
-import { headOf, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
+import { headOf, independent, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
 import { account, olderIn, packVerdict } from '../src/lib/laws/verdict.ts';
 
 /** Laws ready to run, and what is wrong with them. */
@@ -250,6 +250,7 @@ async function openDictionary(path) {
 				const { rowid, name } = languages.get(old) ?? {};
 				for (const r of wordsWhere('c.lang_rid = ?').iterate(rowid ?? null)) {
 					const e = entry(r);
+					if (!independent(e, info)) continue;
 					let head = headOf(e, info.spell, read?.get(e.id));
 					if (head) unread.delete(e.id);
 					else if (info.branches && e.word.startsWith('*') && waysToRead(e.word, []).length) open.set((head = headOf(e, () => ({ form: '' }))), []);
