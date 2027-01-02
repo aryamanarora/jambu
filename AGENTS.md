@@ -72,8 +72,8 @@ cldf/*  --(build_static_db.py)-->  .dbwork/jambu.db  --(site_db.py)-->  .dbwork/
 
 - `npm run db:build` fetches the tables of the commit of moli-mandala/data that `data-version.json`
   names into `.dbwork/data` and compiles them. This is the data that is live, and what CI runs.
-  510 MB of it come from Git LFS, whose downloads are limited to 10 GB a month for all users of the
-  data repository together, so keep `.dbwork/data` instead of fetching it again.
+  Up to version 49 most of it comes from Git LFS, whose downloads are limited to 10 GB a month for all users of
+  the data repository together, so keep `.dbwork/data` instead of fetching it again.
 
 - `npm run db:transform` = `python3 scripts/build_static_db.py .dbwork/jambu.db --cldf ../data/cldf`.
   It reads the sibling data repo's `cldf/` **directly** (the README's mention of a `.dbwork/data.db`
