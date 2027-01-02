@@ -31,7 +31,7 @@ import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
-import { headOf, independent, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
+import { headOf, independent, inOrder, languageOf, mainOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
 import { account, olderIn, packVerdict } from '../src/lib/laws/verdict.ts';
 
 /** Laws ready to run, and what is wrong with them. */
@@ -61,7 +61,7 @@ function test(info, text, id, words) {
 	});
 	const best = new Map(), seen = new Map();
 	for (const word of words) keepBest(best, lab, word);
-	for (const [{ place }, one] of best) for (const { id } of seenIn(lab, one)) (seen.get(id) ?? seen.set(id, []).get(id)).push(place);
+	for (const [{ place }, one] of best) for (const { id } of seenIn(one)) (seen.get(id) ?? seen.set(id, []).get(id)).push(place);
 	return { regular, why, seen };
 }
 
@@ -182,12 +182,17 @@ async function main(laws, site, out) {
 	}
 }
 
-/** How alike the languages are and where the lines between them run. */
+/** How alike the languages of the dictionary are and where the lines between them run. */
 function compared(info, file, heads, tested) {
 	const by = new Map(heads.map((h) => [h.place, h]));
-	const languages = info.languages.map(({ id }, i) => ({ id, seen: new Map([...tested[i].seen].map(([law, places]) => [law, places.map((place) => by.get(place))])) }));
+	const codes = [...new Set(info.languages.map(languageOf))];
+	const languages = codes.map((code) => {
+		const { id } = mainOf(info.languages.filter((l) => languageOf(l) === code));
+		const { seen } = tested[info.languages.findIndex((l) => l.id === id)];
+		return { id, seen: new Map([...seen].map(([law, places]) => [law, places.map((place) => by.get(place))])) };
+	});
 	const { changes, stages } = changesOf(file, languages);
-	return JSON.stringify(packComparison(compareByLaws(info.languages.map(languageOf), changes, stages)));
+	return JSON.stringify(packComparison(compareByLaws(codes, changes, stages)));
 }
 
 function lines(rows) {

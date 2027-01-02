@@ -43,6 +43,8 @@ export const inOrder = (a: Head, b: Head) =>
 
 /** The language under which the dictionary has the words. */
 export const languageOf = (l: Pick<LanguageInfo, 'id' | 'code' | 'dialect'>) => l.dialect?.of ?? l.code ?? l.id;
+/** What stands for a language of the dictionary of which several dialects are tested: the words that belong to none of them. */
+export const mainOf = <T extends Pick<LanguageInfo, 'dialect'>>(tested: T[]): T | undefined => tested.find(({ dialect }) => dialect?.others) ?? tested[0];
 
 /**
  * A test word, or null: loans do not have to follow the laws, and a part of a word cannot show
@@ -52,13 +54,13 @@ export const languageOf = (l: Pick<LanguageInfo, 'id' | 'code' | 'dialect'>) => 
 export function wordOf(e: Entry, head: Head, lang: Language, { skip = [], only, dialect }: Pick<LanguageInfo, 'skip' | 'only' | 'dialect'> = {}): Word | null {
 	if (tagged(e, 'loanword') || e.sources.some((s) => skip.includes(s.id)) || (only && !e.sources.some((s) => only.includes(s.id)))) return null;
 	// the tag of a dialect: dialect:Bur:Berger-HZ:Hunza
-	if (dialect && !e.tags.split(' ').some((t) => t.startsWith(`dialect:${dialect.of}:`) && dialect.codes.includes(t.split(':')[2]))) return null;
+	if (dialect && e.tags.split(' ').some((t) => t.startsWith(`dialect:${dialect.of}:`) && dialect.codes.includes(t.split(':')[2])) === !!dialect.others) return null;
 	const form = lang.spell(e.word, e.sources[0]?.id);
 	if (!form) return null;
 	const whole = lang.whole(e.word);
 	return {
 		id: e.id, head, form, ...(whole ? { whole } : {}), source: whole || same(e.word, form) ? '' : e.word, gloss: e.gloss, note: e.notes.replace(/\s+/g, ' ').trim().slice(0, 220),
-		ref: e.sources.map((s) => s.name).join(', '), crossed: tagged(e, 'contaminated')
+		ref: e.sources.map((s) => s.name).join(', '), crossed: tagged(e, 'contaminated'), flat: !!e.sources.length && e.sources.every((s) => lang.flat(s.id))
 	};
 }
 
@@ -70,6 +72,7 @@ export function merge(words: Word[]): Word[] {
 		if (!was) first.set(key, w);
 		else {
 			was.ref = [...new Set([...was.ref.split(', '), ...w.ref.split(', ')])].filter(Boolean).join(', ');
+			was.flat &&= w.flat;
 			was.given ??= w.given;
 			was.old ??= w.old;
 		}

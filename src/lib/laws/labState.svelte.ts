@@ -23,8 +23,8 @@ export type LanguageInfo = {
 	only?: string[];
 	/** what the dictionary calls it, if that is another name */
 	called?: string;
-	/** For a dialect that is tested like a language: the language of its words in the dictionary, and what its sources call it. */
-	dialect?: { of: string; codes: string[] };
+	/** For a dialect that is tested like a language: the language of its words in the dictionary, and what its sources call it. `others`: all words but those of these dialects. */
+	dialect?: { of: string; codes: string[]; others?: boolean };
 };
 /** A family of languages: where its laws and words come from and where changes are kept. No two families have a language id in common. */
 export type LabSource = {
@@ -50,6 +50,8 @@ export type LabSource = {
 	/** how its words are tested, one paragraph each; *words* are set as words */
 	how: string[];
 	languages: LanguageInfo[];
+	/** The groups that so many languages are listed in, each with the ids of its own. */
+	groups?: Record<string, string[]>;
 	laws(): Promise<string>;
 	words(lang: string): Promise<Word[]>;
 	/** the accounts of the exceptions under the laws as they come, in the order of the words */

@@ -135,15 +135,37 @@ function choices(s: Slots, k: number, cur: number[], next: number[], fam: Family
 	return out;
 }
 
-/** The word after place k, if it deviates there. */
-function step(s: Slots, k: number, cur: number[], dev: Dev | null, fam: Family): number[] {
+/** The order of two deviations at one law: those before it, the one that takes its place, those after it, each as the file has them. */
+function rank(s: Slots, { law, how, at }: Dev): number {
+	if (how === 'skip' || s.instead[at].includes(law)) return 0;
+	const k = s.before[at].indexOf(law);
+	return k >= 0 ? k - s.before[at].length : s.after[at].indexOf(law) + 1;
+}
+export const inOrder = (s: Slots, devs: Dev[]) => [...devs].sort((a, b) => a.at - b.at || rank(s, a) - rank(s, b));
+
+/** What happens at place k, with the deviations that the word has there, in their order. */
+function* events(s: Slots, k: number, cur: number[], devs: Dev[], fam: Family): Generator<{ law: Law; how: Step['how']; form: number[] }> {
 	const law = s.laws[k];
-	const run = (w: number[]) => (law.off ? w : applyLaw(law, w, fam));
-	if (!dev) return run(cur);
-	if (dev.how === 'skip') return skipped(dev, cur, fam);
-	if (s.before[k].includes(dev.law)) return run(odd(dev, cur, fam));
-	if (s.instead[k].includes(dev.law)) return odd(dev, cur, fam);
-	return odd(dev, run(cur), fam);
+	let done = false;
+	const own = () => {
+		done = true;
+		return { law, how: '' as const, form: (cur = law.off ? cur : applyLaw(law, cur, fam)) };
+	};
+	for (const dev of devs) {
+		const r = rank(s, dev);
+		if (r > 0 && !done) yield own();
+		done ||= !r;
+		yield { law: dev.law, how: dev.how, form: (cur = dev.how === 'skip' ? skipped(dev, cur, fam) : odd(dev, cur, fam)) };
+	}
+	if (!done) yield own();
+}
+
+/** The word after place k. */
+function step(s: Slots, k: number, cur: number[], dev: Dev | null, fam: Family, more?: Dev): number[] {
+	const law = s.laws[k];
+	if (!dev) return law.off ? cur : applyLaw(law, cur, fam);
+	for (const { form } of events(s, k, cur, more ? [dev, more] : [dev], fam)) cur = form;
+	return cur;
 }
 
 const PRICE = { odd: 0.5, skip: 0.55 };
@@ -179,18 +201,22 @@ export function explain(s: Slots, form: number[], target: number[], fam: Family,
 		});
 		if (deep && bestCost > PRICE.skip + 0.03) {
 			const lead = single.filter((x) => x.d < d0 + 1).sort((a, b) => a.d - b.d).slice(0, 7);
-			const finish = (cur: number[], dev: Dev) => {
-				cur = step(s, dev.at, cur, dev, fam);
+			const finish = (cur: number[], dev: Dev, more?: Dev) => {
+				cur = step(s, dev.at, cur, dev, fam, more);
 				for (let k = dev.at + 1; k < K; k++) cur = step(s, k, cur, null, fam);
 				return cur;
 			};
 			for (const a of lead) {
 				for (const b of single) {
-					if (a.dev.at === b.dev.at) continue;
-					const [x, y] = a.dev.at < b.dev.at ? [a, b] : [b, a];
-					consider([x.dev, y.dev], finish(x.path[y.dev.at], y.dev));
+					const [x, y] = inOrder(s, [a.dev, b.dev]), first = x === a.dev ? a : b;
+					if (x.at < y.at) consider([x, y], finish(first.path[y.at], y));
+					else if (x.law !== y.law && (rank(s, x) || rank(s, y))) consider([x, y], finish(states[x.at], x, y));
 				}
-				// what only becomes possible once the first deviation has happened
+				// what only becomes possible once the first deviation has happened, at the same law and at later ones
+				for (const law of [...s.before[a.dev.at], ...s.after[a.dev.at]]) {
+					const dev: Dev = { law, how: 'odd', at: a.dev.at };
+					if (rank(s, dev) > rank(s, a.dev) && !single.some((x) => x.dev.law === law)) consider([a.dev, dev], finish(states[a.dev.at], a.dev, dev));
+				}
 				for (let k = a.dev.at + 1; k < K; k++) {
 					const cur = a.path[k];
 					if (same(cur, states[k])) break;
@@ -207,25 +233,30 @@ export function explain(s: Slots, form: number[], target: number[], fam: Family,
 	return best;
 }
 
+/** The word as one of an older time has it: none of the laws marked `? older` has reached it yet. Null if none of them has a part in it. */
+export function early(s: Slots, form: number[], target: number[], fam: Family, fold: (o: number[]) => number[]): Why | null {
+	const late = (at: number) => (s.kept[at]?.kind ?? s.laws[at].fails?.kind) === 'older', devs: Dev[] = [];
+	if (!s.laws.some((_, at) => late(at))) return null;
+	let cur = form;
+	s.laws.forEach((law, at) => {
+		const next = law.off ? cur : applyLaw(law, cur, fam), named = s.kept[at];
+		if (next !== cur && late(at)) devs.push({ law, how: 'skip', at, ...(named ? { named } : {}) });
+		else cur = next;
+	});
+	const out = fold(cur);
+	return devs.length ? { devs, rest: diffs(out, target), out } : null;
+}
+
 export type Step = { law: Law | null; how: '' | 'skip' | 'odd'; form: number[] };
 /** The word after every law that changes it. Where a deviation is given, it takes that way instead. */
 export function path(s: Slots, form: number[], devs: Dev[], fam: Family): Step[] {
 	const out: Step[] = [{ law: null, how: '', form }];
 	let cur = form;
-	const go = (law: Law, how: Step['how'], next: number[]) => {
-		if (next !== cur) out.push({ law, how, form: next });
-		cur = next;
-	};
-	s.laws.forEach((law, k) => {
-		const dev = devs.find((d) => d.at === k);
-		if (dev?.how === 'skip') {
-			cur = skipped(dev, cur, fam);
-			out.push({ law, how: 'skip', form: cur });
-			return;
+	s.laws.forEach((_, k) => {
+		for (const x of events(s, k, cur, devs.filter((d) => d.at === k), fam)) {
+			if (x.how === 'skip' || x.form !== cur) out.push(x);
+			cur = x.form;
 		}
-		if (dev && !s.after[k].includes(dev.law)) go(dev.law, 'odd', odd(dev, cur, fam));
-		if (!law.off && !(dev && s.instead[k].includes(dev.law))) go(law, '', applyLaw(law, cur, fam));
-		if (dev && s.after[k].includes(dev.law)) go(dev.law, 'odd', odd(dev, cur, fam));
 	});
 	return out;
 }
