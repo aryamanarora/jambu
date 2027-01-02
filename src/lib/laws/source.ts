@@ -9,7 +9,7 @@ import { MUNDA, MUNDA_PAIRS } from './munda.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
-export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
+export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'raised' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
@@ -23,6 +23,8 @@ export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves'
 	through?: string[];
 	/** what the dictionary has as a variant of an inherited word is tested too, because the word of another dialect stands there */
 	variants?: boolean;
+	/** the tag of old words that were worked out with these same laws: they cannot show that the laws hold, so only their own pages run them */
+	omit?: string;
 };
 
 /** The endings of persons, tenses, participles and infinitives in the texts of older Hindi, Awadhi and Braj. */
@@ -48,11 +50,13 @@ export const INDO_ARYAN: FamilyInfo = {
 	old: 'Indo-Aryan',
 	same: ['Sk', 'BHSk'],
 	spell: oldIndoAryan,
+	omit: 'jambu-reconstruction',
 	diphthongs: ['ai', 'au'],
+	raised: true,
 	keys: ['ʰ', 'ṭ', 'ḍ', 'ṇ', 'ñ', 'ŋ', 'ś', 'ṣ', 'ḣ', 'ṁ', 'r̩', 'ṛ', 'ā', 'ī', 'ū', 'ē', 'ō', 'ã'],
 	example: 'hasta',
 	how: [
-		'Test words are all words that the dictionary marks as inherited from an Old Indo-Aryan word. Loans are left out.',
+		'Test words are all words that the dictionary marks as inherited from an Old Indo-Aryan word. Loans are left out, and so are the words whose old form Jambu worked out with these same laws.',
 		'The dictionary gives a headword, but the word itself often continues it with a suffix: Hindi *gʰoṛā* goes back to *gʰōṭaka*, not to *gʰōṭa*. The ending of the attested word decides which one it is tested from, and each word says so.',
 		'The laws run on a verb in the 3rd person singular, the form in which the dictionary gives the old one: *cálati* becomes Hindi *cale*. The modern dictionaries give the infinitive, *calnā*, from which that form follows. The infinitive stands beside it and goes back to a noun made from the verb, *calnā* to *calanaka* and Gujarati *calvũ* to *calitavyakam*. A verb counts as regular if one of the two comes out right, because the other often follows it by analogy: Hindi *pūcʰnā* has the long vowel of *pūcʰe*.',
 		'Participles, gerunds and old infinitives are tested with their own endings, and where no rule can find the old form, as for Pali *katvā* from *kr̩tvā*, the data names it.',
@@ -88,6 +92,7 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'MB', name: 'Middle Bengali', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<!ā)a$|(?<=[āeo])$/, alike: true, quantity: false, nasals: true, worn: { e: ['iā', 'ā'], o: ['uā', 'ā'] }, letters: [[/ĭ/g, 'i'], [/ŭ/g, 'u'], [/\u0306/g, ''], [/[śṣ]/g, 's'], [/ṇ(?![ṭḍ])/g, 'n'], [/^y(?=\S)/g, 'j']] }) },
 		{ id: 'A', name: 'Assamese', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ib[aā]$/, noun: 'itavya', last: /(?<=ib)a$/, stem: true, quantity: false, letters: [[/cʰ?/g, 's'], [/jʰ?/g, 'z'], [/[śṣ]/g, 'x'], [/ṛʰ?/g, 'r'], [/ṇ/g, 'n'], [/ɔ/g, 'a']] }) },
 		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, noun: 'itavyaka', quantity: false, letters: [[/[śṣ]/g, 's']] }) },
+		{ id: 'K', name: 'Kashmiri', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /un$/, noun: 'anaḣ', cases: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya'], ['āyai', 'dative in -āyai'], ['ī', 'feminine in -ī'], ['inī', 'feminine in -inī'], ['ē', 'locative in -ē'], ['ika', '-ika-']], mid: true, raised: true, letters: [[/\u0306/g, ''], [/[ᵋᵊᵒᵉᶺ]/gu, 'ᵃ'], [/ɨ/g, 'ü'], [/ʣ/g, 'z']] }) },
 		{ id: 'Si', name: 'Sinhala', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[aāiīuūeēoōæǣ][^aāiīuūeēoōæǣ]+)[aieāēōǣæ]?navā$|navā$/, noun: 'ana', last: /avā$/, mid: true, level: { passive: /enavā$/, cause: /(?<=[aāiīuūeēoōæǣ].*[^aāiīuūeēoōæǣ])a?v(?=[aieāēōǣæ]?navā$)|(?<=([^aāiīuūeēoōæǣ]))\1(?=a?navā$)/ }, bare: [/[aā]$/, /(?:y|v)[aā]$/, /a[yv][aā]$/, /(?<=[eēoō])[yv]$/, /(?<=([^aāiīuūeēoōæǣ]))\1[aā]$/, /(?<=[iī](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))i$|(?<=[uū](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))u$/], letters: [[/(?<=\S)-(?=\S)/g, ''], [/\u0306/g, '']] }) },
 		{ id: 'Md', name: 'Dhivehi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=n)n[aā]n[iī]?$|(?<=[aāeēiīoōuū].*)(?:[aāeē]n[iī]?|un)$|(?<=^[^aāeēiīoōuū]+[aāeēiīoōuū])n[iī]?$/, noun: 'ana', alike: true, mid: true, level: { passive: /(?<=[aāeēiīoōuū].*)[eē]n[iī]?$/, cause: /(?<=[aāeēiīoōuū].*)uv?(?=[aāeē]n[iī]?$)|(?<=([^aāeēiīoōuūn]))\1(?=[aāeē]n[iī]?$)/ }, letters: [[/(?<=\S)-(?=\S)/g, ''], [/r\u0306/g, 'ṣ'], [/\u030a/g, ''], [/(?<=[aou])t$/, 'i'], [/m$/, 'n']] }) }
 	]

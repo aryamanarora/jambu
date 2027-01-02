@@ -33,6 +33,8 @@ export type LabSource = {
 	diphthongs: string[];
 	/** a long vowel counts as two, because the accent can stand on either half */
 	halves?: boolean;
+	/** a small raised vowel is a sound of its own, and ü is another vowel than u */
+	raised?: boolean;
 	/** "-" in a word is a sign for something that it needs, such as a prefix; it is not compared, and the word itself is kept beside */
 	signs?: boolean;
 	/** characters that few keyboards have, for writing a law */
