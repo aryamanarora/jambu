@@ -104,6 +104,8 @@ function verbal(w: Head): number {
 const ENDING = /(aya|a)?t[iē](aya)?$/;
 /** The ending with everything that a causative leaves out before its -āpaya-: kar- of karōti, cal- of calati and of calāpayati. */
 const ROOT = /(āpaya|āya|aya|a|ā|(?<=[aāiīuūēō\u0329].*)ō)?t[iē](aya)?$/;
+/** A verb that is a causative itself, such as calāpayati. The ā of stʰāpayati belongs to its root. */
+const CAUSATIVE = /[aāiīuūēō\u0329].*āpayat[iē]$/;
 /** What is left of an old verb without the ending of the 3rd person: cal- of calati, kār- of kārayati, but yā- of yāti. */
 const verbStem = (h: string) => {
 	const stem = h.replace(ENDING, '');
@@ -537,7 +539,11 @@ export class NewIndoAryan extends Language {
 			if (/viṁśati$/.test(h)) add({ form: h.slice(0, -2), label: 'without -ti' });
 			if (old) {
 				const root = verbStem(h);
-				if (stem && /^to /.test(w.gloss)) for (const s of ['a', 'āpaya']) add({ form: onStem(root, s), label: `imperative -${s}` });
+				if (stem && /^to /.test(w.gloss)) {
+					if (!CAUSATIVE.test(h)) add({ form: onStem(root, 'a'), label: 'imperative -a' });
+					add({ form: onStem(CAUSATIVE.test(h) ? h.replace(ROOT, '') : root, 'āpaya'), label: 'imperative -āpaya' });
+					out.push({ ...this.verb(head.form, h, this.inThird(w.form)), verb: true, sure: false, as: THIRD });
+				}
 				add(this.noun(head.form, h, target, root));
 				if (old > 1) for (const s of FORMED) add({ form: onStem(root, s), label: `as a noun, ${written(s)}` });
 			}
@@ -625,7 +631,7 @@ export class NewIndoAryan extends Language {
 			if (this.name1(stem.at(-1)) === 'a' && this.name1(end[0]) === 'a') stem.pop(); // ka-, kā
 			return this.fold([...stem, ...end]);
 		};
-		if (cause.test(form) && !/[pvm]a(ya)?t[iē]$/.test(h)) {
+		if (cause.test(form) && (CAUSATIVE.test(h) || !/[pvm]a(ya)?t[iē]$/.test(h))) {
 			const of = kept ? form : form.replace(cause, 'av');
 			return [passive.test(form) ? { basis: { form: root + 'āpīyati', label: 'passive of a causative, -āpīya-' }, target: ending('īyati', of) } : { basis: { form: root + 'āpati', label: '-āpaya- with the endings of -ati' }, target: ending('ati', of) }];
 		}

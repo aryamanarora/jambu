@@ -421,6 +421,9 @@ test('a verb is tested in the 3rd person, and beside it in the infinitive from t
 	assert.deepEqual(reader({ verb: /v[ũu]$/, noun: 'itavyakam', cases: true })('cálati', 'calvũ', 'to move')[1], 'calitavyakam -itavya-kam');
 	assert.deepEqual(reader({ verb: /(?<=ā)no$|ā$/, noun: 'aka', causal: 'āpana', last: /(?<=ān)o$/, alike: true })('cálati', 'calāno', 'to drive')[1], 'calāpana -āpana- : calān without o');
 	assert.deepEqual(reader({ verb: /ibā$/, noun: 'itavya', stem: true })('cálati', 'cal', 'to move').slice(0, 2), ['cala imperative -a', 'calāpaya imperative -āpaya'], 'a verb that is cited by its stem');
+	const stems = reader({ verb: /ibā$/, noun: 'itavya', stem: true });
+	assert.deepEqual(stems('calāpayati', 'calā', 'to set in motion').slice(0, 2), ['calāpaya imperative -āpaya', `calāpayati : calāe ${third}`], 'the headword can be the causative itself');
+	assert.ok(stems('stʰāpayati', 'tʰāp', 'to place').includes('stʰāpa imperative -a'), 'but stʰāpayati is none');
 	const assamese = reader({ verb: /iba$/, noun: 'itavya', last: /a$/ });
 	assert.deepEqual([assamese.named('cālitavya', 'cāliba'), assamese.named('cālaka', 'cālā')], ['cālitavya causative : cālib without a', 'cālaka causative'], 'from a form that the data names');
 });
@@ -476,6 +479,7 @@ test('nouns and verbs of Sinhala are compared without the endings that came in l
 	assert.deepEqual(verb('cálati', 'salenavā'), [`calīyati passive, -īya- : salīe ${third}`]);
 	for (const form of ['salavanavā', 'salvanavā', 'sallanavā']) assert.deepEqual(verb('cálati', form), [`calāpati -āpaya- with the endings of -ati : salave ${third}`], form);
 	assert.deepEqual(verb('cálati', 'salavenavā'), [`calāpīyati passive of a causative, -āpīya- : salavīe ${third}`]);
+	assert.deepEqual(verb('calāpayati', 'salavanavā'), verb('cálati', 'salavanavā'), 'the headword can be the causative itself');
 	assert.deepEqual(verb('mucyatē', 'midenavā'), [`mucyati with the endings of -ati : mide ${third}`, `mucyīyati passive, -īya- : midīe ${third}`], 'from an old passive, or from one made of it');
 	const infinitive = reader({ verb: /[ae]navā$/, noun: 'ana', level });
 	assert.equal(infinitive('cálati', 'salavanavā', 'to drive')[1], 'calāpana -āpana-', 'a causative’s infinitive, from its root');
