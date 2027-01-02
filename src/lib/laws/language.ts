@@ -95,9 +95,10 @@ export const bare = (s: string) => s.normalize('NFD').replace(/(?<![a-zȷ])[\u03
 
 /** Meanings as dictionaries give them for a 3rd person: ‘goes’, ‘*falls’, ‘(intr.) is lost’. */
 const DOES = /^[*\s]*(\(?[a-z-]+\.?\)? ){0,2}[a-z-]*[a-z]s\b/;
-/** Whether an old word is a verb: 2 yes, 1 perhaps, 0 no. Nouns and numerals end in -ti as well: gáti, sēnāpati, navatí. */
+/** Whether an old word is a verb: 2 yes, 1 perhaps, 0 no. Nouns and numerals end in -ti as well: gáti, sēnāpati, navatí. Turner gives some verbs by the root alone: *caṭṭ. */
 function verbal(w: Head): number {
 	const h = bare(w.form);
+	if (/(?:([kgcjṭḍtdpblr])\1|[kgṭḍpblr])ʰ?$/u.test(h)) return 1;
 	if (h.length < 4 || !/t[iē](aya)?$/.test(h) || /(viṁśa|nava|sapta)ti$/.test(h)) return 0;
 	if (DOES.test(w.gloss)) return 2;
 	return !/[aāēō]t[iē](aya)?$/.test(h) || (w.gloss && /pati$/.test(h)) ? 0 : !w.gloss || /(ē|yati|aya)$/.test(h) ? 2 : 1;
@@ -483,9 +484,10 @@ export class NewIndoAryan extends Language {
 		while (i > 0 && this.vowel(o[i - 1])) i--;
 		return o.slice(i);
 	}
-	/** What the laws make of an ending, seen on a word of two syllables: -aka- → ā. */
+	/** What the laws make of an ending, seen on a word of two syllables: -aka- → ā. An ending with the accent can be one that closes with y: -ikā́- → iy. */
 	private ending(suffix: string) {
-		return this.tail(this.outcome('patt' + suffix));
+		const o = this.outcome('patt' + suffix), tail = this.tail(o);
+		return tail.length || !suffix.normalize('NFD').includes('\u0301') ? tail : [...this.tail(o.slice(0, -1)), ...o.slice(-1)];
 	}
 	/** The same of the ending of a verb, which can end in a consonant: -ati → e, in Khowar ir. */
 	private verbEnding(suffix: string) {
@@ -624,7 +626,7 @@ export class NewIndoAryan extends Language {
 		}
 		// several suffixes can have led to the same ending
 		const longest = (e: number[]) => {
-			const fit = this.endings().filter((m) => (m.end.length ? this.endsIn(e, m.end) : !e.length)), most = Math.max(0, ...fit.map((m) => m.end.length));
+			const fit = this.endings().filter((m) => (m.end.length ? this.endsIn(this.vowel(m.end.at(-1)) ? e : word, m.end) : !e.length)), most = Math.max(0, ...fit.map((m) => m.end.length));
 			return fit.filter((m) => m.end.length === most);
 		};
 		// pā̃cvā̃ 'fifth' has the ending of cauṛā, and a nasal

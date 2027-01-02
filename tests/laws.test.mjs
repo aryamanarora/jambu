@@ -552,6 +552,26 @@ test('a verb can be cited in the 3rd person, whose ending shows its class, or in
 	assert.deepEqual(palula('cala', 'cal', 'moving', 'moving'), ['cala'], 'a noun');
 });
 
+test('a stressed ending can close with y, and then the whole word shows which ending it has', () => {
+	const kohistani = reader({ verb: /(?!)/, oblique: [['ikā\u0301', '-ikā\u0301-'], ['akī\u0301', '-akī\u0301-']] }, `## y | -ikā́ becomes -iy and -akī́ -ay |
+{i a} k {ā[acc] ī[acc]} > {i a} ∅ y / _ #
+## final | -a is lost |
+a > ∅ / C _ #`);
+	assert.deepEqual(kohistani('gʰaṭa', 'gʰaṭiy'), ['gʰaṭikā\u0301 -ikā\u0301-'.normalize('NFC')]);
+	assert.deepEqual(kohistani('gʰaṭa', 'gʰaṭay'), ['gʰaṭakī\u0301 -akī\u0301-'.normalize('NFC')]);
+	assert.deepEqual(kohistani('gʰaṭa', 'gʰaṭ'), ['gʰaṭa']);
+});
+
+test('a word that Turner gives by its root alone can be a noun in -a or a verb', () => {
+	const hindi = reader({ verb: /nā$/, noun: 'anaka' }, `## final | -a is lost |
+a > ∅ / C _ #
+## ending | -ati becomes -e |
+a t i > e ∅ ∅ / _ #`);
+	assert.deepEqual(hindi('dʰur', 'dʰur', 'pole of a cart'), ['dʰur', 'dʰura as a noun, -a-']);
+	assert.deepEqual(hindi('caṭṭ', 'caṭṭnā', 'to lick')[0], 'caṭṭati as a verb, -ati : caṭṭe in the 3rd person singular');
+	assert.deepEqual(hindi('tvac', 'tvac', 'skin'), ['tvac'], 'c, t and ś also end nouns that have no -a');
+});
+
 test('the raised vowels of Kashmiri are sounds, and its nouns can stand in the dative', () => {
 	const kashmiri = reader({ verb: /un$/, noun: 'anaḣ', cases: true, raised: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya']] }, `## loss | k is lost between vowels |
 k > ∅ / V _ V

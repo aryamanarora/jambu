@@ -77,6 +77,14 @@ const PALULA: [RegExp, string][] = [
 	[/(?<=[aāeiīouū].*)o$/u, 'u'], [/ǒ/g, 'o'], [/[\u0302\u030C]/gu, ''], [/([kgcjṭḍtdpbʦlmnṇrsṣśvy])\1/g, '$1'], [/[nñ](?=[kg])/g, 'ŋ'], [/[nŋ](?=[cj])/g, 'ñ'], [/n(?=[ṭḍ])/g, 'ṇ'], [/s(?=ṭ)/g, 'ṣ']
 ];
 
+/** Indus Kohistani: tone is not compared; a last short vowel after nḍ is no more than an echo; ṽ makes the vowel before it nasal; a voiceless stop at the end has a breath, which only Zoller writes. */
+const KOHISTANI: [RegExp, string, RegExp?][] = [
+	[/[\u032F\u0325\u032D\u0330\u0308\u030A\u0307ᵃⁱᵘᵊˣʔ’*ⁿᶯʸ]/gu, ''], [/\([^)]*\)/g, ''], [/[ʌəɑåɐ]/g, 'a'], [/[ɪɨ]/g, 'i'], [/[ʊʉ]/g, 'u'], [/[ɛæε]/g, 'e'], [/ɔ/g, 'o'],
+	[/[āâǎ]/g, 'a'], [/[êě]/g, 'e'], [/[îǐ]/g, 'i'], [/[ôǒ]/g, 'o'], [/[ûǔ]/g, 'u'], [/[ẵẫ]/g, 'ã'], [/ễ/g, 'ẽ'], [/ỗ/g, 'õ'], [/ŷ/g, 'y'], [/[\u0304\u0302\u030C]/gu, ''], [/r\u0303/g, 'r'], [/ỹ/g, '\u0303y'], [/ṽ/g, '\u0303v'], [/\u0303{2,}/g, '\u0303'],
+	[/^sh/, 'ś'], [/ae/g, 'e'], [/([kgcjṭḍtdpbʦzẓź]\u0323?)h/g, '$1ʰ'], [/x/g, 'kʰ'], [/[ɣɢ]/g, 'g'], [/f/g, 'pʰ'], [/q/g, 'k'], [/ʣ\u0323/g, 'ẓ'], [/ʣ/g, 'z'], [/h$/, ''],
+	[/([aeiou]\u0303?)[iy](?=[^aeiou\u0303])/gu, '$1y'], [/(?<=[aeiou]\u0303?)[iy]$/u, 'y'], [/n(?=[kg])/g, 'ŋ'], [/n(?=[ṭḍ])/g, 'ṇ'], [/n(?=[cjź])/g, 'ñ'], [/([kṭtpcʦ]\u0323?)$/u, '$1ʰ']
+];
+
 export const INDO_ARYAN: FamilyInfo = {
 	id: 'indo-aryan',
 	from: 'Old Indo-Aryan',
@@ -145,6 +153,7 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'Phal', name: 'Palula', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)[uū]m$/, third: true, accent: true, flat: /decker/, oblique: [['ikā\u0301', '-ikā\u0301-'], ['illaka', 'participle in -illa-ka-'], ['illikā', 'participle in -illi-kā-'], ['ittaka', 'participle in -itta-ka-'], ['ittikā', 'participle in -itti-kā-'], ['ayittaka', 'participle in -ayitta-ka-'], ['ayittikā', 'participle in -ayitti-kā-']], marks: [[/[íǐ]$/u, 'ī']], letters: PALULA }) },
 		{ id: 'Sv', name: 'Sawi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?!)/, accent: true, flat: /decker/, oblique: [['illaka', 'participle in -illa-ka-'], ['illikā', 'participle in -illi-kā-']], letters: [[/ʦ̣/g, 'c', /hindukush/], [/ʣ̣/g, 'j', /hindukush/], [/(?<=\S)-(?=\S)/g, ''], ...PALULA] }) },
 		{ id: 'Kalk', name: 'Kalkoti', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)[uū]n$/, accent: true, flat: /decker/, oblique: [['illaka', 'participle in -illa-ka-']], letters: [[/ʦ̣/g, 'c', /hindukush/], [/ʣ̣/g, 'j', /hindukush/], [/ǣ|ɛ̄/g, 'e'], [/[æɛə]/g, 'a'], [/(?<=\S)-(?=\S)/g, ''], ...PALULA] }) },
+		{ id: 'Mai', name: 'Indus Kohistani', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)ãv$/, noun: 'ana', alike: true, level: { passive: /(?!)/, cause: /(?!)/ }, quantity: false, oblique: [['ikā\u0301', '-ikā\u0301-'], ['akī', '-akī-'], ['akī\u0301', '-akī\u0301-']], marks: [[/ī(\u0303?)[\u0302\u030C](\u0303?)$/u, 'i$1$2y']], letters: KOHISTANI }) },
 		{ id: 'Kho', name: 'Khowar', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)i?k$/, noun: 'ikka', alike: true, quantity: false, level: { passive: /(?!)/, cause: /(?<=.)ei?k$/, kept: true }, letters: KHOWAR }) },
 		{ id: 'Si', name: 'Sinhala', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[aāiīuūeēoōæǣ][^aāiīuūeēoōæǣ]+)[aieāēōǣæ]?navā$|navā$/, noun: 'ana', last: /avā$/, mid: true, level: { passive: /enavā$/, cause: /(?<=[aāiīuūeēoōæǣ].*[^aāiīuūeēoōæǣ])a?v(?=[aieāēōǣæ]?navā$)|(?<=([^aāiīuūeēoōæǣ]))\1(?=a?navā$)/ }, bare: [/[aā]$/, /(?:y|v)[aā]$/, /a[yv][aā]$/, /(?<=[eēoō])[yv]$/, /(?<=([^aāiīuūeēoōæǣ]))\1[aā]$/, /(?<=[iī](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))i$|(?<=[uū](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))u$/], letters: [[/(?<=\S)-(?=\S)/g, ''], [/\u0306/g, '']] }) },
 		{ id: 'Md', name: 'Dhivehi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=n)n[aā]n[iī]?$|(?<=[aāeēiīoōuū].*)(?:[aāeē]n[iī]?|un)$|(?<=^[^aāeēiīoōuū]+[aāeēiīoōuū])n[iī]?$/, noun: 'ana', alike: true, mid: true, level: { passive: /(?<=[aāeēiīoōuū].*)[eē]n[iī]?$/, cause: /(?<=[aāeēiīoōuū].*)uv?(?=[aāeē]n[iī]?$)|(?<=([^aāeēiīoōuūn]))\1(?=[aāeē]n[iī]?$)/ }, letters: [[/(?<=\S)-(?=\S)/g, ''], [/r\u0306/g, 'ṣ'], [/\u030a/g, ''], [/(?<=[aou])t$/, 'i'], [/m$/, 'n']] }) }
