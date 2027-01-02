@@ -56,7 +56,7 @@
 	const spell = (f: number[]) => lab.inv.spell(f);
 	const dash = $derived(lab.source.roots ? '-' : '');
 	let family = $state(false);
-	const kinds = $derived(lab.info?.dialect ? 'dialects' : 'languages');
+	const kinds = $derived(lab.source.languages.every(({ dialect }) => dialect) ? 'dialects' : 'languages');
 	function openLaw(law: Law) {
 		const odd = law.kind !== undefined;
 		lab.open = law.id;

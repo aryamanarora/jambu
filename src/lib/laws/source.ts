@@ -4,12 +4,12 @@ import { BURUSHASKI } from './burushaski.ts';
 import { DRAVIDIAN } from './dravidian.ts';
 import { INDO_IRANIAN } from './indoIranian.ts';
 import { MiddleIndoAryan, NewIndoAryan, type Modern } from './language.ts';
-import type { LabSource } from './labState.svelte.ts';
+import type { LabSource, LanguageInfo } from './labState.svelte.ts';
 import { MUNDA, MUNDA_PAIRS } from './munda.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
-export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'raised' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
+export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'raised' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages' | 'groups'> & {
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
@@ -85,8 +85,37 @@ const KOHISTANI: [RegExp, string, RegExp?][] = [
 	[/([aeiou]\u0303?)[iy](?=[^aeiou\u0303])/gu, '$1y'], [/(?<=[aeiou]\u0303?)[iy]$/u, 'y'], [/n(?=[kg])/g, 'ŋ'], [/n(?=[ṭḍ])/g, 'ṇ'], [/n(?=[cjź])/g, 'ñ'], [/([kṭtpcʦ]\u0323?)$/u, '$1ʰ']
 ];
 
+/**
+ * Pashai is a group of dialects that are as far apart as languages. Those with the most words are tested each by itself,
+ * and together the words of all others and those whose dialect the sources do not say.
+ */
+const PASHAI_DIALECTS: [id: string, name: string, more?: string[]][] = [
+	['laur', 'Laurowani'], ['dar', 'Darrai-i Nur', ['HKAT-psi_am', 'zoller-pas-darrainur']], ['ar', 'Areti', ['HKAT-aee_at']],
+	['deg', 'Gorayk', ['zoller-pas-degano']], ['kur', 'Kurangali', ['kurd', 'HKAT-aee_kg']], ['weg', 'Wegali'], ['gul', 'Gulbahari']
+];
+/** ə, æ and ɔ are only heard for a and o; x is a sound of its own; Lehr writes L for ɬ, and ś for ṣ before a stop; n stands for every nasal before its stop. */
+const PASHAI: [RegExp, string, RegExp?][] = [
+	[/[\u032F\u0325\u032D\u0330\u0308\u030A\u0307ᵃⁱᵘᵉᵊᵆʷʔ’']/gu, ''], [/\([^)]*\)/g, ''], [/L/g, 'ɬ'], [/æ(?=\u0304?\u0303?$)/u, 'e'], [/[ʌəæ]/g, 'a'], [/ǣ/g, 'ā'], [/ɨ/g, 'i'], [/[ɛεẹ]/g, 'e'], [/[ɔọ]/g, 'o'], [/ü/g, 'u'],
+	[/[ǎâ]/g, 'a'], [/[ěê]/g, 'e'], [/[ǐî]/g, 'i'], [/[ǒô]/g, 'o'], [/[ǔû]/g, 'u'], [/(?<=[eo])\u0304/g, ''], [/[\u030C\u0302\u0306-]/gu, ''],
+	[/q/g, 'k'], [/χ/g, 'x'], [/ðl/g, 'l'], [/ð/g, 'd'], [/ḷ/g, 'l'], [/ḣ/g, 'h'], [/ś(?=[ṭp])/g, 'ṣ', /lehr/], [/([kgcjṭḍtdpbmnlrvsśṣ])\1/g, '$1'], [/n(?=[kg])/g, 'ŋ'], [/n(?=[cjź])/g, 'ñ'], [/n(?=[ṭḍ])/g, 'ṇ']
+];
+const pashai = (id: string, name: string, dialect: LanguageInfo['dialect'], more: Partial<Modern> = {}): LanguageInfo => ({
+	id, name, dialect, make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)em$|y[aā]m$/, third: true, quantity: false, oblique: [['akka', '-akka-'], ['ikka', '-ikka-']], letters: PASHAI, ...more })
+});
+
 export const INDO_ARYAN: FamilyInfo = {
 	id: 'indo-aryan',
+	groups: {
+		'Middle Indo-Aryan': ['Pa', 'Pk'],
+		Central: ['H', 'OH', 'Aw', 'OAw', 'Brj'],
+		Northwestern: ['P', 'OP', 'awan', 'L', 'srk', 'S', 'kcch', 'Khol'],
+		Western: ['G', 'OG', 'OMarw', 'M', 'OM', 'Ko'],
+		Pahari: ['Garh', 'Ku', 'N', 'jaun', 'kiuth', 'ktg', 'kc', 'bhal', 'bhad', 'WPah'],
+		Eastern: ['Bhoj', 'Mth', 'Bi', 'B', 'MB', 'A', 'Or'],
+		Dardic: ['K', 'Sh', 'Phal', 'Sv', 'Kalk', 'Mai', 'Kho'],
+		Pashai: [...PASHAI_DIALECTS.map(([id]) => id), 'Pas'],
+		Insular: ['Si', 'Md']
+	},
 	from: 'Old Indo-Aryan',
 	old: 'Indo-Aryan',
 	same: ['Sk', 'BHSk'],
@@ -103,8 +132,9 @@ export const INDO_ARYAN: FamilyInfo = {
 		'Participles, gerunds and old infinitives are tested with their own endings, and where no rule can find the old form, as for Pali *katvā* from *kr̩tvā*, the data names it.',
 		'The words of Old Hindi, Old Awadhi and Braj stand as the texts have them, in any case, person and tense. A noun is compared as it is in the nominative, and a verb in the 3rd person singular.',
 		'Dictionaries give a Sinhala noun with an ending that came in later, *gama* ‘village’, and the laws lead to the word without it, *gam*. All verbs of Sinhala and Dhivehi have taken over the endings of those in *-ati*, so only the stem shows the old verb. One in *-enavā* or *-enī* goes back to the old passive.',
+		'Palula and most dialects of Pashai are cited with a verb in the 3rd or the 1st person, and it is tested as it stands. Pashai is a group of dialects that are as far apart as languages. The seven with the most words are tested each by itself, and together the words of all others and those whose dialect the sources do not say.',
 		'A word that does not come out right from the headword of the dictionary is also tried from the Pali and Prakrit words of the same entry: Hindi *pāhan* ‘stone’ is regular from Prakrit *pāhaṇa* beside *pāṣāṇá*. Where several languages have words that the headword does not give, and one other form gives them, that form is tried as well: *viggaṭatē* beside *vigʰaṭatē* for Hindi *bigaṛnā*, Punjabi *vigaṛnā* and Nepali *bigranu*. The page of the old word shows these words in a table of their own. They stay exceptions, because the other form is irregular itself.',
-		'Sounds that the spelling leaves open are not compared: a *y* or *v* that only fills the gap between two vowels, the length of *i* and *u* in Kholosi, Gujarati, Nepali, Maithili, Middle and modern Bengali, Assamese and Odia, *ś* and *ṣ* beside *s* in Nepali, both kinds of Bengali and Odia, in the older languages a nasal consonant beside a nasal vowel before a stop, and in Punjabi, Old Punjabi, Lahnda and Saraiki *n* beside *ṇ* after a consonant and a double beside a single consonant before another one. The dictionary of Saraiki writes most double consonants as single ones, so they are read alike there.',
+		'Sounds that the spelling leaves open are not compared: a *y* or *v* that only fills the gap between two vowels, the length of *i* and *u* in Kholosi, Gujarati, Nepali, Bhojpuri, Maithili, Middle and modern Bengali, Assamese, Odia, Shina, Khowar, Indus Kohistani and Pashai, *ś* and *ṣ* beside *s* in Nepali, both kinds of Bengali and Odia, in the older languages a nasal consonant beside a nasal vowel before a stop, and in Punjabi, Old Punjabi, Lahnda and Saraiki *n* beside *ṇ* after a consonant and a double beside a single consonant before another one. The dictionary of Saraiki writes most double consonants as single ones, so they are read alike there.',
 		'Some sources write a language by its letters and others by its sounds, and all of them are read in one way: Assamese with *s*, *z* and *x* also where a source has *c*, *j* and *ś*, and Lahnda with plain stops, *b* for a *ɓ* that is spoken with the breath drawn in.'
 	],
 	languages: [
@@ -151,10 +181,12 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'K', name: 'Kashmiri', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /un$/, noun: 'anaḣ', cases: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya'], ['āyai', 'dative in -āyai'], ['ī', 'feminine in -ī'], ['inī', 'feminine in -inī'], ['ē', 'locative in -ē'], ['ika', '-ika-']], mid: true, raised: true, letters: [[/\u0306/g, ''], [/[ᵋᵊᵒᵉᶺ]/gu, 'ᵃ'], [/ɨ/g, 'ü'], [/ʣ/g, 'z']] }) },
 		{ id: 'Sh', name: 'Shina', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)y?o(?:iki|k|n|no|eno)$/, alike: true, quantity: false, nasals: true, level: { passive: /ijo(?:iki|k|n|no|eno)$/, cause: /(?!)/ }, oblique: [['illaka', 'participle in -illa-ka-']], letters: SHINA }) },
 		{ id: 'Phal', name: 'Palula', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)[uū]m$/, third: true, accent: true, flat: /decker/, oblique: [['ikā\u0301', '-ikā\u0301-'], ['illaka', 'participle in -illa-ka-'], ['illikā', 'participle in -illi-kā-'], ['ittaka', 'participle in -itta-ka-'], ['ittikā', 'participle in -itti-kā-'], ['ayittaka', 'participle in -ayitta-ka-'], ['ayittikā', 'participle in -ayitti-kā-']], marks: [[/[íǐ]$/u, 'ī']], letters: PALULA }) },
-		{ id: 'Sv', name: 'Sawi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?!)/, accent: true, flat: /decker/, oblique: [['illaka', 'participle in -illa-ka-'], ['illikā', 'participle in -illi-kā-']], letters: [[/ʦ̣/g, 'c', /hindukush/], [/ʣ̣/g, 'j', /hindukush/], [/(?<=\S)-(?=\S)/g, ''], ...PALULA] }) },
+		{ id: 'Sv', name: 'Sauji', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?!)/, accent: true, flat: /decker/, oblique: [['illaka', 'participle in -illa-ka-'], ['illikā', 'participle in -illi-kā-']], letters: [[/ʦ̣/g, 'c', /hindukush/], [/ʣ̣/g, 'j', /hindukush/], [/(?<=\S)-(?=\S)/g, ''], ...PALULA] }) },
 		{ id: 'Kalk', name: 'Kalkoti', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)[uū]n$/, accent: true, flat: /decker/, oblique: [['illaka', 'participle in -illa-ka-']], letters: [[/ʦ̣/g, 'c', /hindukush/], [/ʣ̣/g, 'j', /hindukush/], [/ǣ|ɛ̄/g, 'e'], [/[æɛə]/g, 'a'], [/(?<=\S)-(?=\S)/g, ''], ...PALULA] }) },
 		{ id: 'Mai', name: 'Indus Kohistani', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)ãv$/, noun: 'ana', alike: true, level: { passive: /(?!)/, cause: /(?!)/ }, quantity: false, oblique: [['ikā\u0301', '-ikā\u0301-'], ['akī', '-akī-'], ['akī\u0301', '-akī\u0301-']], marks: [[/ī(\u0303?)[\u0302\u030C](\u0303?)$/u, 'i$1$2y']], letters: KOHISTANI }) },
 		{ id: 'Kho', name: 'Khowar', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)i?k$/, noun: 'ikka', alike: true, quantity: false, level: { passive: /(?!)/, cause: /(?<=.)ei?k$/, kept: true }, letters: KHOWAR }) },
+		...PASHAI_DIALECTS.map(([id, name, more = []]) => pashai(id, `Pashai: ${name}`, { of: 'Pas', codes: [id, ...more] }, id === 'deg' ? { verb: /(?<=.)[ie]k$/, third: false, noun: 'ikka', alike: true, level: { passive: /(?!)/, cause: /(?!)/ } } : {})),
+		pashai('Pas', 'Pashai: other dialects', { of: 'Pas', codes: PASHAI_DIALECTS.flatMap(([id, , more = []]) => [id, ...more]), others: true }),
 		{ id: 'Si', name: 'Sinhala', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[aāiīuūeēoōæǣ][^aāiīuūeēoōæǣ]+)[aieāēōǣæ]?navā$|navā$/, noun: 'ana', last: /avā$/, mid: true, level: { passive: /enavā$/, cause: /(?<=[aāiīuūeēoōæǣ].*[^aāiīuūeēoōæǣ])a?v(?=[aieāēōǣæ]?navā$)|(?<=([^aāiīuūeēoōæǣ]))\1(?=a?navā$)/ }, bare: [/[aā]$/, /(?:y|v)[aā]$/, /a[yv][aā]$/, /(?<=[eēoō])[yv]$/, /(?<=([^aāiīuūeēoōæǣ]))\1[aā]$/, /(?<=[iī](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))i$|(?<=[uū](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))u$/], letters: [[/(?<=\S)-(?=\S)/g, ''], [/\u0306/g, '']] }) },
 		{ id: 'Md', name: 'Dhivehi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=n)n[aā]n[iī]?$|(?<=[aāeēiīoōuū].*)(?:[aāeē]n[iī]?|un)$|(?<=^[^aāeēiīoōuū]+[aāeēiīoōuū])n[iī]?$/, noun: 'ana', alike: true, mid: true, level: { passive: /(?<=[aāeēiīoōuū].*)[eē]n[iī]?$/, cause: /(?<=[aāeēiīoōuū].*)uv?(?=[aāeē]n[iī]?$)|(?<=([^aāeēiīoōuūn]))\1(?=[aāeē]n[iī]?$)/ }, letters: [[/(?<=\S)-(?=\S)/g, ''], [/r\u0306/g, 'ṣ'], [/\u030a/g, ''], [/(?<=[aou])t$/, 'i'], [/m$/, 'n']] }) }
 	]
