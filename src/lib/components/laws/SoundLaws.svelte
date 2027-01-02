@@ -4,6 +4,7 @@
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { LabState, NOFILTER, reveal, type LabSource, type Snapshot, type Status } from '$lib/laws/labState.svelte';
 	import Kept from './Kept.svelte';
+	import LanguageChoice from './LanguageChoice.svelte';
 	import LawList from './LawList.svelte';
 	import WordList from './WordList.svelte';
 	import ChangeList from './ChangeList.svelte';
@@ -32,7 +33,7 @@
 	let at = $state(familyOf(lang));
 	const lab = $derived(labs.get(at)!);
 	const source = $derived(lab.source);
-	const choice = $derived(sources.map(({ id, from, languages }) => ({ id, from, languages: only ? languages.filter((l) => only.includes(l.id)) : languages })));
+	const choice = $derived(sources.map((s) => ({ ...s, languages: only ? s.languages.filter((l) => only.includes(l.id)) : s.languages })));
 	const several = $derived(choice.reduce((sum, { languages }) => sum + languages.length, 0) > 1);
 	let right = $state<HTMLElement>();
 
@@ -108,26 +109,7 @@
 		listed, with its reason or as unexplained. Change a law or write one, and see at once what it does.
 	</p>
 
-	{#if several}
-		<div class="families">
-			{#each choice as s (s.id)}
-				<div class="langs" role="group" aria-label="{s.from} to">
-					<span aria-hidden="true">{s.from} to</span>
-					{#each s.languages as l (l.id)}
-						<button type="button" aria-pressed={l.id === lab.lang} onclick={() => pick(l.id)}>{l.name}</button>
-					{/each}
-				</div>
-			{/each}
-		</div>
-		<label class="one-lang">
-			<span>{source.from} to</span>
-			<select class="search-box" value={lab.lang} onchange={(e) => pick(e.currentTarget.value)}>
-				{#each choice as s (s.id)}
-					<optgroup label={s.from}>{#each s.languages as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup>
-				{/each}
-			</select>
-		</label>
-	{/if}
+	{#if several}<LanguageChoice {choice} lang={lab.lang || lang} {pick} />{/if}
 	{#if source.remark}
 		<p class="remark">{source.remark.text} {#if source.remark.href}<a href={source.remark.href} target="_blank" rel="noopener">{source.remark.link}</a>{/if}</p>
 	{/if}
@@ -205,17 +187,11 @@
 	.lab { font-variant-numeric: lining-nums tabular-nums; }
 	h1 { margin-top: 0.9rem; }
 	.lead { max-width: 62rem; margin: 0.2rem 0 0.9rem; font-size: 1.05rem; }
-	.families { display: grid; gap: 0.15rem; margin-bottom: 0.8rem; }
-	.langs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1.1rem; font-size: 1.15rem; }
-	.langs span, .one-lang span { color: var(--muted); }
-	.one-lang { display: none; }
 	.remark { max-width: 62rem; margin: 0 0 0.8rem; }
-	.langs button, .tally button, .tabs button, .plain {
+	.tally button, .tabs button, .plain {
 		padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer;
 	}
-	.langs button { padding: 0.15rem 0; border-bottom: 1.5px solid transparent; }
-	.langs button:hover, .tally button:hover, .tabs button:hover { color: var(--accent); }
-	.langs button[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); }
+	.tally button:hover, .tabs button:hover { color: var(--accent); }
 	.plain { color: var(--accent); }
 	.error { color: var(--bad); }
 	.tally { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.6rem; }
@@ -262,10 +238,6 @@
 	@media (max-width: 420px) { .tabs { gap: 0.55rem; font-size: 1rem; } }
 	@media (max-width: 560px) { .rest { display: none; } }
 	@media (max-width: 640px) {
-		/* the names of all languages would fill the screen of a phone */
-		.families { display: none; }
-		.one-lang { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; font-size: 1.1rem; }
-		.one-lang select { flex: 1; min-width: 0; }
 		.tally { display: grid; gap: 0; }
 		.tally > button { min-height: 40px; justify-self: start; }
 	}

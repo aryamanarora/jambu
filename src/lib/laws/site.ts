@@ -13,7 +13,7 @@ import { newWord } from './language';
 import { parseFile } from './laws';
 import { Inventory } from './segments';
 import { FAMILIES, type FamilyInfo } from './source';
-import { headOf, languageOf, merge, wordOf, type Entry } from './testWords';
+import { headOf, languageOf, mainOf, merge, wordOf, type Entry } from './testWords';
 import { Part, WordLab, type Gathered } from './wordLab.svelte';
 
 const filesOf = (family: string): Files => ({
@@ -64,7 +64,7 @@ export async function lawsOfTwo(ids: Two<string>, among: (old: string) => boolea
 export async function lawsIn(id: string) {
 	const source = sources.find((source) => source.id === id)!;
 	const { laws, books } = parseFile(await source.laws(), family(new Inventory(source)), source.languages);
-	const lab = (language: string) => source.languages.find((l) => languageOf(l) === language)?.id ?? language;
+	const lab = (language: string) => mainOf(source.languages.filter((l) => languageOf(l) === language))?.id ?? language;
 	return { laws: new Map(laws.map((law) => [law.id, law])), books, lab };
 }
 

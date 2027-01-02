@@ -99,8 +99,10 @@ export class Lab {
 	}
 	/** A verb in the 3rd person and beside it in the infinitive, where it has been tested in both; any other word as it came out. */
 	forms(w: Word, r: Result): Result[] {
-		const both = r.reading.verb ? this.readings(w).filter((x) => x.verb) : [];
-		return both.length < 2 ? [r] : both.map((x) => (x === r.reading ? r : this.result(x)));
+		if (!r.reading.verb) return [r];
+		const verbs = this.readings(w).filter((x) => x.verb), infinitive = verbs.find((x) => x.beside);
+		if (!infinitive) return [r];
+		return r.reading === infinitive ? [this.best(verbs.filter((x) => !x.beside)), r] : [r, this.result(infinitive)];
 	}
 	/** The suffix with which the word would be regular, if there is one. */
 	suffixed(w: Word): Reading | null {
@@ -140,8 +142,8 @@ export class Lab {
 		return first?.r.ok ? { also: first.also, reading: first.r.reading } : null;
 	}
 	/** What the build or the spelling of a word says about why it does not come out right. */
-	because(w: Word, r: Result): Built | null {
-		return this.lang.because(w, r.out, r.reading.target, (form) => this.outcome(form).out);
+	because(w: Word, r: Result, outcome = (form: string) => this.outcome(form).out): Built | null {
+		return this.lang.because(w, outcome(r.reading.basis.form), r.reading.target, outcome);
 	}
 	/** Each step of a word: the law and the form after it. */
 	steps(form: string): { law: Law | null; form: number[] }[] {

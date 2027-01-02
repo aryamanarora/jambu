@@ -11,21 +11,21 @@ import { Lab, sweep, type Result } from './lab.ts';
 import { headword, type Head, type Word } from './language.ts';
 import { lawsOf, parseFile, type Law, type LawFile } from './laws.ts';
 import { Inventory } from './segments.ts';
-import { languageOf } from './testWords.ts';
+import { languageOf, mainOf } from './testWords.ts';
 import { rank } from './verdict.ts';
 
-/** The word of a language that stands best for an old one, and what came of it. */
-export type Best = { word: Word; r: Result };
+/** The word of a language that stands best for an old one, what came of it, and by whose laws: a language whose dialects are tested each by itself has several labs. */
+export type Best = { word: Word; r: Result; lab: Lab };
 /** Tests a word, and keeps it if no better one is known for its old word. */
 export function keepBest(best: Map<Head, Best>, lab: Lab, word: Word) {
 	const cost = ({ word, r }: Best) => rank(r, word.given?.kind ?? '');
-	const one = { word, r: lab.test(word) }, was = best.get(word.head);
+	const one = { word, r: lab.test(word), lab }, was = best.get(word.head);
 	if (!was || cost(one) < cost(was)) best.set(word.head, one);
 }
 /** A law that changes sounds, and not only how they are written. */
 export const isChange = (law: Law) => isReal(law) && law.fails?.kind !== 'never';
 /** The laws that changed an old word on its way to one that comes out exactly as they give it. Of any other word nobody can tell. */
-export const seenIn = (lab: Lab, { r }: Best): Law[] => (r.ok ? r.fired.map((k) => lab.laws[k]).filter(isChange) : []);
+export const seenIn = ({ r, lab }: Best): Law[] => (r.ok ? r.fired.map((k) => lab.laws[k]).filter(isChange) : []);
 
 /**
  * The laws of these languages by the changes that they bring about. Some are one change under other conditions:
@@ -93,36 +93,33 @@ export type TwoLaws = {
  * `among`: of which old words, by their ids. Null if they have not inherited any of these.
  */
 export async function compareLaws(source: FileSource, ids: Two<string>, among = (_old: string) => true): Promise<TwoLaws | null> {
-	const infos = ids.map((id) => source.languages.find((l) => languageOf(l) === id));
-	if (!infos.some(Boolean)) return null;
-	const [text, saved, ...lists] = await Promise.all([source.laws(), source.saved(), ...infos.map((info) => (info ? source.words(info.id) : []))]);
+	const tested = ids.map((id) => source.languages.filter((l) => languageOf(l) === id));
+	if (!tested.some((labs) => labs.length)) return null;
+	const [text, saved, ...lists] = await Promise.all([source.laws(), source.saved(), ...tested.map((labs) => Promise.all(labs.map(({ id }) => source.words(id))))]);
 	const fam = family(new Inventory(source));
 	const file = patch(parseFile(text, fam, source.languages), saved.laws, fam);
-	const heads = lists.map((words) => new Set(words.map(({ head }) => head).filter(({ id }) => among(id))));
-	const sides: ({ lab: Lab; best: Map<Head, Best> } | null)[] = [];
-	for (const [side, info] of infos.entries()) {
-		if (!info) {
-			sides.push(null);
-			continue;
+	const heads = lists.map((words) => new Set(words.flat().map(({ head }) => head).filter(({ id }) => among(id))));
+	const own = tested.map((labs) => new Set(labs.flatMap(({ id }) => lawsOf(file, id))));
+	const sides: (Map<Head, Best> | null)[] = [];
+	for (const [side, labs] of tested.entries()) {
+		const best = new Map<Head, Best>(), both = tested[1 - side].length ? heads[1 - side] : heads[side];
+		for (const [i, { id, name, make }] of labs.entries()) {
+			const lab = new Lab(make(id, name, fam), lawsOf(file, id)), words = lists[side][i].filter(({ head }) => both.has(head));
+			await sweep(words.length, () => true, (k) => keepBest(best, lab, words[k]));
 		}
-		const lab = new Lab(info.make(info.id, info.name, fam), lawsOf(file, info.id)), best = new Map<Head, Best>();
-		const both = infos[1 - side] ? heads[1 - side] : heads[side];
-		const words = lists[side].filter(({ head }) => both.has(head));
-		await sweep(words.length, () => true, (i) => keepBest(best, lab, words[i]));
-		sides.push({ lab, best });
+		sides.push(labs.length ? best : null);
 	}
-	const [a, b] = sides;
-	const old = [...(a ?? b)!.best.keys()];
+	const old = [...(sides[0] ?? sides[1])!.keys()];
 	if (!old.length) return null;
 	const found = new Map<Law, LawOfTwo>();
 	let regular = 0;
 	for (const head of old) {
-		const both = [a?.best.get(head), b?.best.get(head)];
+		const both = sides.map((side) => side?.get(head));
 		const right = both.every((one) => !one || one.r.ok);
 		if (right) regular++;
-		const row = { old: head, words: [both[0]?.word ?? null, both[1]?.word ?? null] as Two<Word | null>, regular: right };
-		const seen = new Set(sides.flatMap((side, i) => (side && both[i] ? seenIn(side.lab, both[i]) : [])));
-		for (const law of seen) (found.get(law) ?? found.set(law, { law, has: [!!a?.lab.laws.includes(law), !!b?.lab.laws.includes(law)], rows: [] }).get(law)!).rows.push(row);
+		const row = { old: head, words: both.map((one) => one?.word ?? null) as Two<Word | null>, regular: right };
+		const seen = new Set(both.flatMap((one) => (one ? seenIn(one) : [])));
+		for (const law of seen) (found.get(law) ?? found.set(law, { law, has: own.map((laws) => laws.has(law)) as Two<boolean>, rows: [] }).get(law)!).rows.push(row);
 	}
-	return { from: source.from, ids: [infos[0]?.id ?? '', infos[1]?.id ?? ''], words: old.length, regular, laws: file.laws.flatMap((law) => found.get(law) ?? []) };
+	return { from: source.from, ids: tested.map((labs) => mainOf(labs)?.id ?? '') as Two<string>, words: old.length, regular, laws: file.laws.flatMap((law) => found.get(law) ?? []) };
 }
