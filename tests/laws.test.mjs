@@ -515,6 +515,43 @@ test('a word from a source that does not write long vowels is compared with the 
 	assert.equal(merge([word('mali', 'survey'), word('mali', 'turner')])[0].flat, false, 'two sources: one of them tells');
 });
 
+/** Laws in which the fate of a vowel depends on the accent, and each class of verbs has an ending of its own. */
+const ACCENTED = `## vowel | ā becomes ō, but not before the accent |
+ā > ō // _ C V[acc] | _ C V C V[acc]
+## accent | The accent goes |
+V1[acc] > V1[-acc]
+## final | -a and -aka are lost, and -ikā becomes -i |
+a k a > ∅ / _ #
+i k {ā ō} > i ∅ ∅ / _ #
+a > ∅ / C _ #
+## ending | -ati becomes -a, -ayati -ī and -āpayati -ā |
+{ā ō} p a y a t i > ā ∅ ∅ ∅ ∅ ∅ ∅ / _ #
+a y a t i > ī ∅ ∅ ∅ ∅ / _ #
+a t i > a ∅ ∅ / _ #
+## person | -āmi becomes -um, -ayāmi -em and -āpayāmi -ām |
+{ā ō} p a y {ā ō} m i > ā ∅ ∅ ∅ ∅ m ∅ / _ #
+a y {ā ō} m i > e ∅ ∅ m ∅ / _ #
+{ā ō} m i > u m ∅ / _ #`;
+
+test('a word keeps the accent of the old word when it gets another ending, unless the vowel that had it is gone', () => {
+	const cites = { verb: /(?!)/, accent: true, oblique: [['ikā\u0301', '-ikā\u0301-']], marks: [[/i\u030C$/u, 'ī']] }, palula = reader(cites, ACCENTED);
+	assert.deepEqual(palula('mā\u0301la', 'mōli'), ['mā\u0301li -i-'.normalize('NFC')]);
+	assert.deepEqual(palula('mā\u0301la', 'māli'), ['mālikā\u0301 -ikā\u0301-'.normalize('NFC')], 'the ending can have it');
+	assert.deepEqual(palula('māla\u0301', 'mōli'), ['māli -i-'], 'the last vowel had it');
+	assert.deepEqual(new NewIndoAryan('x', 'x', read('').fam, cites).spell('mali\u030C'), 'malī', 'an accent that shows a long vowel');
+});
+
+test('a verb can be cited in the 3rd person, whose ending shows its class, or in the 1st', () => {
+	const cited = reader({ verb: /m$/, third: true }, ACCENTED), palula = (...word) => cited(...word).filter((x) => !/as a noun| : .*[aīā][aīā] in/.test(x)), third = 'in the 3rd person singular';
+	assert.deepEqual(palula('calati', 'cala', 'to move', 'moves'), ['calati']);
+	assert.deepEqual(palula('calati', 'calī', 'to move', 'moves'), ['calati', 'calayati -aya-'], 'it can have gone over to another class');
+	assert.deepEqual(palula('calati', 'calā', 'to drive', 'moves'), ['calati', 'calāpayati -āpaya-']);
+	assert.deepEqual(palula('calati', 'cal', 'to move', 'moves'), ['calati', `calati : cala ${third}`, `calayati -aya- : calī ${third}`, `calāpayati -āpaya- : calā ${third}`], 'the stem');
+	assert.deepEqual(palula('calati', 'calum', 'to move', 'moves'), ['calāmi 1st person', 'calayāmi 1st person, -aya-', 'calāpayāmi 1st person, -āpaya-']);
+	assert.deepEqual(palula('cala', 'calī', 'to move', 'moving'), ['cala', 'calayati as a verb, -aya-']);
+	assert.deepEqual(palula('cala', 'cal', 'moving', 'moving'), ['cala'], 'a noun');
+});
+
 test('the raised vowels of Kashmiri are sounds, and its nouns can stand in the dative', () => {
 	const kashmiri = reader({ verb: /un$/, noun: 'anaḣ', cases: true, raised: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya']] }, `## loss | k is lost between vowels |
 k > ∅ / V _ V
