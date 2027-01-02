@@ -477,6 +477,21 @@ test('nouns and verbs of Sinhala are compared without the endings that came in l
 	for (const form of ['salavanavā', 'salvanavā', 'sallanavā']) assert.deepEqual(verb('cálati', form), [`calāpati -āpaya- with the endings of -ati : salave ${third}`], form);
 	assert.deepEqual(verb('cálati', 'salavenavā'), [`calāpīyati passive of a causative, -āpīya- : salavīe ${third}`]);
 	assert.deepEqual(verb('mucyatē', 'midenavā'), [`mucyati with the endings of -ati : mide ${third}`, `mucyīyati passive, -īya- : midīe ${third}`], 'from an old passive, or from one made of it');
+	const infinitive = reader({ verb: /[ae]navā$/, noun: 'ana', level });
+	assert.equal(infinitive('cálati', 'salavanavā', 'to drive')[1], 'calāpana -āpana-', 'a causative’s infinitive, from its root');
+});
+
+test('the 3rd person of Khowar ends in a consonant, and its causatives keep their vowel before every ending', () => {
+	const khowar = reader({ verb: /(?<=.)i?k$/, noun: 'ikka', alike: true, level: { passive: /(?!)/, cause: /(?<=.)ei?k$/, kept: true } }, `## person | -ati becomes -ir |
+a t i > i r / C _ #
+## cause | -āpir becomes -eir |
+ā p > e / _ i r #
+## single | Double consonants become single |
+C1 C1 > C1
+## final | Final short vowels are lost |
+a > ∅ / C _ #`);
+	assert.deepEqual(khowar('vartati', 'bortik', 'to turn'), ['vartati : bortir in the 3rd person singular', 'vartikka -ik-ka-']);
+	assert.deepEqual(khowar('vartati', 'barteik', 'to make turn'), ['vartāpati -āpaya- with the endings of -ati : barteir in the 3rd person singular', 'vartāpikka -āpik-ka-']);
 });
 
 test('the raised vowels of Kashmiri are sounds, and its nouns can stand in the dative', () => {
@@ -513,6 +528,8 @@ test('words that the sources write by letters or by sounds stand in one spelling
 	assert.deepEqual(spelled('P', 'āiā', 'bʰāī'), ['āyā', 'bʰāī']);
 	assert.deepEqual(spelled('H', '*hātʰ', '-vāl', 'hātʰ-'), ['hātʰ', 'vāl', 'hātʰ'], 'the signs of a reconstruction and of a part of a word are no sounds');
 	assert.deepEqual(spelled('Md', 'r̆aṣi', 'rat', 'dum'), ['ṣaṣi', 'rai', 'dun'], 'a last t and m are written for what is spoken as i and n');
+	assert.deepEqual(spelled('Sh', 'dʌn', 'dɔn', 'hāstu', 'bʰag'), ['dan', 'don', 'hasto', 'bʰak'], 'the sources of Shina differ in length, and a last stop has no voice');
+	assert.deepEqual(spelled('Kho', 'oxtiri', 'ohʦ', 'ūx', 'poŋg', 'aśṭ'), ['ortiri', 'orʦ', 'uɣ', 'poŋ', 'aṣṭ'], 'r before a stop is heard as h or x in Khowar');
 	const alike = (id, ...forms) => {
 		const language = info(id).make(id, '', fam);
 		return [...new Set(forms.map((form) => fam.inv.spell(language.fold(fam.inv.cut(language.spell(form))))))];

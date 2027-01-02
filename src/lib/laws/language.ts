@@ -306,7 +306,7 @@ export type Modern = {
 	/** the dictionaries give nouns with an ending that came in later, and the laws lead to the word without it: Sinhala gama, gam */
 	bare?: RegExp[];
 	/** every verb has taken over the endings of those in -ati, as in Sinhala and Dhivehi, and the vowel before the ending by which dictionaries cite it only shows its class: galanavā from gālayati */
-	level?: { /** the ending of those made from the old passive in -īya- */ passive: RegExp; /** what makes a verb a causative */ cause: RegExp };
+	level?: { /** the ending of those made from the old passive in -īya- */ passive: RegExp; /** what makes a verb a causative */ cause: RegExp; /** it stands before every ending, as in Khowar -eik, -eir */ kept?: boolean };
 	/** letters that the script keeps apart and the language does not */
 	letters?: [RegExp, string][];
 	/** n or ṇ after r and ṛ, and a double or a single consonant before another one, as the writer likes */
@@ -462,6 +462,11 @@ export class NewIndoAryan extends Language {
 	private ending(suffix: string) {
 		return this.tail(this.outcome('patt' + suffix));
 	}
+	/** The same of the ending of a verb, which can end in a consonant: -ati → e, in Khowar ir. */
+	private verbEnding(suffix: string) {
+		const o = this.outcome('patt' + suffix), tail = this.tail(o);
+		return tail.length ? tail : o.slice(o.findIndex((x) => this.name1(x) === 't') + 1);
+	}
 	private endsIn(o: number[], end: number[]) {
 		return end.length <= o.length && end.every((x, i) => x === (o[o.length - end.length + i] & ID));
 	}
@@ -541,7 +546,7 @@ export class NewIndoAryan extends Language {
 			const { form, label } = thirds[0].basis;
 			if (noun) {
 				const made = /^-āp/.test(label), suffix = !made ? noun : (causal ?? 'āp' + noun);
-				const root = made ? form.replace(/āpayati$/, '') : verbStem(bare(form));
+				const root = made ? form.replace(/āpa(?:ya)?ti$/, '') : verbStem(bare(form));
 				out.push({ basis: { form: onStem(root, suffix), label: (/^as/.test(label) ? 'as a verb, ' : '') + written(suffix) }, ...this.infinitive(w), verb: true, sure, beside: true });
 			}
 		}
@@ -593,7 +598,7 @@ export class NewIndoAryan extends Language {
 		const n = u.length;
 		if (n >= 2 && inv.names[u[n - 1]] === 'u' && this.vowel(u[n - 2])) u[n - 1] = inv.id('v'); // lavati > lave, but lavnā > launā
 		else if (n >= 4 && inv.names[u[n - 2]] === 'a' && !this.vowel(u[n - 1]) && !this.vowel(u[n - 3]) && this.vowel(u[n - 4]) && this.drops()) u.splice(n - 2, 1);
-		return this.fold([...u, ...this.ending('ati')]);
+		return this.fold([...u, ...this.verbEnding('ati')]);
 	}
 	/** Whether a short vowel is lost before the ending of the 3rd person. */
 	private drops() {
@@ -609,15 +614,15 @@ export class NewIndoAryan extends Language {
 		return { basis: again ? { form: root + 'ayati', label: '-aya-' } : isVerb ? { form: head, label: '' } : { form: root + 'ati', label: 'as a verb, -ati' }, target };
 	}
 	/** The same where the classes of verbs have fallen together, in every way that the form allows. */
-	private levelled(head: string, h: string, form: string, { passive, cause }: NonNullable<Modern['level']>): { basis: Basis; target: number[] }[] {
+	private levelled(head: string, h: string, form: string, { passive, cause, kept }: NonNullable<Modern['level']>): { basis: Basis; target: number[] }[] {
 		const isVerb = /t[iē]$/.test(h) && h.length > 3, root = isVerb ? h.replace(ROOT, '') : this.base(h).replace(/ak$/, '');
 		const ending = (suffix: string, whole = form) => {
-			const [stem, end] = [this.cut(whole.replace(this.cites.verb, '')), this.ending(suffix)];
+			const [stem, end] = [this.cut(whole.replace(this.cites.verb, '')), this.verbEnding(suffix)];
 			if (this.name1(stem.at(-1)) === 'a' && this.name1(end[0]) === 'a') stem.pop(); // ka-, kā
 			return this.fold([...stem, ...end]);
 		};
 		if (cause.test(form) && !/[pvm]a(ya)?t[iē]$/.test(h)) {
-			const of = form.replace(cause, 'av');
+			const of = kept ? form : form.replace(cause, 'av');
 			return [passive.test(form) ? { basis: { form: root + 'āpīyati', label: 'passive of a causative, -āpīya-' }, target: ending('īyati', of) } : { basis: { form: root + 'āpati', label: '-āpaya- with the endings of -ati' }, target: ending('ati', of) }];
 		}
 		// an old passive can have been made into one again: utpadyatē, uppajjīyati
