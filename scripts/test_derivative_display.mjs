@@ -6,11 +6,11 @@ import { byLanguage, familyFrom } from '../src/lib/family.ts';
 test('the displayed language count includes languages that only have a compound or derivative', () => {
 	const form = (id) => {
 		const language = { id, name: id, order: 1, map_marker: '' };
-		return { lemma: { id, word: 'x', gloss: '', tags: '', relation: 'reflex', language_id: id, language }, derivation: null, concepts: [], segs: [] };
+		return { lemma: { id, word: 'x', gloss: '', tags: '', relation: 'reflex', language_id: id, language }, derivation: null, concepts: [] };
 	};
 	const built = (id) => ({ ...form(id), derivation: 'component' });
 	// the number of languages in the head of a word's page, and the lists below it
-	const count = (reflexes, derivatives) => byLanguage(familyFrom('', { etymon: [], reflexes, derivatives })).length;
+	const count = (reflexes, derivatives) => byLanguage(familyFrom('', { reflexes, derivatives })).length;
 	assert.equal(count([], [built('Pothwari'), built('Pothwari')]), 1);
 	assert.equal(count([form('Hindi')], [built('Hindi'), built('Pothwari'), built('Punjabi')]), 3);
 	assert.equal(count([], []), 0);

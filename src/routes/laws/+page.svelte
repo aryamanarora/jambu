@@ -3,7 +3,6 @@
 	// language and the law that is open, and going back leads to the same place in the lists.
 	import { browser } from '$app/environment';
 	import { replaceState } from '$app/navigation';
-	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import SoundLaws from '$lib/components/laws/SoundLaws.svelte';
 	import type { Snapshot } from '$lib/laws/labState.svelte';
@@ -48,6 +47,5 @@
 {/key}
 
 <p class="muted">
-	The laws and the reasons for exceptions are files in <a href="https://github.com/moli-mandala/data/tree/main/sound_laws">Jambu’s data</a>. A
-	<a href="{base}/correspondences">table of sound correspondences</a> counts, without any laws, which sounds of two languages stand for each other.
+	The laws and the reasons for exceptions are files in <a href="https://github.com/moli-mandala/data/tree/main/sound_laws">Jambu’s data</a>.
 </p>

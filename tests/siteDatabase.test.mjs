@@ -90,6 +90,12 @@ word('s_run', 'Indo-Aryan', '√dram', 'run', { ...entry, Etymology: '<b>√dram
 link('s_run', 'ii_run', 'reflex');
 word('i_run', 'PIr', '*dram', 'to run', { Status: 'entry', Source: 'survey' });
 link('i_run', 'ii_run', 'reflex');
+// a set of Jambu's own, with a word of today at its head because no old form is known
+word('j1', 'Indo-Aryan', 'popaṭ', 'parrot', { Status: 'entry', Tags: 'not-reconstructed' });
+word('p_parrot', 'P', 'popaṭ', 'parrot');
+link('p_parrot', 'j1', 'reflex');
+word('t_parrot', 'Tamil', 'popaṭu', 'parrot');
+link('t_parrot', 'j1', 'borrowed');
 
 // Generated families, seeded so that every run is the same.
 let state = 7;
@@ -112,19 +118,6 @@ for (let i = 0; i < 1600; i++) {
 	}
 	if (i % 3 === 0) word(`${id}_u`, 'P', `${spell(2)}-u${i}`, pick(MEANINGS), { Status: 'unlinked' });
 }
-// Two dozen old words in five languages, in some of which ṭ and n became other sounds.
-const OLD_SOUNDS = ['k', 'p', 't', 'm'].flatMap((first) => ['ṭ', 'n', 'l'].flatMap((middle) => ['a', 'ā'].map((vowel) => [first, vowel, middle, 'a'])));
-const VILLAGES = { V1: {}, V2: { ṭ: 'ṛ' }, V3: { ṭ: 'ṛ' }, V4: { ṭ: 'ṛ', n: 'ṇ' }, V5: {} };
-const villageSounds = [];
-OLD_SOUNDS.forEach((sounds, i) => {
-	word(`o${i}`, 'Indo-Aryan', sounds.join(''), `thing no. ${i} (rare), or another`, entry);
-	for (const [language, changes] of Object.entries(VILLAGES)) {
-		const now = sounds.map((sound, k) => (k === 3 ? '' : (changes[sound] ?? sound)));
-		word(`o${i}_${language}`, language, now.join(''), `thing no. ${i}`);
-		link(`o${i}_${language}`, `o${i}`, 'reflex');
-		sounds.forEach((sound, Pos) => villageSounds.push({ Form_ID: `o${i}_${language}`, Origin_ID: `o${i}`, Pos, Etymon_Idx: Pos, Etymon_Seg: sound, Reflex_Seg: now[Pos], Prev_Seg: '#', Next_Seg: '#' }));
-	}
-});
 // Texts longer than a page of the database: their blocks stay as SQLite wrote them.
 const LONG = Array.from({ length: 5000 }, () => spell(3)).join(' ');
 word('long', 'Indo-Aryan', 'dīrghatama', `long story: ${LONG}`, { ...entry, Description: `${LONG} at last` });
@@ -155,8 +148,7 @@ table('languages', ['ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade'
 	{ ID: 'H', Name: 'Hindi', Latitude: 28.7, Longitude: 77.1, Clade: 'W. Hindi' },
 	{ ID: 'P', Name: 'Punjabi', Latitude: 30, Longitude: 75.7, Clade: 'Punjabic' },
 	{ ID: 'Pk', Name: 'Prakrit', Clade: 'MIA' },
-	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' },
-	...Object.keys(VILLAGES).map((ID, i) => ({ ID, Name: `Village ${i + 1}`, Latitude: 28 + i, Longitude: 80, Clade: 'E. Hindi' }))
+	{ ID: 'Tamil', Name: 'Tamil', Latitude: 10.5, Longitude: 78.8, Clade: 'S. Dravidian I' }
 ]);
 table('dialects', ['ID', 'Tag', 'Language_ID', 'Source_Language_ID', 'Name', 'Glottocode', 'Latitude', 'Longitude', 'Clade', 'Location', 'Quality'], [
 	{ ID: 'ludh', Tag: 'dialect:P:ludh:Ludhiana', Language_ID: 'P', Source_Language_ID: 'ludh', Name: 'Ludhiana', Latitude: 30.9, Longitude: 75.9, Clade: 'Punjabic' }
@@ -181,13 +173,6 @@ const [HOUSE, HUT] = [1252, 1678]; // their numbers in Concepticon
 table('concepts', ['ID', 'Name', 'Category'], [{ ID: HOUSE, Name: 'HOUSE', Category: 'noun' }, { ID: HUT, Name: 'HUT', Category: 'noun' }]);
 table('form_concepts', ['Form_ID', 'Concept_ID'], [
 	...['1', 'h_house', 'p_house', 'h_building'].map((Form_ID) => ({ Form_ID, Concept_ID: HOUSE })), { Form_ID: 'p_house', Concept_ID: HUT }
-]);
-const steps = [['gr̥', 'gha', 'lenition'], ['h', 'r', 'cons'], ['á', '', 'loss']];
-table('alignments', ['Form_ID', 'Origin_ID', 'Pos', 'Etymon_Idx', 'Etymon_Seg', 'Reflex_Seg', 'Change', 'Prev_Seg', 'Next_Seg'], [
-	...['h_house', 'h_variant', 'p_house'].flatMap((Form_ID) =>
-		steps.map(([Etymon_Seg, Reflex_Seg, Change], Pos) => ({ Form_ID, Origin_ID: '1', Pos, Etymon_Idx: Pos, Etymon_Seg, Reflex_Seg, Change, Prev_Seg: '#', Next_Seg: '#' }))
-	),
-	...villageSounds
 ]);
 // Texts, each with the words that are cited from it. A word names its texts in the order of their
 // dates, by the year by which each was surely written, and those without a date last.
@@ -252,7 +237,7 @@ const server = await (async () => {
 		stdin: {
 			contents:
 				['db', 'firstWords', 'headwords', 'isoglosses', 'languages', 'meanings', 'sources', 'wordPages', 'words'].map((name) => `export * from './${name}'; `).join('') +
-				"export { unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
+				"export { EARLIEST, unpackHeadwords } from '$lib/headwords'; export { unpackComparison } from '$lib/isoglosses'; export { unpackLexicon } from '$lib/language'; export { unpackMeaning } from '$lib/meaning'; export { unpackMeanings } from '$lib/pair';",
 			resolveDir: fileURLToPath(new URL('../src/lib/server', import.meta.url))
 		},
 		bundle: true,
@@ -330,7 +315,7 @@ test('retired ids lead to the word that replaced them', async () => {
 });
 
 test('a word formed from an entry twice is shown once, and its links all survive', async () => {
-	const { reflexes, derivatives } = await queries.getEntryAlignment('1');
+	const { reflexes, derivatives } = await queries.getDescendants('1');
 	const shown = (rows) => rows.map((r) => r.lemma.id).sort();
 	assert.deepEqual(shown(reflexes), ['h_house', 'p_house', 't_hut'], 'with a word that is only compared with it');
 	assert.equal(reflexes.find((r) => r.lemma.id === 't_hut').lemma.secondary, 1);
@@ -367,15 +352,8 @@ test('variants, loans, ancestors and proposals', async () => {
 	assert.equal(comparison.reference.id, 'dedr');
 });
 
-test('sound alignments and meanings', async () => {
-	assert.deepEqual(
-		(await queries.getReflexAlignment('h_house')).map((s) => [s.etymonSeg, s.reflexSeg, s.change]),
-		steps
-	);
-	const { etymon, reflexes } = await queries.getEntryAlignment('1');
-	assert.deepEqual(etymon.map((e) => e.seg), ['gr̥', 'h', 'á']);
-	const found = await queries.getSoundObservations('Indo-Aryan', 'h');
-	assert.deepEqual(found.map((o) => [o.form.id, o.form.parentId, o.outcome]), [['h_house', '1', 'r'], ['h_variant', '1', 'r'], ['p_house', '1', 'r']]);
+test('the meanings that words are linked to', async () => {
+	const { reflexes } = await queries.getDescendants('1');
 	assert.deepEqual(reflexes.find((r) => r.lemma.id === 'p_house').concepts.map((c) => c.name), ['HOUSE', 'HUT']);
 	assert.deepEqual((await queries.getConceptReflexes('1', String(HOUSE))).map((l) => l.id), ['1', 'h_house', 'p_house']);
 	const said = async (language) => (await queries.getWordsForMeaning(HOUSE, language)).map((l) => [l.id, l.origin_lemma?.word ?? '']).sort();
@@ -431,7 +409,7 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	const own = (id) => current.filter((f) => f.Language_ID === id);
 	for (const id of ['P', 'H', 'Tamil', 'Indo-Aryan']) {
 		const page = server.languagePage(id);
-		const { words, old } = server.unpackLexicon(JSON.parse(inflateRawSync(server.languageWords(id)).toString()));
+		const { words } = server.unpackLexicon(JSON.parse(inflateRawSync(server.languageWords(id)).toString()));
 		assert.deepEqual(words.map((w) => w.word).sort(), own(id).map((f) => f.Form.normalize('NFC')).sort(), `words of ${id}`);
 		assert.equal(page.kinds.reduce((sum, kind) => sum + kind.words, 0), words.length);
 		page.kinds.forEach((kind, i) => assert.equal(words.filter((w) => w.kind === i).length, kind.words, `${kind.name} in ${id}`));
@@ -444,8 +422,6 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 		assert.deepEqual(words.flatMap((w) => w.id || []).sort(), own(id).filter((f) => heirsAbroad(f).length).map((f) => f.ID).sort(), `words of ${id} that others come from`);
 		for (const { older } of words.filter((w) => w.older?.id)) assert.equal(older.older?.id ?? '', olderThan(older.id), `what lies above ${older.word}`);
 		assert.ok(words.every((w) => w.loan === page.kinds[w.kind].loan));
-		assert.deepEqual(old, id === 'P' || id === 'H' ? { id: 'Indo-Aryan', name: 'Sanskrit' } : null);
-		assert.equal(page.old, null, 'a handful of old sounds makes no table');
 		const found = (spelling) => words.find((w) => w.word === spelling);
 		const kindOf = (spelling) => page.kinds[found(spelling).kind];
 		if (id === 'H') {
@@ -453,11 +429,12 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 			const built = ['gharghar', 'makāndār', 'makāndārin']; // a word that is built from others does not count as one of theirs
 			assert.deepEqual(built.map((word) => [kindOf(word).name, found(word).older]), built.map(() => ['Built from other words', null]));
 		}
+		if (id === 'Tamil') assert.deepEqual([kindOf('popaṭu').name, found('popaṭu').older.language], ['Loans from Indo-Aryan', 'Indo-Aryan'], 'no Sanskrit word');
 		if (id !== 'P') continue;
 		assert.deepEqual([page.time, page.dialects.map((d) => [d.name, d.words])], [0, [['Ludhiana', current.filter((f) => tagsOf(f)[0].startsWith('dialect:')).length]]]);
 		assert.deepEqual([kindOf('gharu').name, kindOf('gharu').loan], ['Sanskrit, in the Rigveda', false]);
+		assert.deepEqual([kindOf('popaṭ').name, kindOf('popaṭ').loan], ['Indo-Aryan, no old form known', false]);
 		assert.deepEqual([kindOf('makān-ghar').name, kindOf('makān-ghar').loan, found('makān-ghar').older.word], ['Loans from Indo-Aryan', true, 'ghar']);
-		assert.deepEqual(found('gharu').sounds, { from: found('gharu').older, pairs: steps.map(([from, to]) => [from, to]) });
 	}
 	assert.equal(server.languagePage('no such language'), null);
 	assert.equal(server.languageWords('no such language'), null);
@@ -470,16 +447,9 @@ test('prerendered pages say the same as the queries in the browser', async () =>
 	assert.deepEqual(JSON.parse(inflateRawSync(server.everydayFile()).toString()), {}, 'no language has enough everyday words here');
 	assert.equal(server.everyday().P[0], 1);
 
-	// all languages with each other, by what became of the old sounds
-	assert.deepEqual(server.comparisonNames, ['everyday', 'Indo-Aryan', 'PDr', 'PMu']);
-	const compared = (name) => server.unpackComparison(JSON.parse(inflateRawSync(server.comparisonFile(name)).toString()));
-	const { languages, like, features } = compared('Indo-Aryan');
-	assert.deepEqual(languages, Object.keys(VILLAGES), 'of the others too few sounds are known');
-	assert.deepEqual(like[1].map((percent) => percent === 100), [false, true, true, false, false]);
-	const { outcomes, cells, examples } = features.find(({ name }) => name === '-ṭ-');
-	assert.deepEqual(cells.map(({ to }) => outcomes[to[0][0]].word), ['ṭ', 'ṛ', 'ṛ', 'ṛ', 'ṭ']);
-	assert.deepEqual(examples[0], { id: 'o0', word: 'kaṭa', gloss: 'thing no. 0' });
-	assert.deepEqual([compared('PDr').languages, compared('everyday').languages], [[], []]);
+	// all languages with each other, by the old words that those come from
+	const { languages } = server.unpackComparison(JSON.parse(inflateRawSync(server.comparisonFile('everyday')).toString()));
+	assert.deepEqual(languages, [], 'too few are known here');
 	assert.equal(server.comparisonFile('no such comparison'), null);
 
 	// the texts: all that are cited, by date, and the page of one
@@ -552,6 +522,7 @@ test('the finished lists of headwords, words and sources have what the tables ha
 	const [house, hut] = ['1', 'd1'].map((id) => headwords.find((word) => word.id === id));
 	assert.deepEqual([house.heirs.map((place) => below[place]).sort(), house.root, house.compared, house.guessed], [['H', 'P'], true, true, false]);
 	assert.deepEqual([hut.heirs.map((place) => below[place]), server.headwordsPage().languages[hut.language].id], [['Tamil'], 'PDr']);
+	assert.deepEqual(['1', 'd1', 'j1'].map((id) => server.EARLIEST[headwords.find((word) => word.id === id).earliest]), ['Rigveda', 'Reconstructed', 'No old form known']);
 	const nameless = headwords.filter(({ id }) => !byId.get(id).Gloss);
 	assert.ok(nameless.length > 50);
 	for (const { gloss, guessed, count } of nameless) assert.ok(guessed && (gloss || count < 3), 'a meaning from the descendants');
@@ -814,7 +785,8 @@ test('the search box finds headwords and their descendants, however they are typ
 	assert.deepEqual([ownScript.headCount, ownScript.laterCount], [ghar.headCount, ghar.laterCount]);
 	assert.deepEqual(ownScript.later.slice(0, 2).map((h) => [h.word, h.exact]), [['ghara', true], ['ghar', true]], 'with or without the last vowel');
 	const numbered = async (typed) => (await queries.suggestNumbered(typed)).map((h) => [h.id, h.old, h.languages]);
-	assert.deepEqual(await numbered('1'), [['1', 'gr̥há', 2], ['d1', '*ghar-', 1]]);
+	assert.deepEqual(await numbered('1'), [['1', 'gr̥há', 2], ['d1', '*ghar-', 1], ['j1', 'popaṭ', 1]]);
+	assert.deepEqual(await numbered('J1'), [['j1', 'popaṭ', 1]]);
 	assert.deepEqual([await numbered('D1 '), await numbered('7'), await numbered('ghar')], [[['d1', '*ghar-', 1]], [], []]);
 	assert.deepEqual(await numbered('5'), [['5', 'gr̥hā', 0]], 'the page of a retired entry leads on to the one that took its place');
 });
@@ -849,21 +821,6 @@ test('columns read straight from their blocks are what SQL finds there', async (
 	const { pack } = engine;
 	for (const name of ['heads', 'heads_more', 'lem_gloss'])
 		assert.ok(pack.leafBlocks(pack.treeByName.get(name)).some((b) => !readsByColumn(pack.block(b))), `${name} has a block that only SQLite can read`);
-});
-
-test('the alignments of many words are those of each', async () => {
-	const engine = await openEngine(join(folder, 'pack'));
-	const rids = (await engine.query('SELECT rid FROM lem ORDER BY rid')).map((row) => row.rid);
-	assert.ok(rids.length > 2000);
-	const sounds = ({ starts, members, pairs }, i) => Array.from(members.subarray(starts[i], starts[i + 1]), (n) => ({ ...pairs[n] }));
-	const all = await engine.alignments(rids);
-	let aligned = 0;
-	for (const [i, rid] of rids.entries()) {
-		if (all.starts[i] === all.starts[i + 1] && i % 100) continue;
-		assert.deepEqual(sounds(all, i), sounds(await engine.alignments([rid]), 0));
-		aligned += sounds(all, i).length;
-	}
-	assert.equal(aligned, 3 * steps.length + villageSounds.length);
 });
 
 test('pages about a word read little of the database', async () => {

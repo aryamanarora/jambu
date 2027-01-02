@@ -354,8 +354,9 @@ class Changes:
         """What the words of one family mean today, set against the meaning of its old word."""
         corpus, meanings = self.corpus, self.meanings
         head = corpus.hub(root)
-        # entries without a headword are named after one of their words, which is not an old one
-        gloss = next((corpus.meaning(rid) for rid in (head, root) if rid not in corpus.named and corpus.meaning(rid)), "")
+        # some entries are named after one of their words, which is not an old one
+        old_words = [rid for rid in (head, root) if rid not in corpus.named and not corpus.is_modern(rid)]
+        gloss = next((corpus.meaning(rid) for rid in old_words if corpus.meaning(rid)), "")
         if not gloss or not corpus.language[root] or not corpus.language[head]:
             return
         today: dict[int, dict[int, str]] = defaultdict(dict)

@@ -172,8 +172,8 @@ Reference pages copy canonical BibTeX from `static/bibtex.json`. After updating 
 bibliography, regenerate it with `../data/.venv/bin/python scripts/export_bibtex.py`.
 Uncatalogued source abbreviations export as `@misc` with the available citation in a note.
 
-- `scripts/build_static_db.py` — dictionary-codes citations, tags, article prose,
-  alignments/correspondences, compacts indexes, writes precomputed `meta` counts, and `VACUUM`s.
+- `scripts/build_static_db.py` — dictionary-codes citations, tags and article prose, compacts indexes,
+  writes precomputed `meta` counts, and `VACUUM`s.
 - `scripts/build_db.sh` — fetches the tables that `data-version.json` names and runs that script.
 - `scripts/site_db.py` — lays it out for the site; its header documents every table.
   `scripts/verify_site_db.mjs` compares each value with the original on every `db:stage`.
@@ -195,11 +195,13 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
 - `src/lib/laws/` — the sound laws: `laws.ts` reads and runs them, `lab.ts` tests a language,
   `explain.ts` looks for the smallest account of an exception, `source.ts` lists the families, and
   `language.ts` says from which old form a word is tested, with `dravidian.ts` and `munda.ts` for these
-  two families. All of these also run in Node, but not `labState.svelte.ts`, which holds what the page
-  shows, and `site.ts`, which gets its files.
+  two families. `compared.ts` finds what sets languages apart. All of these also run in Node, but not
+  `labState.svelte.ts` and `wordLab.svelte.ts`, which hold what `/laws` and the page of a word show, and
+  `site.ts`, which gets their files.
 - `scripts/build_laws.mjs` — makes these files, in `static/laws/`: the words that the laws are tested
-  on, and for each exception the laws that it does not follow. npm runs it after every `db:stage`;
-  `npm run db:laws` runs it alone.
+  on, for each exception the laws that it does not follow, and the comparison of the languages of a family.
+  npm runs it after every `db:stage`; `npm run db:laws` runs it alone. `scripts/check_reasons.mjs` then tests
+  whether the reasons say anything, on words that are paired with the wrong old word.
 - `src/lib/server/db.ts` — build-time `better-sqlite3` access to the site database for prerendering.
 - `src/routes/**` — the pages.
 - `src/fonts/` — Charis SIL, complete and cut to the letters that occur in Jambu, and Gentium, cut only,
@@ -211,19 +213,16 @@ Uncatalogued source abbreviations export as `@misc` with the available citation 
   neighbours form a region. `mapPaint.ts` draws it, for the large maps and for the small ones.
 - `src/lib/spelling.ts` — what counts as the same word when somebody types it without Jambu’s letters, in all
   searches; `scripts/site_db.py` lists the words by the same rules. `scripts.ts` reads the scripts of India.
-- `src/lib/family.ts` — what the page of a word says about the words that come from it: what they mean and
-  what became of each sound. `periods.ts` has the years of the old languages, which date the words of its
+- `src/lib/family.ts` — what the page of a word says about the words that come from it: which are alike, and
+  what they mean. `periods.ts` has the years of the old languages, which date the words of its
   timeline that no dictionary cites from a text, and the languages on the timeline of `/languages`.
 - `src/lib/server/languages.ts` — collects what the page of a language shows: what its words come from,
   the languages that share most old words with it, and the packed file of its words. `src/lib/language.ts`
-  unpacks and sorts them in the browser, and finds what became of each old sound.
-- `src/lib/isoglosses.ts` — how alike languages are, by what became of the old sounds in them or by the
-  origins of their everyday words, a colour for each that says so, and the sounds and meanings that draw
-  the clearest lines on the map. `src/lib/server/isoglosses.ts` compares them when the site is built.
+  unpacks and sorts them in the browser.
+- `src/lib/isoglosses.ts` — how alike languages are, by their sound laws or by the origins of their everyday
+  words, a colour for each that says so, and the laws and meanings that draw the clearest lines on the map.
+  `scripts/build_laws.mjs` and `src/lib/server/isoglosses.ts` compare them when the site is built.
   `coupling.ts` compares them by the old words that live on in them, and does so in the browser.
-- `src/lib/soundsView.svelte.ts` — what is asked on the page of the sound correspondences, and what was
-  found. `soundPattern.ts` reads a pattern such as `V (k) V`, `phonology.ts` the syllables and accents.
-  [docs/sound-correspondences.md](docs/sound-correspondences.md) explains what is counted and how.
 - `src/lib/transcription.ts` — the letters in which Jambu writes all languages, each with its IPA. How the
   sources spell them stands in `transcriptionChart.json`, which `scripts/build_transcription_chart.py` makes
   from `conversion/` of the data repository; run it again when spelling tables are added there.

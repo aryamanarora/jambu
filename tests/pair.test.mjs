@@ -1,20 +1,16 @@
-/** The comparison of two languages: old words, sounds and meanings that they have in common. */
+/** The comparison of two languages: old words, sound laws and meanings that they have in common. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	closeness, correspondences, lean, likeness, sameMeanings, sensesOf, sharedWords, sortMeant, sortShared, unpackMeanings
+	closeness, lean, likeness, pairLaws, sameMeanings, sensesOf, sharedWords, sortMeant, sortShared, unpackMeanings
 } from '../src/lib/pair.ts'; // prettier-ignore
 
 const older = (word, language = 'Sanskrit', above = null, heirs = 1) => ({ id: `${language} ${word}`, word, language, heirs, older: above });
-/** ‘k:k a: ·:ā’ is a k that stayed, an a that was lost and a new ā. */
-const pairs = (text) => text.split(' ').map((pair) => pair.split(':').map((sound) => (sound === '·' ? '' : sound).normalize('NFC')));
 let rid = 0;
-const word = (from, spelling, gloss = '', sounds = '', more = {}) => ({
-	rid: ++rid, id: '', word: spelling, gloss, native: '', kind: 0, loan: false, older: from, heirs: 0, sources: [0], dialects: [],
-	sounds: sounds ? { from, pairs: pairs(sounds) } : null, ...more
+const word = (from, spelling, gloss = '', more = {}) => ({
+	rid: ++rid, id: '', word: spelling, gloss, native: '', kind: 0, loan: false, older: from, heirs: 0, sources: [0], dialects: [], ...more
 }); // prettier-ignore
-const SANSKRIT = { id: 'Sanskrit', name: 'Sanskrit' };
-const lexicon = (...words) => ({ words, old: SANSKRIT });
+const lexicon = (...words) => ({ words });
 const spelled = (rows) => rows.map(({ old, words }) => `${old.word}: ${words.map((list) => list.map(({ word }) => word).join(' ')).join(', ')}`);
 
 test('two languages are as close as the origins of their everyday words are alike', () => {
@@ -58,7 +54,7 @@ test('the words of both languages meet at the nearest word that they come from',
 
 test('a word can come from the other language', () => {
 	const mine = older('khetī', 'Hindi', null, 3);
-	const [giver, taker] = [word(null, 'khetī', 'farming', '', { id: mine.id }), word(mine, 'khetī', 'farming', '', { loan: true })];
+	const [giver, taker] = [word(null, 'khetī', 'farming', { id: mine.id }), word(mine, 'khetī', 'farming', { loan: true })];
 	const [row] = sharedWords([lexicon(giver), lexicon(taker)]);
 	assert.deepEqual([row.own, row.taken, row.old.word], [0, true, 'khetī']);
 	assert.deepEqual(sharedWords([lexicon(taker), lexicon(giver)]).map(({ own, taken }) => [own, taken]), [[1, true]]);
@@ -69,8 +65,8 @@ test('a word can come from the other language', () => {
 test('a word stands beside its loan in the other language and beside its cognate there', () => {
 	const palm = older('tāḍa');
 	const mine = older('tālā', 'Hindi', palm);
-	const lock = word(palm, 'tālā', 'lock', '', { id: mine.id });
-	const [taken, cognate] = [word(mine, 'tālā', 'padlock', '', { loan: true }), word(palm, 'ṭāḷẽ', 'lock')];
+	const lock = word(palm, 'tālā', 'lock', { id: mine.id });
+	const [taken, cognate] = [word(mine, 'tālā', 'padlock', { loan: true }), word(palm, 'ṭāḷẽ', 'lock')];
 	assert.deepEqual(spelled(sharedWords([lexicon(lock), lexicon(taken, cognate)])).sort(), ['tālā: tālā, tālā', 'tāḍa: tālā, ṭāḷẽ']);
 	assert.deepEqual(spelled(sharedWords([lexicon(taken, cognate), lexicon(lock)])).sort(), ['tālā: tālā, tālā', 'tāḍa: ṭāḷẽ, tālā']);
 	assert.deepEqual(spelled(sharedWords([lexicon(lock), lexicon(taken)])), ['tālā: tālā, tālā'], 'without the cognate once');
@@ -89,56 +85,26 @@ test('old words are sorted as in a dictionary, by how common they are, or by mea
 	assert.deepEqual(words('meaning'), ['áśva', 'āmra', '*kakka', 'aṅga'], 'what has no gloss comes last');
 });
 
-const compared = (both, ids = ['H', 'M'], living = [true, true]) => correspondences(both, sharedWords(both), ids, living);
-/** What stands for what, in how many words, and from which old sounds: ‘l:ḷ 2 (-l- 2/2)’. */
-const sounds = (...what) =>
-	compared(...what).differing.map(
-		({ sounds, count, from }) =>
-			`${sounds.map((sound) => sound || '∅').join(':')} ${count} (${from.map(({ name, at, count, total }) => `${at ? '-' : ''}${name}${at < 2 ? '-' : ''} ${count}/${total}`).join(', ')})`
-	);
-const [FRUIT, DUST, WHEEL, HAND] = [older('phala'), older('dhūli'), older('cakra', 'Sanskrit', null, 5), older('hasta')];
-const fruit = [word(FRUIT, 'phal', 'fruit', 'ph:ph a:a l:l a:'), word(FRUIT, 'phaḷ', 'fruit', 'ph:ph a:a l:ḷ a:')];
-const dust = [word(DUST, 'dhūl', 'dust', 'dh:dh ū:ū l:l i:'), word(DUST, 'dhūḷ', 'dust', 'dh:dh ū:ū l:ḷ i:')];
-const wheel = [word(WHEEL, 'cāk', 'wheel', 'c:c a:ā k:k r: a:'), word(WHEEL, 'ʦāk', 'wheel', 'c:ʦ a:ā k:k r: a:')];
-
-test('sounds that stand for each other are counted by old words', () => {
-	const more = word(FRUIT, 'phalvārā', 'orchard', 'ph:ph a:a l:l a: ·:v ·:ā ·:r ·:ā');
-	const both = [lexicon(fruit[0], more, dust[0], wheel[0]), lexicon(fruit[1], dust[1], wheel[1])];
-	assert.deepEqual(sounds(both), ['l:ḷ 2 (-l- 2/2)', 'c:ʦ 1 (c- 1/1)'], 'a word formed from another does not count again');
-	const { words, same } = compared(both);
-	assert.equal(words, 3);
-	assert.equal(same, 67, 'ph a, dh ū, ā k are the same, l l c are not, and nobody has the final vowels');
-});
-
-test('a sound that one of the two has lost has nothing on its side, and endings do not count', () => {
-	const hand = [word(HAND, 'hāth', 'hand', 'h:h a:ā st:th a:'), word(HAND, 'āt', 'hand', 'h: a:ā st:t a:')];
-	assert.deepEqual(sounds(hand.map((one) => lexicon(one))), ['h:∅ 1 (h- 1/1)', 'th:t 1 (-st- 1/1)']);
-	const longer = [word(FRUIT, 'phalā', 'fruit', 'ph:ph a:a l:l a:ā'), word(FRUIT, 'phal', 'fruit', 'ph:ph a:a l:l a:')];
-	assert.deepEqual(sounds(longer.map((one) => lexicon(one))), [], 'a final vowel is mostly an ending');
-});
-
-test('a language can be compared with the old one that it comes from', () => {
-	const own = word(null, 'phala', 'fruit', '', { id: FRUIT.id });
-	const both = [{ words: [own], old: null }, lexicon(word(FRUIT, 'phāḷ', 'fruit', 'ph:ph a:ā l:ḷ a:'))];
-	assert.deepEqual(sounds(both, ['Sanskrit', 'M'], [false, true]), ['a:ā 1 (-a- 1/1)', 'l:ḷ 1 (-l- 1/1)']);
-	assert.deepEqual(sounds(both.toReversed(), ['M', 'Sanskrit'], [true, false]), ['ā:a 1 (-a- 1/1)', 'ḷ:l 1 (-l- 1/1)']);
-});
-
-test('the words that show two sounds stand in front of their rows', () => {
-	const other = word(FRUIT, 'phal', 'fruit');
-	const both = [lexicon(fruit[0], dust[0], wheel[0]), lexicon(other, fruit[1], dust[1], wheel[1])];
-	const shared = sharedWords(both);
-	assert.equal(shared[0].words[1][0], other, 'the word that looks the same');
-	const pair = correspondences(both, shared, ['H', 'M'], [true, true]).differing.find(({ sounds }) => sounds[1] === 'ḷ');
-	assert.deepEqual([pair.count, spelled(pair.rows).sort()], [2, ['dhūli: dhūl, dhūḷ', 'phala: phal, phaḷ phal']]);
-	assert.equal(shared[0].words[1][0], other, 'and nothing else is changed');
-});
-
-test('only sounds of words in a common row are compared', () => {
-	// both are set beside phala, but the second word comes from another one that was formed from it
-	const formed = word(older('*phalaka', 'Sanskrit'), 'phaḷī', 'plank', 'ph:ph a:a l:ḷ a:ī');
-	formed.sounds.from = FRUIT;
-	assert.deepEqual(compared([lexicon(fruit[0]), lexicon(formed)]), { words: 0, same: 0, differing: [] });
+test('each law stands beside the old words on which both languages show it', () => {
+	const [hand, seven, lamp] = [older('hasta', 'Sanskrit', null, 9), older('sapta', 'Sanskrit', null, 4), older('dīpa', 'Sanskrit', null, 30)];
+	const shared = sharedWords([
+		lexicon(word(hand, 'hast', 'hand'), word(hand, 'hāth', 'arm'), word(seven, 'sāt', 'seven'), word(lamp, 'dīv', 'lamp')),
+		lexicon(word(hand, 'hast', 'hand'), word(hand, 'hatth', 'hand'), word(seven, 'satt', 'seven'), word(lamp, 'dīvā', 'light'))
+	]);
+	/** what compareLaws() finds: the tested words, and whether both come out exactly */
+	const row = (old, regular, ...forms) => ({ old: { id: old.id }, regular, words: forms.map((form) => form && { form, source: form }) });
+	const law = (id, ...rows) => ({ law: { id }, has: [true, false], rows });
+	const lost = row(older('nobody has it'), true, 'x', 'y');
+	const [aspirate, single, ...more] = pairLaws(shared, [
+		law('aspirate', row(hand, false, 'hāth', 'hatth')),
+		law('single', row(hand, true, 'hāth', 'hatth'), row(lamp, false, 'dīv', 'dīvā'), row(seven, true, 'sāt', null), lost),
+		law('nothing', lost)
+	]);
+	assert.deepEqual(more, [], 'a law that no old word of both shows is left out');
+	assert.deepEqual([aspirate.law.id, aspirate.has], ['aspirate', [true, false]]);
+	assert.deepEqual(spelled(shared.filter(({ old }) => old.id === hand.id)), ['hasta: hast hāth, hast hatth'], 'the list of old words has the most alike in front');
+	assert.deepEqual(spelled(aspirate.rows), ['hasta: hāth hast, hatth hast'], 'and a law those that were tested');
+	assert.deepEqual(spelled(single.rows), ['sapta: sāt, satt', 'hasta: hāth hast, hatth hast', 'dīpa: dīv, dīvā'], 'what is regular in both comes first, and of that the words with the same meaning');
 });
 
 test('the words of both for a meaning are compared by their old words', () => {

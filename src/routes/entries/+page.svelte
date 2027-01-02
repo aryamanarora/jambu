@@ -9,7 +9,7 @@
 	import QueryError from '$lib/components/QueryError.svelte';
 	import SortedBy from '$lib/components/SortedBy.svelte';
 	import WordColumns from '$lib/components/WordColumns.svelte';
-	import { EARLIEST, OLD_INDO_ARYAN, type Headword, type HeadwordOrder } from '$lib/headwords';
+	import { EARLIEST, NO_OLD_FORM, OLD_INDO_ARYAN, type Headword, type HeadwordOrder } from '$lib/headwords';
 	import { HeadwordView, KINDS } from '$lib/headwordView.svelte';
 	import { fieldsQuery } from '$lib/urlParams';
 
@@ -67,7 +67,7 @@
 		>
 		{#if later}
 			<span class="side"><span class="word-text">{later.word}</span> {later.language}</span>
-		{:else if id !== OLD_INDO_ARYAN && !view.search.language}
+		{:else if (id !== OLD_INDO_ARYAN || word.earliest === NO_OLD_FORM) && !view.search.language}
 			<span class="side">{name}</span>
 		{/if}
 		<span class="n">{word.count || ''}</span>

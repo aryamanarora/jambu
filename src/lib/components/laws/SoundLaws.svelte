@@ -9,10 +9,12 @@
 	import ChangeList from './ChangeList.svelte';
 	import OddList from './OddList.svelte';
 
-	let { sources, lang, onplace, before, hold, extra }: {
+	let { sources, lang, only, onplace, before, hold, extra }: {
 		/** the families of languages that can be chosen */
 		sources: LabSource[];
 		lang: string;
+		/** On the page of a language: the languages of these families that can be chosen there. The title above says what it is about. */
+		only?: string[];
 		/** told whenever the reader turns to another language or opens a law ('' for none) */
 		onplace?: (lang: string, law: string) => void;
 		/** where to begin: the place where the reader was before the page was loaded again, or a part of one */
@@ -30,6 +32,8 @@
 	let at = $state(familyOf(lang));
 	const lab = $derived(labs.get(at)!);
 	const source = $derived(lab.source);
+	const choice = $derived(sources.map(({ id, from, languages }) => ({ id, from, languages: only ? languages.filter((l) => only.includes(l.id)) : languages })));
+	const several = $derived(choice.reduce((sum, { languages }) => sum + languages.length, 0) > 1);
 	let right = $state<HTMLElement>();
 
 	onMount(() => {
@@ -98,30 +102,32 @@
 </script>
 
 <div class="lab">
-	<h1>Sound laws</h1>
+	{#if !only}<h1>Sound laws</h1>{/if}
 	<p class="lead">
-		Every law runs on every old word, in order and without exceptions. What does not come out as attested is listed, with its reason or as
-		unexplained. Change a law or write one, and see at once what it does.
+		Every law runs on every {only && !several ? `${source.from} word` : 'old word'}, in order and without exceptions. What does not come out as attested is
+		listed, with its reason or as unexplained. Change a law or write one, and see at once what it does.
 	</p>
 
-	<div class="families">
-		{#each sources as s (s.id)}
-			<div class="langs" role="group" aria-label="{s.from} to">
-				<span aria-hidden="true">{s.from} to</span>
-				{#each s.languages as l (l.id)}
-					<button type="button" aria-pressed={l.id === lab.lang} onclick={() => pick(l.id)}>{l.name}</button>
-				{/each}
-			</div>
-		{/each}
-	</div>
-	<label class="one-lang">
-		<span>{source.from} to</span>
-		<select class="search-box" value={lab.lang} onchange={(e) => pick(e.currentTarget.value)}>
-			{#each sources as s (s.id)}
-				<optgroup label={s.from}>{#each s.languages as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup>
+	{#if several}
+		<div class="families">
+			{#each choice as s (s.id)}
+				<div class="langs" role="group" aria-label="{s.from} to">
+					<span aria-hidden="true">{s.from} to</span>
+					{#each s.languages as l (l.id)}
+						<button type="button" aria-pressed={l.id === lab.lang} onclick={() => pick(l.id)}>{l.name}</button>
+					{/each}
+				</div>
 			{/each}
-		</select>
-	</label>
+		</div>
+		<label class="one-lang">
+			<span>{source.from} to</span>
+			<select class="search-box" value={lab.lang} onchange={(e) => pick(e.currentTarget.value)}>
+				{#each choice as s (s.id)}
+					<optgroup label={s.from}>{#each s.languages as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup>
+				{/each}
+			</select>
+		</label>
+	{/if}
 	{#if source.remark}
 		<p class="remark">{source.remark.text} {#if source.remark.href}<a href={source.remark.href} target="_blank" rel="noopener">{source.remark.link}</a>{/if}</p>
 	{/if}

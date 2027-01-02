@@ -38,20 +38,6 @@ def make_fixture(directory):
         INSERT INTO lemma_text VALUES(2,1,'comparison','text','bounded prose',1,'p.2','[[1, "p.3"]]');
         CREATE TABLE edges(child_id TEXT,parent_id TEXT,kind TEXT,rank INTEGER,pos INTEGER,note TEXT);
         INSERT INTO edges VALUES('3','1','derived',1,NULL,'source');
-        CREATE TABLE alignment(form_rid INTEGER,pos INTEGER,pair_id INTEGER,context_id INTEGER,
-            PRIMARY KEY(form_rid,pos));
-        INSERT INTO alignment VALUES(2,0,1,1);
-        CREATE TABLE corr_lang(proto_rid INTEGER,etymon_sid INTEGER,lang_rid INTEGER,
-            pair_id INTEGER,context_id INTEGER,n INTEGER,example_rid INTEGER,
-            PRIMARY KEY(proto_rid,etymon_sid,pair_id,lang_rid,context_id));
-        INSERT INTO corr_lang VALUES(1,1,2,1,1,1,2);
-        CREATE TABLE clades(id INTEGER PRIMARY KEY,name TEXT);
-        INSERT INTO clades VALUES(1,'C');
-        CREATE TABLE corr(proto_rid INTEGER,etymon_sid INTEGER,clade_rid INTEGER,
-            pair_id INTEGER,context_id INTEGER,n INTEGER,example_rid INTEGER,
-            PRIMARY KEY(proto_rid,etymon_sid,clade_rid,pair_id,context_id));
-        INSERT INTO corr VALUES(1,1,1,1,1,1,2);
-        CREATE TABLE corr_seg(proto_rid INTEGER,etymon_sid INTEGER,n INTEGER);
         CREATE TABLE meta(key TEXT PRIMARY KEY,value INTEGER);
         INSERT INTO meta VALUES('total_entries',1);
         CREATE INDEX idx_entries_order ON lemmas("order") WHERE redirect_to IS NULL AND (
@@ -88,15 +74,13 @@ class StreamingParityTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('ALL CHECKS PASSED', result.stdout)
             for section in ('id codec', 'hydration', 'citation edges', 'children blobs',
-                            'section + loan-source', 'alias resolution', 'alignment blob',
-                            'corr_lang2', 'corr clade rollup', 'concept link',
+                            'section + loan-source', 'alias resolution', 'concept link',
                             'per-language lex', 'typed-edge', 'meta counts',
                             'entries default page', 'per-reference lex', 'structured article-text'):
                 self.assertIn(section, result.stdout)
             corruptions = [
                 ('hydration', "UPDATE lem SET word='corrupt' WHERE rowid=1", 'field word'),
                 ('alias', 'DELETE FROM aliases_misc', 'alias count'),
-                ('correspondence', "UPDATE corr_lang2 SET data=x'010903'", 'corr_lang group'),
                 ('citation', "UPDATE lem SET cites=x'01' WHERE rowid=2", 'cites mismatch'),
                 ('prose', "UPDATE text_contents SET txt='corrupt'", 'structured article text'),
                 ('tags', "UPDATE tagsets SET data=x''", 'field tags'),

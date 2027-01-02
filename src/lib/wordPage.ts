@@ -14,20 +14,16 @@ import {
 	getAncestryChain,
 	getCrossFamilyComparisons,
 	getDerivedTree,
-	getEntryAlignment,
+	getDescendants,
 	getEntryVariants,
 	getLemma,
-	getReflexAlignment,
 	getTextDates,
-	numbered,
-	type AlignSeg,
 	type AlternateEtymon,
 	type AncestorRef,
 	type DerivedNode,
-	type EntryAlignment
+	type Descendant
 } from './query';
 import { referenceLabel } from './render';
-import { hasName } from './soundChange';
 import type { CrossFamilyComparison, Dialect, EntryTextBlock, Language, Lemma, Reference, TextDates } from './types';
 
 // ---- what the page needs of each thing ---------------------------------------
@@ -94,7 +90,6 @@ const entryOf = (lemma: Lemma): PageEntry => ({
 	texts: (lemma.text_blocks ?? []).map((text) => ({ ...only(text, TEXT), sources: text.sources.map(sourceOf) }))
 });
 export const datesOf = (dates: TextDates, texts = dates.texts): TextDates => ({ ...dates, texts: texts.map((text) => only(text, CITED)) });
-const soundsOf = (segs: AlignSeg[]): AlignSeg[] => segs.map((one) => (hasName(one.change) ? one : { ...one, change: '' }));
 
 // ---- the questions -------------------------------------------------------------
 
@@ -109,18 +104,16 @@ export interface About {
 	comparisons: PageComparison[];
 	/** the words of its language that are built from it */
 	built: DerivedNode[];
-	/** its own sounds beside those of the word that it comes from */
-	changes: AlignSeg[];
 	/** the texts that dictionaries cite it from */
 	cited?: TextDates;
 }
 
 /** A word that comes from it. */
-export type AlignedWord = Omit<EntryAlignment['reflexes'][number], 'lemma' | 'concepts'> & { lemma: PageWord; concepts: { id: number; name: string }[] };
-export interface PageFamily extends Pick<EntryAlignment, 'etymon'> {
-	reflexes: AlignedWord[];
+export type LaterWord = Omit<Descendant, 'lemma' | 'concepts'> & { lemma: PageWord; concepts: { id: number; name: string }[] };
+export interface PageFamily {
+	reflexes: LaterWord[];
 	/** words of other languages that are built on it */
-	derivatives: AlignedWord[];
+	derivatives: LaterWord[];
 	/** the dialects that these words belong to, as far as they have a place */
 	dialects: PageDialect[];
 }
@@ -131,13 +124,12 @@ export async function askEntry(id: string): Promise<PageEntry | null> {
 }
 
 export async function askAbout(id: string): Promise<About> {
-	const [variants, ancestry, alternates, comparisons, built, changes, dates] = await Promise.all([
+	const [variants, ancestry, alternates, comparisons, built, dates] = await Promise.all([
 		getEntryVariants(id),
 		getAncestryChain(id),
 		getAlternates(id),
 		getCrossFamilyComparisons(id),
 		getDerivedTree(id),
-		getReflexAlignment(id),
 		getTextDates([id])
 	]);
 	const cited = dates.get(id);
@@ -147,25 +139,22 @@ export async function askAbout(id: string): Promise<About> {
 		alternates,
 		comparisons: comparisons.map((one) => ({ ...one, reference: sourceOf(one.reference) })),
 		built,
-		changes: soundsOf(changes),
 		...(cited ? { cited: datesOf(cited) } : {})
 	};
 }
 
 export async function askFamily(id: string): Promise<PageFamily> {
-	const [{ etymon, reflexes, derivatives }, dialects] = await Promise.all([getEntryAlignment(id), getAllDialects()]);
-	const aligned = ({ lemma, concepts, segs, ...rest }: EntryAlignment['reflexes'][number]): AlignedWord => ({
+	const [{ reflexes, derivatives }, dialects] = await Promise.all([getDescendants(id), getAllDialects()]);
+	const later = ({ lemma, concepts, ...rest }: Descendant): LaterWord => ({
 		lemma: wordOf(lemma),
 		concepts: concepts.map(({ id, name }) => ({ id, name })),
-		segs: soundsOf(segs),
 		...rest
 	});
 	const words = [...reflexes, ...derivatives].flatMap(({ lemma }) => [lemma, ...(lemma.variants ?? [])]);
 	const tags = new Set(words.flatMap(({ tags }) => tags?.split(/\s+/) ?? []));
 	return {
-		etymon,
-		reflexes: reflexes.map(aligned),
-		derivatives: derivatives.map(aligned),
+		reflexes: reflexes.map(later),
+		derivatives: derivatives.map(later),
 		dialects: dialects.filter(({ token, lat, long }) => tags.has(token) && lat !== null && long !== null).map((dialect) => placeOf(only(dialect, DIALECT)))
 	};
 }
@@ -194,25 +183,8 @@ export interface FiledPage {
 	family: PageFamily;
 	dates: Map<string, TextDates>;
 }
-/** The places of the sounds are left out of the files, because they follow from the order. */
-type Unnumbered = Omit<AlignedWord, 'segs'> & { segs: Omit<AlignSeg, 'pos' | 'etymonIdx'>[] };
-const unnumbered = (word: AlignedWord): Unnumbered => ({
-	...word,
-	segs: word.segs.map(({ etymonSeg, reflexSeg, change }) => ({ etymonSeg, reflexSeg, change }))
-});
-type FamilyOf<Word> = Omit<PageFamily, 'reflexes' | 'derivatives'> & { reflexes: Word[]; derivatives: Word[] };
-const inFamily = <A, B>({ reflexes, derivatives, ...rest }: FamilyOf<A>, change: (word: A) => B): FamilyOf<B> => ({
-	...rest,
-	reflexes: reflexes.map(change),
-	derivatives: derivatives.map(change)
-});
-
-export const toFile = (pages: FiledPage[]): unknown => toColumns(pages.map((page) => ({ ...page, family: inFamily(page.family, unnumbered) })));
-export const fromFile = (file: unknown): FiledPage[] =>
-	(fromColumns(file) as (Omit<FiledPage, 'family'> & { family: FamilyOf<Unnumbered> })[]).map((page) => ({
-		...page,
-		family: inFamily(page.family, (word) => ({ ...word, segs: numbered(word.segs) }))
-	}));
+export const toFile = (pages: FiledPage[]): unknown => toColumns(pages);
+export const fromFile = (file: unknown): FiledPage[] => fromColumns(file) as FiledPage[];
 
 // ---- the page --------------------------------------------------------------------
 

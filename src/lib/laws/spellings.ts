@@ -27,6 +27,7 @@ export function oldIndoAryan(word: string): { form: string; stem: boolean } {
 		f = f.slice(0, -1);
 		stem = true;
 		if (/[^aāiīuūēō]$/u.test(without(f, /[\u0300\u0301]/g)) && !f.endsWith('r̩')) f += 'a';
+		f = f.replace(/at[iē](?=(?:ṭṭ|tt|kk|ll?|[ḍsr])a$)/u, 'a'); // *lipyatēṭṭ-, made from the verb lipyatē with -ṭṭ-
 	}
 	// roots and expressive words that are given without the vowel at their end: *ṭʰēkk, *ḍaŋk
 	if (/(?![aāiīuūēō])([\p{L}\p{N}])\1ʰ?$|[ŋñṇnm][kgcjṭḍtdpb]ʰ?$/u.test(without(f, /\u0301/g))) {
@@ -40,7 +41,7 @@ export function oldIndoAryan(word: string): { form: string; stem: boolean } {
 /** A word of Pali, Prakrit or another Middle Indo-Aryan language; null for a part of a word. */
 export function middleIndoAryan(word: string, pali = false): string | null {
 	if (/[°.\u0370-\u03ff\u1f00-\u1ffc]/.test(word) || nfc(word).includes(' ')) return null;
-	let f = nfc(word).replace(/\([^)]*\)/g, '').replace(/-/g, '').replace(/ü/g, 'u').replace(/ï/g, 'i');
+	let f = nfc(word).replace(/\([^)]*\)/g, '').replace(/^\*|-/g, '').replace(/ü/g, 'u').replace(/ï/g, 'i');
 	if (!/[śṣ]/.test(f)) f = without(f, /\u0301/g);
 	f = nasals(f);
 	// e and o are short before two consonants, where Sheth's dictionary marks them long
@@ -51,10 +52,17 @@ export function middleIndoAryan(word: string, pali = false): string | null {
 	return pali ? f.replace(/in$/, 'i') : f; // hattʰin-, hattʰi-
 }
 
+/**
+ * The same as the laws of the later languages read it: ai and au are two vowels each, Prakrit writes ṇ for a first n,
+ * and verbs still have the t of their ending, which the laws take away themselves, and causatives their -āpaya-.
+ */
+export const fromMiddle = (form: string) =>
+	form.replace(/ai/g, 'aï').replace(/au/g, 'aü').replace(/^ṇ/, 'n').replace(/(?<=.[aāēō])[iï]$/, 'ti').replace(/(?<=[aāiīuūēō].*)ā[pv]ēti$/, 'āpayati');
+
 /** A word of a modern Indo-Aryan language; null for a part of a word and for several words. */
 export function newIndoAryan(word: string, quantity = true): string | null {
 	if (/[° ]/.test(word)) return null;
-	let f = nfc(word).replace(/'/g, '').replace(/\([^)]*\)/g, '');
+	let f = nfc(word).replace(/'/g, '').replace(/\([^)]*\)/g, '').replace(/^\*?-?|-$/g, '');
 	f = nfc(nfd(f).replace(/([aeiouəɔɛæʌɨ][\u0303\u0304]*)[\u0301\u0300]/gu, '$1'));
 	f = f.replace(/ü/g, 'u').replace(/ï/g, 'i').replace(/ē/g, 'e').replace(/ō/g, 'o').replace(/ṝ/g, 'r̩');
 	f = nasals(f, /ṁ(?=([kgcjṭḍtdpb]))/gu);

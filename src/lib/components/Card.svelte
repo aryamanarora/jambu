@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A small window beside what was clicked. On a phone it comes up from below.
+	// A small window beside what was clicked, or one at the side of the page that stays there while
+	// somebody works on. On a phone both come up from below.
 	import type { Snippet } from 'svelte';
 	import { floatingPanel } from '$lib/floatingPanel';
 
@@ -12,8 +13,8 @@
 	}: {
 		/** names the window for those who do not see it */
 		label: string;
-		/** it opens beside this element */
-		anchor: HTMLElement;
+		/** it opens beside this element, and another click closes it; without one it stands at the side */
+		anchor?: HTMLElement;
 		onclose: () => void;
 		title: Snippet;
 		children: Snippet;
@@ -26,13 +27,13 @@
 		return () => before?.focus?.({ preventScroll: true });
 	});
 	function onpointerdown(event: PointerEvent) {
-		if (!card.contains(event.target as Node)) onclose();
+		if (anchor && !card.contains(event.target as Node)) onclose();
 	}
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && onclose()} {onpointerdown} />
 
-<div class="card-window" bind:this={card} use:floatingPanel={anchor} role="dialog" aria-label={label} tabindex="-1">
+<div class="card-window" class:side={!anchor} bind:this={card} use:floatingPanel={anchor ?? null} role="dialog" aria-label={label} tabindex="-1">
 	<div class="head">
 		{@render title()}
 		<button type="button" aria-label="Close" onclick={onclose}>×</button>
@@ -54,6 +55,12 @@
 		outline: 0;
 		background: var(--paper);
 		box-shadow: var(--shadow-md);
+	}
+	.side {
+		inset: 0 0 0 auto;
+		max-height: none;
+		border-width: 0 0 0 1px;
+		border-radius: 0;
 	}
 	.head {
 		display: flex;

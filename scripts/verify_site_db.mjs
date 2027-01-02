@@ -6,7 +6,7 @@
  *
  * scripts/site_db.py writes the site database; this reads both with the code that the site and the
  * parity checks use, so an error in either codec shows up here too. It compares every word, id,
- * citation, text, link, comparison, alignment, meaning and date, and the lists that searches rely on.
+ * citation, text, link, comparison, meaning and date, and the lists that searches rely on.
  */
 import Database from 'better-sqlite3';
 import * as compact from './compact_codec.ts';
@@ -238,27 +238,6 @@ report('texts');
 	same(0, compared.size, () => 'comparisons not listed for their other side');
 }
 report('links and comparisons');
-
-// ── sound alignments ────────────────────────────────────────────────────────
-{
-	const symbol = mapOf(old, 'SELECT id, value FROM symbols');
-	const oldPair = new Map(all(old, 'SELECT id, etymon_sid, reflex_sid, change_sid FROM align_pair').map(([id, ...sids]) => [id, sids.map((s) => symbol.get(s))]));
-	const newPair = new Map(all(now, 'SELECT id, etymon, reflex, change FROM align_pair').map(([id, ...pair]) => [id, pair]));
-	const cells = compact.readCellDict(new Uint8Array(all(old, 'SELECT data FROM cells')[0][0]));
-	let n = 0;
-	const segments = now.prepare('SELECT segs FROM alignment WHERE rid = ?').pluck();
-	for (const [rowid, segs] of each(old, 'SELECT form_rid, segs FROM alignment')) {
-		const pairs = site.readVarints(segments.get(ridOf[rowid])).map((id) => newPair.get(id));
-		same(compact.readVarints(segs).map((c) => oldPair.get(cells[c - 1].pairId)), pairs, () => `alignment of ${idOf[ridOf[rowid]]}`);
-		n++;
-	}
-	same(n, all(now, 'SELECT COUNT(*) FROM alignment')[0][0], () => 'number of alignments');
-	same(
-		all(old, 'SELECT proto_rid, value, total FROM corr_seg JOIN symbols ON id = etymon_sid ORDER BY 1, 2'),
-		all(now, 'SELECT proto_rid, seg, total FROM corr_seg ORDER BY 1, 2'), () => 'sounds of the ancestor languages'
-	);
-}
-report('sound alignments');
 
 // ── meanings ────────────────────────────────────────────────────────────────
 {

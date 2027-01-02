@@ -8,7 +8,7 @@
 import { browser } from '$app/environment';
 import { base } from '$app/paths';
 import { PACK } from './dbMeta';
-import type { Alignments, Cells, Columns, Filter, From, Selection } from './engine';
+import type { Cells, Columns, Filter, From, Selection } from './engine';
 import type { Call, Reply, Start } from './sqlite.worker';
 
 let errorMessage = $state<string | null>(null);
@@ -142,9 +142,6 @@ export const cells = (from: From, rids: number[], columns: string[]) => call<Cel
 
 /** The public ids of these rows, in the same order. */
 export const publicIds = (rids: number[]) => call<string[]>('ids', rids);
-
-/** The sound alignments of these words, in the same order. */
-export const alignments = (rids: number[]) => call<Alignments>('alignments', rids);
 
 /** The row a current public id belongs to. This also expects the word. */
 export const findWord = (id: string) => call<number | null>('find', id);

@@ -38,8 +38,7 @@ const NEED_DATABASE = new Map<string | null, string>([
 	[null, '^/entries/.'],
 	['/references/[ref]', '[?]'],
 	['/texts/[text]', '[?]'],
-	['/reflexes', '[?]'],
-	['/correspondences', '']
+	['/reflexes', '[?]']
 ]);
 
 /** What the browser can fetch while it still reads the page. */

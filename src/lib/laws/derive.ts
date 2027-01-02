@@ -1,11 +1,12 @@
 // One old word in several languages at once: a table of laws against languages, in which languages
 // share a cell as long as they share their history.
 
+import { slots } from './explain.ts';
 import { Lab, type Result } from './lab.ts';
-import type { Head, Word } from './language.ts';
-import type { Law } from './laws.ts';
+import { newWord, starred, type Head, type Word } from './language.ts';
+import { lawsOf, oddOf, type Law, type LawFile } from './laws.ts';
 import { ID, type Inventory } from './segments.ts';
-import { rank } from './verdict.ts';
+import { account, kindNames, rank, reasons, type Verdict } from './verdict.ts';
 
 /** A word and what came of it; `forms`: for a verb the 3rd person and the infinitive beside it, otherwise the same again. */
 export type Found = { word: Word; r: Result; forms: Result[] };
@@ -44,6 +45,48 @@ export function columnsOf(lab: Lab, words: Word[]): Column[] {
 	const at = (x: Found) => rank(x.r, x.word.given?.kind ?? '');
 	for (const c of by.values()) c.words.sort((a, b) => at(a) - at(b));
 	return [...by.values()].sort((a, b) => good(b) - good(a) || a.label.length - b.label.length || b.words.length - a.words.length);
+}
+
+/** Not one of those that only cut a word down to what is compared. */
+export const isReal = (law: Law) => law.stage !== 'cut';
+/** The laws that changed an old form. */
+export const changedBy = (way: Way): Law[] => [...way.steps.keys()].filter(isReal);
+
+/** The form that was compared, if the dictionary gives another one: *agniš of *agni-, cale of calnā. */
+export const compared = ({ word, forms: [{ reading }] }: Found, inv: Inventory): string => (reading.as ? (starred(word) ? '*' : '') + inv.spell(reading.target) : '');
+/** How a word stands before its mark or its reason: cale (calnā); of a verb that is regular in one of its two forms the other one. */
+export function shapeOf(x: Found, inv: Inventory): [text: string, more: string] {
+	const as = compared(x, inv), own = newWord(x.word), [third, infinitive] = x.forms;
+	return !as || (infinitive && x.r.ok && third.ok) ? [own, ''] : [as, infinitive && x.r.ok ? '' : own];
+}
+
+const accounts = new WeakMap<Found, Verdict>();
+/** The account of an exception, worked out when somebody asks for it. */
+export function accountOf({ lab, lang }: Column, x: Found, file: LawFile): Verdict {
+	const v = accounts.get(x) ?? account(lab, slots(lawsOf(file, lang), oddOf(file, lang), file.laws), x.word, x.r);
+	accounts.set(x, v);
+	return v;
+}
+/** Why a word is an exception, in words: the reason that somebody gave, or the one that was found. */
+export function reasonOf(c: Column, x: Found, file: LawFile): string {
+	const { given } = x.word;
+	if (given?.kind) return kindNames(given.kind) + (given.note ? ': ' + given.note : '');
+	const v = accountOf(c, x, file);
+	return (v.kind ? kindNames(v.kind) : 'unexplained') + ': ' + reasons(v, c.lab.lang.fam.inv).join('; ');
+}
+
+/** What the laws make of a root, and the languages in which they do so. */
+export type Outcome = { out: number[]; laws: Law[]; cols: Column[] };
+/** Languages with the same outcome by the same laws together, in the order of the languages. */
+export function outcomesOf(cols: Column[]): Outcome[] {
+	const by = new Map<string, Outcome>();
+	for (const c of cols) {
+		const laws = changedBy(c), same = key(c.out) + '|' + laws.map((law) => law.id).join(' ');
+		const known = by.get(same);
+		if (known) known.cols.push(c);
+		else by.set(same, { out: c.out, laws, cols: [c] });
+	}
+	return [...by.values()];
 }
 
 /** Languages that went the same way for longer stand closer together; otherwise they keep their order. */

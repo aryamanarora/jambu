@@ -1,27 +1,25 @@
 <script lang="ts">
 	// Every word that comes from the headword: by branch and language with what it means, or else with
-	// what became of its sounds.
+	// the sound laws that lead to it.
 	import { untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { BRANCHES, branchOf } from '$lib/branches';
-	import { around, type FamilyWord, type LanguageWords, type Sense } from '$lib/family';
+	import type { FamilyWord, LanguageWords, Sense } from '$lib/family';
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import { cladeFavRank, folds, langFavRank } from '$lib/prefs.svelte';
 	import { looseSpelling } from '$lib/spelling';
-	import { lawsOf } from '$lib/wordLaws';
 	import type { PageLanguage } from '$lib/wordPage';
+	import FamilyLaws from './FamilyLaws.svelte';
 	import FieldSearch from './FieldSearch.svelte';
-	import SoundChanges from './SoundChanges.svelte';
+	import WordsOrLaws, { LAWS } from './WordsOrLaws.svelte';
 
 	let {
 		view,
-		id,
 		head,
 		onopen
 	}: {
 		view: FamilyView;
-		/** of the headword, and how it is written */
-		id: string;
+		/** how the headword is written */
 		head: string;
 		/** asks for all about these words of one language, beside this element */
 		onopen: (words: FamilyWord[], language: PageLanguage, anchor: HTMLElement) => void;
@@ -34,21 +32,10 @@
 	const narrow = matchMedia('(max-width: 760px)').matches;
 	let closed = $state<string[]>([]);
 
-	// The words or their sound changes: what a reader chooses stays chosen on the next page.
-	const SOUNDS = 'Sound changes';
-	let lawful = $state(false); // words without aligned sounds can still have sound laws
-	const both = $derived(view.aligned || lawful);
-	const sounds = $derived(both && folds.open(SOUNDS));
-	let colours = untrack(() => view.by); // of the map, before the sound changes were chosen
-	function show(on: boolean) {
-		if (on === sounds) return;
-		if (on) colours = view.by;
-		folds.keep(SOUNDS, on);
-		view.colourBy(on ? 'sound' : colours);
-	}
+	/** The colours of the map go with what stands below it. */
+	const onswitch = (laws: boolean) => view.colourBy(laws ? 'laws' : 'meaning');
 	untrack(() => {
-		if (view.aligned && folds.open(SOUNDS)) view.colourBy('sound');
-		if (!view.aligned && view.inherited) lawsOf(id).then((laws) => (lawful = !!laws), () => {});
+		if (view.inherited && folds.open(LAWS)) onswitch(true);
 	});
 
 	const words = $derived(view.family.words);
@@ -121,13 +108,7 @@
 
 {#snippet print(word: FamilyWord)}
 	{@const { ink, quiet } = view.colours(word)}
-	{@const parts = view.by === 'sound' && !quiet ? around(word, view.sound) : null}
-	{#if parts}<span class="word-text">{parts[0]}<span style:color="var({ink})">{parts[1]}</span>{parts[2]}</span
-		>{:else}<span
-			class="word-text"
-			class:quiet={!view.fits(word)}
-			style:color={view.by === 'meaning' && !quiet && ink !== '--ink' ? `var(${ink})` : undefined}>{word.word}</span
-		>{/if}
+	<span class="word-text" class:quiet={!view.fits(word)} style:color={!quiet && ink !== '--ink' ? `var(${ink})` : undefined}>{word.word}</span>
 {/snippet}
 
 {#snippet lines(items: LanguageWords[])}
@@ -162,106 +143,67 @@
 	Choose a word for its source.
 {/snippet}
 
-<section class="map-below">
-	<header>
-		{#if both}
-			<h2><button aria-pressed={!sounds} onclick={() => show(false)}>Words</button></h2>
-			<h2><button aria-pressed={sounds} onclick={() => show(true)}>Sound changes</button></h2>
-		{:else}
-			<h2>Words</h2>
+<WordsOrLaws both={view.inherited} {onswitch}>
+	{#snippet tools()}
+		{#if words.length > 12}<button class="plain search" aria-pressed={fields} aria-expanded={fields} onclick={() => (fields = !fields)}>Search</button>{/if}
+	{/snippet}
+	{#snippet children(laws)}
+		{#if words.length > 12 && (fields || view.searching)}
+			<div class="fields">
+				<FieldSearch
+					label="Search the words that come from {head}"
+					bind:values={() => view.search, (search) => (view.search = search)}
+					fields={[
+						{ key: 'language', label: 'Language or branch', hint: 'Marathi' },
+						{ key: 'word', label: 'Word', hint: example },
+						{ key: 'meaning', label: 'Meaning', hint: usual?.name ?? '', more: true },
+						{ key: 'source', label: 'Source', hint: 'Turner', more: true }
+					]}
+				/>
+			</div>
 		{/if}
-		{#if words.length > 12}<button class="plain" aria-pressed={fields} aria-expanded={fields} onclick={() => (fields = !fields)}>Search</button>{/if}
-	</header>
-	{#if words.length > 12 && (fields || view.searching)}
-		<div class="fields">
-			<FieldSearch
-				label="Search the words that come from {head}"
-				bind:values={() => view.search, (search) => (view.search = search)}
-				fields={[
-					{ key: 'language', label: 'Language or branch', hint: 'Marathi' },
-					{ key: 'word', label: 'Word', hint: example },
-					{ key: 'meaning', label: 'Meaning', hint: usual?.name ?? '', more: true },
-					{ key: 'source', label: 'Source', hint: 'Turner', more: true }
-				]}
-			/>
-		</div>
-	{/if}
-	<p class="muted" aria-live="polite">
-		{#if found < words.length}
-			{count(found)}.
-			<button class="plain" onclick={() => view.showAll()}>Show all</button>
+		<p class="muted" aria-live="polite">
+			{#if found < words.length}
+				{count(found)}.
+				<button class="plain" onclick={() => view.showAll()}>Show all</button>
+			{:else}
+				{count(words.length)} in {view.languages.length} {view.languages.length === 1 ? 'language' : 'languages'}{#if !narrow && !laws}. {@render legend()}{/if}
+			{/if}
+		</p>
+		{#if laws}
+			<FamilyLaws {view} />
 		{:else}
-			{count(words.length)} in {view.languages.length} {view.languages.length === 1 ? 'language' : 'languages'}{#if !narrow && !sounds}. {@render legend()}{/if}
-		{/if}
-	</p>
-	{#if sounds}
-		<SoundChanges {id} {view} {groups} {onopen} />
-	{:else}
-		<div class="index-columns" class:few={view.languages.length < 9}>
-			{#each groups as { title, items } (title)}
-				{#if narrow}
-					{@const open = !closed.includes(title)}
-					<details {open}>
-						<summary
-							onclick={(event) => {
-								event.preventDefault();
-								closed = open ? [...closed, title] : closed.filter((other) => other !== title);
-							}}
-						>
+			<div class="index-columns" class:few={view.languages.length < 9}>
+				{#each groups as { title, items } (title)}
+					{#if narrow}
+						{@const open = !closed.includes(title)}
+						<details {open}>
+							<summary
+								onclick={(event) => {
+									event.preventDefault();
+									closed = open ? [...closed, title] : closed.filter((other) => other !== title);
+								}}
+							>
+								<h3>{title} <span class="n">{items.length}</span></h3>
+								{#if !open}<span class="some word-text">{some(items)}</span>{/if}
+							</summary>
+							{#if open}{@render lines(items)}{/if}
+						</details>
+					{:else}
+						<div>
 							<h3>{title} <span class="n">{items.length}</span></h3>
-							{#if !open}<span class="some word-text">{some(items)}</span>{/if}
-						</summary>
-						{#if open}{@render lines(items)}{/if}
-					</details>
-				{:else}
-					<div>
-						<h3>{title} <span class="n">{items.length}</span></h3>
-						{@render lines(items)}
-					</div>
-				{/if}
-			{/each}
-		</div>
-	{/if}
-	{#if !groups.length}<p class="muted">No word fits.</p>{/if}
-	{#if narrow && !sounds}<p class="muted">{@render legend()}</p>{/if}
-</section>
+							{@render lines(items)}
+						</div>
+					{/if}
+				{/each}
+			</div>
+		{/if}
+		{#if !groups.length}<p class="muted">No word fits.</p>{/if}
+		{#if narrow && !laws}<p class="muted">{@render legend()}</p>{/if}
+	{/snippet}
+</WordsOrLaws>
 
 <style>
-	/* set apart from what stands above, and further in than the lines around it */
-	section {
-		padding: 2.6rem calc(var(--side) + 1.5rem) 0;
-	}
-	section.map-below > header {
-		gap: 0 1.6rem;
-		margin: 0 -1.5rem 1.1rem;
-		border-bottom: 1px solid var(--border);
-	}
-	h2 {
-		padding-bottom: 0.4rem;
-	}
-	h2:has(button) {
-		margin-bottom: -1px;
-		padding: 0;
-	}
-	h2 button {
-		padding: 0 0 0.4rem;
-		border: solid transparent;
-		border-width: 0 0 2px;
-		background: none;
-		color: var(--muted);
-		font: inherit;
-		cursor: pointer;
-	}
-	h2 button[aria-pressed='true'] {
-		border-color: var(--accent);
-		color: var(--ink);
-	}
-	h2 button:hover {
-		color: var(--accent);
-	}
-	header > .plain {
-		margin-left: auto;
-	}
 	.plain,
 	.index-columns .line button.plain {
 		padding: 0;
@@ -271,7 +213,10 @@
 		font: inherit;
 		cursor: pointer;
 	}
-	header > .plain:not([aria-pressed='true']):not(:hover) {
+	.search {
+		margin-left: auto;
+	}
+	.search:not([aria-pressed='true']):not(:hover) {
 		color: var(--muted);
 	}
 	p {
@@ -330,12 +275,6 @@
 		white-space: nowrap;
 	}
 	@media (max-width: 760px) {
-		section {
-			padding-inline: calc(var(--side) + 1rem);
-		}
-		section.map-below > header {
-			margin-inline: -1rem;
-		}
 		.index-columns {
 			columns: 1;
 		}

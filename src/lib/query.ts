@@ -19,7 +19,7 @@
  *  - go through an index with `WHERE rowid IN (SELECT rowid FROM t WHERE indexed = ?)`, which
  *    finds all the rows it needs in one step instead of one by one.
  */
-import { alignments, cells, expectWord, findWord, pluck, publicIds, query, queryOne, select, tally } from './db.svelte';
+import { cells, expectWord, findWord, pluck, publicIds, query, queryOne, select, tally } from './db.svelte';
 import type { Columns, Filter, From, Order } from './engine';
 import { once } from './once';
 import { namedLanguages } from './branches';
@@ -30,9 +30,6 @@ import { apartFrom } from './sourceNames';
 import { tagLabel } from './tags';
 import { unicodeSearchIncludes } from './unicodeSearch';
 import { asInTamil, closelySpelled, inOwnScript, looseSpelling, typedSpellings } from './spelling';
-import { analyzeProsody, segmentKey, segmentChanges, isDetachedNotation } from './phonology';
-import { clusterAt, DEFAULT_SOUND_FILTERS, matchesObservation, numberMatches, type SoundFilters, type SoundForm, type SoundObservation, type SoundSource } from './soundExplorer';
-import { parseSoundPattern, matchesPatternToken, matchPattern } from './soundPattern';
 import type { Link, WordOrder, WordSearch, WordTally } from './wordSearch';
 import {
 	aliasKey,
@@ -704,20 +701,6 @@ function entryKind(params: ListParams, conceptId?: string): Filter {
 }
 const NOT_REDIRECT: Filter = { not: { redirect: true } };
 
-/** Same search, field filters, entry types and Unicode matching as the Entries toolbar. */
-async function soundAncestors(proto: string, params: ListParams): Promise<number[]> {
-	const filters = await filtersOf(params, 'entries');
-	const { rids } = await select({
-		from: 'heads',
-		where: { all: [inLanguages([languageRid(proto)]), NOT_REDIRECT, entryKind(params), ...filters] }
-	});
-	return [...rids];
-}
-export async function getSoundAncestorIds(proto: string, params: ListParams): Promise<string[]> {
-	await loadLanguages();
-	return publicIds(await soundAncestors(proto, params));
-}
-
 // ---- list views (reflexes / entries / language lexicon) ------------------
 
 export interface ListResult {
@@ -1385,7 +1368,7 @@ export interface DerivedNode {
 
 /** The derived-term subtree of an entry (breadth-first, deduped, bounded). Stays within the
  *  root's own language: a compound built on this etymon in a descendant language is one of its
- *  reflexes (see getEntryAlignment's `derivatives`), not a derived term. */
+ *  reflexes, not a derived term. */
 export async function getDerivedTree(rootId: string, maxNodes = 800): Promise<DerivedNode[]> {
 	const root = await currentRid(rootId);
 	if (!root) return [];
@@ -1576,7 +1559,7 @@ export async function getFilterDialects(mode: 'entries' | 'reflexes'): Promise<D
 	return (await getAllDialects()).filter((d) => mode === 'reflexes' || d.entry_count > 0);
 }
 
-// ---- entry page: reflexes, variants and alignments ------------------------
+// ---- entry page: reflexes and variants ------------------------------------
 
 export interface EntryReflexes {
 	groups: CognateGroup[];
@@ -1670,51 +1653,24 @@ export async function getEntryReflexes(entryId: string, variants = false): Promi
 	return { groups, langGroups: byLanguage(reflexes), total: reflexes.length };
 }
 
-export interface AlignSeg {
-	pos: number;
-	etymonIdx: number; // -1 for an insertion
-	etymonSeg: string;
-	reflexSeg: string;
-	change: string; // category code (see soundChange.ts)
-}
-export interface AlignedReflex {
-	lemma: Lemma;
-	segs: AlignSeg[];
-	concepts: ReflexConcept[];
-	/** Set on a derivative row: how the form is built on this etymon. */
-	derivation?: 'component' | 'derived';
-}
-export interface EntryAlignment {
-	etymon: { idx: number; seg: string }[];
-	reflexes: AlignedReflex[];
-	/** Forms in OTHER languages built on this etymon (a compound member or an affixed
-	 *  derivative), with no accepted etymon of their own. Same-language derivatives are the
-	 *  entry's derived terms instead (getEntryGraph). */
-	derivatives: AlignedReflex[];
-}
-
 export interface ReflexConcept {
 	id: number;
 	name: string;
 	category: string;
 }
-
-/** The alignment of each word to its origin, segment by segment (empty where there is none). */
-async function segmentsOf(rids: number[]): Promise<AlignSeg[][]> {
-	if (!rids.length) return [];
-	const { starts, members, pairs } = await alignments(rids);
-	const kinds = pairs.map((p) => ({
-		etymonSeg: p.etymon,
-		reflexSeg: p.reflex,
-		change: p.etymon && segmentKey(p.etymon) === segmentKey(p.reflex) ? 'kept' : p.change
-	}));
-	return rids.map((_, i) => numbered(Array.from(members.subarray(starts[i], starts[i + 1]), (pair) => kinds[pair])));
+/** A word that comes from an entry, with its curated meanings. */
+export interface Descendant {
+	lemma: Lemma;
+	concepts: ReflexConcept[];
+	/** Set on a derivative: how the form is built on this etymon. */
+	derivation?: 'component' | 'derived';
 }
-
-/** The sounds of a word with their places in it and in the word that it comes from. */
-export function numbered(sounds: Omit<AlignSeg, 'pos' | 'etymonIdx'>[]): AlignSeg[] {
-	let next = 0; // sounds of the older word so far
-	return sounds.map((sound, pos) => ({ pos, etymonIdx: sound.etymonSeg ? next++ : -1, ...sound }));
+export interface Descendants {
+	reflexes: Descendant[];
+	/** Forms in OTHER languages built on this etymon (a compound member or an affixed
+	 *  derivative), with no accepted etymon of their own. Same-language derivatives are the
+	 *  entry's derived terms instead (getEntryGraph). */
+	derivatives: Descendant[];
 }
 
 /** The curated meanings of these words, by rid; each list is in alphabetical order. */
@@ -1731,269 +1687,17 @@ async function conceptsOf(rids: number[]): Promise<Map<number, ReflexConcept[]>>
 	return new Map([...lists].map(([rid, ids]) => [rid, ids.map(pick)]));
 }
 
-export async function getEntryAlignment(entryId: string): Promise<EntryAlignment> {
+export async function getDescendants(entryId: string): Promise<Descendants> {
 	const entryRid = await currentRid(entryId);
-	if (!entryRid) return { etymon: [], reflexes: [], derivatives: [] };
+	if (!entryRid) return { reflexes: [], derivatives: [] };
 	const { rids, sort } = await descendantsOf(entryRid);
-	const [words, segments, meanings] = await Promise.all([
-		lemmasByRids(rids, { subCounts: true, variants: true }),
-		segmentsOf(rids),
-		conceptsOf(rids)
-	]);
+	const [words, meanings] = await Promise.all([lemmasByRids(rids, { subCounts: true, variants: true }), conceptsOf(rids)]);
 	const { reflexes, derivatives } = sort(words);
-	const segmentsByRid = new Map(rids.map((rid, i) => [rid, segments[i]]));
-	const aligned = [...reflexes, ...derivatives.keys()].map((lemma): AlignedReflex => {
-		const kind = derivatives.get(lemma);
-		return {
-			lemma,
-			segs: segmentsByRid.get(lemma.rid)!,
-			concepts: meanings.get(lemma.rid) ?? [],
-			...(kind ? { derivation: kind === KIND_COMPONENT ? 'component' : 'derived' } : {})
-		};
-	});
-	const etymon = new Map<number, string>();
-	for (const { segs } of aligned)
-		for (const s of segs) if (s.etymonIdx >= 0 && !etymon.has(s.etymonIdx)) etymon.set(s.etymonIdx, s.etymonSeg);
+	const meant = (lemma: HLemma) => ({ lemma, concepts: meanings.get(lemma.rid) ?? [] });
 	return {
-		etymon: [...etymon].sort(([a], [b]) => a - b).map(([idx, seg]) => ({ idx, seg })),
-		reflexes: aligned.slice(0, reflexes.length),
-		derivatives: aligned.slice(reflexes.length)
+		reflexes: reflexes.map(meant),
+		derivatives: [...derivatives].map(([lemma, kind]) => ({ ...meant(lemma), derivation: kind === KIND_COMPONENT ? 'component' : 'derived' }))
 	};
-}
-
-/** The materialised alignment (etymon→reflex sound-change steps) for a single reflex. */
-export async function getReflexAlignment(formId: string): Promise<AlignSeg[]> {
-	const rid = await currentRid(formId);
-	return rid ? (await segmentsOf([rid]))[0] : [];
-}
-
-// ---- sound correspondence explorer ---------------------------------------
-
-export interface ProtoFamily {
-	id: string;
-	name: string;
-}
-export interface ProtoSeg {
-	seg: string;
-	total: number;
-}
-
-/** Proto-Dravidian, and the branches whose reconstruction heads an entry that has no Proto-Dravidian form. */
-const DRAVIDIAN_HEADS = ['PDr', 'PSTDr', 'PSD1', 'PSD2', 'PCDr', 'PKMDr', 'PNDr'];
-const PROTO_FAMILIES = ['Indo-Aryan', ...DRAVIDIAN_HEADS, 'PMu', 'PNur'];
-const familyHeads = (family: string) => (family === 'PDr' ? DRAVIDIAN_HEADS : [family]).map(languageRid);
-export async function getProtoFamilies(): Promise<ProtoFamily[]> {
-	const [protos] = await Promise.all([
-		query<{ rid: number }>('SELECT DISTINCT proto_rid AS rid FROM corr_seg'),
-		loadLanguages()
-	]);
-	const present = new Set(protos.map((p) => p.rid));
-	return PROTO_FAMILIES.flatMap((id) => {
-		const language = languagesById.get(id);
-		return language && present.has(language.rid) ? [{ id, name: language.name }] : [];
-	});
-}
-
-export async function getProtoSegments(proto: string): Promise<ProtoSeg[]> {
-	await loadLanguages();
-	return query<ProtoSeg>(
-		'SELECT seg, total FROM corr_seg WHERE proto_rid = ? ORDER BY total DESC',
-		[languageRid(proto)]
-	);
-}
-
-/** Fold only accent, keeping quantity and consonantal diacritics distinct. */
-export async function getSoundSegments(proto: string): Promise<ProtoSeg[]> {
-	const totals = new Map<string, number>();
-	for (const s of await getProtoSegments(proto)) {
-		const key = segmentKey(s.seg);
-		if (key && !isDetachedNotation(key)) totals.set(key, (totals.get(key) ?? 0) + s.total);
-	}
-	return [...totals].map(([seg, total]) => ({ seg, total })).sort((a, b) => b.total - a.total);
-}
-
-export async function getSoundLanguages(proto: string): Promise<Language[]> {
-	await loadLanguages();
-	const rows = await query<{ lang_rid: number }>('SELECT lang_rid FROM corr_langs WHERE proto_rid = ?', [
-		languageRid(proto)
-	]);
-	return rows
-		.map((r) => languagesByRid.get(r.lang_rid))
-		.filter((l): l is LanguageRow => !!l)
-		.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-interface SoundOptions {
-	languages?: string[];
-	filters?: Partial<SoundFilters>;
-	entrySearch?: ListParams;
-}
-let soundCache: { key: string; promise: Promise<SoundObservation[]> } | null = null;
-let soundGeneration = 0;
-
-/** One selected sound in memory, with full evidence, not a capped sample. */
-export function getSoundObservations(proto: string, sound: string, options: SoundOptions = {}): Promise<SoundObservation[]> {
-	const key = `${proto}\0${sound}\0${JSON.stringify(options)}`;
-	if (soundCache?.key === key) return soundCache.promise;
-	const generation = ++soundGeneration;
-	const promise = loadSoundObservations(proto, sound, options, () => generation === soundGeneration);
-	soundCache = { key, promise };
-	promise.catch(() => { if (soundCache?.promise === promise) soundCache = null; });
-	return promise;
-}
-
-/** Languages whose own entries end a chain of variants. */
-const PROTO_LANGUAGES = [...PROTO_FAMILIES, 'PA', 'PIA', 'OIA'];
-
-/** Which of these words descend from an entry of `proto`, and how. A variant counts as a reflex of
- *  whatever its main form comes from: the same rule as data/edges_util.py: aligned_parent. */
-async function protoParents(
-	rids: Iterable<number>,
-	proto: string,
-	languages: number[] | null
-): Promise<Map<number, { parent: number; relation: number }>> {
-	const protos = new Set(PROTO_LANGUAGES.map(languageRid));
-	interface Step { language: number; origin: number; relation: number }
-	const known = new Map<number, Step>();
-	const look = async (where: Filter) => {
-		const { rids, numbers } = await pluck('lem', where, ['lang_rid', 'origin_rid', 'flags']);
-		rids.forEach((rid, i) =>
-			known.set(rid, {
-				language: numbers.lang_rid[i],
-				origin: numbers.origin_rid[i],
-				relation: numbers.flags[i] & RELATION
-			})
-		);
-		return rids;
-	};
-	const words: Filter = { rows: [...rids] };
-	const starts = await look(languages ? { all: [words, inLanguages(languages)] } : words);
-	const out = new Map<number, { parent: number; relation: number }>();
-	const walking = new Map<number, Step>();
-	for (const rid of starts) if (known.get(rid)!.origin > 0) walking.set(rid, known.get(rid)!);
-	for (let depth = 0; walking.size && depth <= 40; depth++) {
-		const parents = unique([...walking.values()].map((step) => step.origin)).filter((rid) => !known.has(rid));
-		if (parents.length) await look({ rows: parents });
-		for (const [rid, step] of [...walking]) {
-			const parent = known.get(step.origin)!;
-			if (parent.language === languageRid(proto)) out.set(rid, { parent: step.origin, relation: step.relation });
-			if (step.relation === REL_VARIANT && !protos.has(parent.language) && parent.origin > 0) walking.set(rid, parent);
-			else walking.delete(rid);
-		}
-	}
-	return out;
-}
-
-const soundPairs = once(() => query<{ id: number; etymon: string }>("SELECT id, etymon FROM align_pair WHERE etymon != ''"));
-
-/** Lets the page react during a long computation: call it often, it waits only every now and then. */
-function pauses(): () => Promise<void> | undefined {
-	let last = performance.now();
-	return () => {
-		if (performance.now() - last < 50) return;
-		return new Promise((resolve) => setTimeout(() => {
-			last = performance.now();
-			resolve();
-		}, 0));
-	};
-}
-
-async function loadSoundObservations(proto: string, sound: string, options: SoundOptions, current: () => boolean): Promise<SoundObservation[]> {
-	const old = ['Indo-Aryan', 'OIA', 'PIA'].includes(proto);
-	const pattern = parseSoundPattern(sound, old);
-	if (pattern.error) throw new Error(pattern.error);
-	const anchor = pattern.target ? pattern.tokens[pattern.target.start] : pattern.tokens.find(t => t !== '#');
-	const filters = { ...DEFAULT_SOUND_FILTERS, ...options.filters, p: proto };
-	const [pairs, entries] = await Promise.all([
-		soundPairs(),
-		options.entrySearch ? soundAncestors(proto, options.entrySearch) : null,
-		loadLanguages()
-	]);
-	const fits = new Map<string, boolean>();
-	for (const { etymon } of pairs)
-		if (!fits.has(etymon)) fits.set(etymon, pattern.whole || !!anchor && matchesPatternToken(etymon, anchor, old));
-	const anchors = pairs.filter(p => fits.get(p.etymon)).map(p => p.id);
-	if (!anchors.length || entries && !entries.length) return [];
-	const candidates = await select({ from: 'alignment', where: { list: 'segs', has: anchors } });
-	const parentOf = await protoParents(candidates.rids, proto, options.languages?.length ? options.languages.map(languageRid) : null);
-	if (entries) {
-		const wanted = new Set(entries);
-		for (const [rid, { parent }] of parentOf) if (!wanted.has(parent)) parentOf.delete(rid);
-	}
-	if (!current()) return [];
-
-	// The alignments and the ancestors rule most words out, so the words themselves come last.
-	const parentRids = unique([...parentOf.values()].map(p => p.parent));
-	const [segments, parents] = await Promise.all([
-		segmentsOf([...parentOf.keys()]),
-		columnsOf(parentRids, ['word', 'tags'], 'heads')
-	]);
-	const ancestors = new Map<number, ReturnType<typeof analyzeProsody>>();
-	const breathe = pauses();
-	const matched: { rid: number; columns: AlignSeg[]; spans: ReturnType<typeof matchPattern>; es: string[] }[] = [];
-	let n = 0;
-	for (const [rid, { parent }] of parentOf) {
-		// Pause even when every candidate is rejected by the pattern or form filters.
-		if (n % 100 === 99) await breathe();
-		if (!current()) return [];
-		const columns = segments[n++], word = parents.get(parent)?.word;
-		if (word === undefined) continue;
-		const spans = matchPattern(columns, pattern, old);
-		if (!spans.length) continue;
-		const es = columns.filter(c => c.etymonSeg).map(c => c.etymonSeg);
-		let ancestor = ancestors.get(parent);
-		if (!ancestor) ancestors.set(parent, ancestor = analyzeProsody(es, { old, word: word ?? '' }));
-		if (filters.accent && filters.accent !== ancestor.accentClass || !numberMatches(ancestor.count, filters.syllables)) continue;
-		matched.push({ rid, columns, spans, es });
-	}
-	matched.sort((a, b) => a.rid - b.rid); // dictionary order, as in the lists
-
-	const rids = matched.map(m => m.rid);
-	const words = await columnsOf(rids, ['word', 'gloss', 'lang_rid', 'tags', 'flags', 'refs', 'locs', 'etymon_rid']);
-	const families = rids.map(rid => words.get(rid)!.etymon_rid || parentOf.get(rid)!.parent);
-	await Promise.all([
-		loadIds([...rids, ...parentRids, ...families]),
-		tags.all(),
-		references.all()
-	]);
-	const labels = new Map((await references.all()).map((reference) => [reference.rid, referenceLabel(reference)]));
-	const out: SoundObservation[] = [];
-	for (let i = 0; i < matched.length; i++) {
-		if (i % 100 === 99) await breathe();
-		if (!current()) return [];
-		const { rid, columns, spans, es } = matched[i], record = words.get(rid)!;
-		const { parent, relation } = parentOf.get(rid)!, lang = languagesByRid.get(record.lang_rid ?? 0);
-		if (!lang) continue;
-		const ancestor = ancestors.get(parent)!;
-		const sources = citationsOf(record).flatMap(({ ref, locator }): SoundSource[] => {
-			const reference = references.get(ref);
-			return reference ? [{ id: reference.id, label: labels.get(ref)!, locator }] : [];
-		});
-		let modern: ReturnType<typeof analyzeProsody> | undefined;
-		const form: SoundForm = {
-			id: idOf(rid), word: record.word ?? '', gloss: record.gloss ?? '',
-			language: lang.id, languageName: lang.name, clade: lang.clade ?? '',
-			parentId: idOf(parent), parentWord: parents.get(parent)!.word ?? '', familyId: idOf(families[i]),
-			relation: relation === REL_BORROWED ? 'borrowed' : 'inherited',
-			tags: tagsOf(record.tags), parentTags: tagsOf(parents.get(parent)!.tags), sources,
-			ocr: !!(record.flags & FLAG_OCR), ancestor,
-			get modern() {
-				if (modern) return modern;
-				modern = analyzeProsody(columns.filter(c => c.reflexSeg).map(c => c.reflexSeg), { word: record.word ?? '', sources: sources.map(s => s.id) });
-				if (columns.some(c => c.etymonSeg && isDetachedNotation(c.reflexSeg))) modern.issues.push('nonsegment-alignment-needs-review');
-				return modern;
-			},
-			columns
-		};
-		for (const span of spans) {
-			const changes = columns.filter(c => c.pos >= span.start && c.pos <= span.end).flatMap(c => isDetachedNotation(c.reflexSeg) ? ['unresolved'] : segmentChanges(c.etymonSeg, c.reflexSeg, old));
-			const observation: SoundObservation = { form, pos: span.start, endPos: span.end, positions: span.positions, contextStart: span.contextStart, contextEnd: span.contextEnd, index: span.index, sound: span.sound,
-				outcome: span.outcome, prev: es[span.index - 1] ?? '#', next: es[span.lastIndex + 1] ?? '#',
-				changes: [...new Set(changes)], syllable: ancestor.segmentSyllables[span.index], cluster: clusterAt(es, span.index) };
-			if (matchesObservation(observation, filters)) out.push(observation);
-		}
-	}
-	return out;
 }
 
 // ---- compare two languages ------------------------------------------------
@@ -2142,10 +1846,13 @@ export interface IsoglossData {
 	langCount: [id: string, words: number][];
 }
 
+/** Proto-Dravidian, and the branches whose reconstruction heads an entry that has no Proto-Dravidian form. */
+const DRAVIDIAN_HEADS = ['PDr', 'PSTDr', 'PSD1', 'PSD2', 'PCDr', 'PKMDr', 'PNDr'];
+
 /** Where the old words of a family live on, for the model of coupling.ts, which the page works out itself. */
 export async function getIsoglossData(family: string): Promise<IsoglossData> {
 	await loadLanguages();
-	const heads = familyHeads(family);
+	const heads = (family === 'PDr' ? DRAVIDIAN_HEADS : [family]).map(languageRid);
 	const rows = await query<{ data: Uint8Array }>(
 		`SELECT data FROM root_langs WHERE family_rid IN (${heads.map(() => '?').join()})`,
 		heads
@@ -2308,11 +2015,12 @@ export async function suggestWords(typed: string, limit = 9): Promise<WordHits> 
 	return { heads: heads.map(hit), headCount: count(0), later: later.map(hit), laterCount: count(1) };
 }
 
-/** The entries of this number: 4516 is gʰōṭa in Turner's dictionary, and d4516 is in the DEDR. */
+/** The entries of this number: 4516 is gʰōṭa in Turner's dictionary, d4516 is in the DEDR, and j4516
+ *  would be one of Jambu's own sets. */
 export async function suggestNumbered(typed: string): Promise<WordHit[]> {
-	const [, number] = /^d?(\d+\S*)$/i.exec(typed.trim()) ?? [];
-	const ids = number ? new Set([typed.trim().toLowerCase(), `d${number}`]) : [];
-	const rids = unique(await Promise.all([...ids].map(canonicalRid)));
+	const [, letter, number] = /^([dj]?)(\d+\S*)$/.exec(typed.trim().toLowerCase()) ?? [];
+	const ids = !number ? [] : letter ? [letter + number] : [number, `d${number}`, `j${number}`];
+	const rids = unique(await Promise.all(ids.map(canonicalRid)));
 	const shown = await headwordsShown(rids);
 	return rids.flatMap((rid) => {
 		const { id, old, gloss, lang_rid, counts } = shown.get(rid) ?? {};

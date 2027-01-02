@@ -1,132 +1,72 @@
 /**
  * isoglosses.ts — how alike languages are, and where the lines between them run. They are compared by
- * what became of the old sounds in them or by the origins of their everyday words, which
- * src/lib/server/isoglosses.ts collects when the site is built. The page also compares them by the old
- * words that live on in them, with the arithmetic of coupling.ts.
+ * their sound laws, as scripts/build_laws.mjs has run them, or by the origins of their everyday words,
+ * which src/lib/server/isoglosses.ts collects when the site is built. The page also compares them by the
+ * old words that live on in them, with the arithmetic of coupling.ts.
  */
 import { mainAxes } from './coupling.ts';
-import { isVowel, mainOutcomes, placedName, placedSounds, soundsIn, type LexiconWord, type OlderWord, type PlacedSound } from './language.ts';
 import { closeness, type Everyday } from './pair.ts';
-import { segmentFeatures } from './phonology.ts';
 
-/** What is not the same in all languages: an old sound at one place of the word, with what became of it,
- *  or a meaning, with the old words that the words for it come from. */
+/** What is not the same in all languages: a change of sounds, with the laws that bring it about, or a
+ *  meaning, with the old words that the words for it come from. */
 export interface Feature {
-	/** ‘k-’ at the start of words, ‘-k-’ in the middle and ‘-k’ at the end, or a meaning */
+	/** what the law says, or the meaning */
 	name: string;
-	/** the number of the meaning; '' for a sound */
+	/** of the law or the meaning */
 	id: string;
-	/** sounds ('' if it is lost), or old words */
+	/** the laws, for a change under other conditions in other languages, and NO_LAW for those without it; or old words */
 	outcomes: OldWord[];
 	/** what each language has, by its place in the list of languages */
 	cells: (Cell | null)[];
-	/** old words that show what usually became of the sound, in as many languages as possible */
+	/** old words on which a change can be seen in as many languages as possible */
 	examples: OldWord[];
 }
 export interface OldWord {
-	/** '' for a sound */
 	id: string;
 	word: string;
 	gloss?: string;
 }
 export interface Cell {
-	/** how many old words show it */
-	total: number;
-	/** what became of the sound in how many of them, the most frequent first */
-	to: [outcome: number, words: number][];
+	/** the place in the list of outcomes */
+	outcome: number;
+	/** on how many old words a law can be seen; 1 for an old word itself */
+	words: number;
 }
 export interface Comparison {
 	/** by their ids */
 	languages: string[];
 	/** in percent, for each two of them; NaN if too little is known of both */
 	like: number[][];
-	/** the number of old words or meanings that both have */
+	/** the number of changes or meanings that both have */
 	common: number[][];
 	features: Feature[];
+	/** the times of the changes, each with the place of its first one */
+	stages: Stage[];
 }
+export interface Stage {
+	name: string;
+	date: string;
+	from: number;
+}
+/** That a language does not have a change. */
+export const NO_LAW: OldWord = { id: '', word: '' };
 
-/** The old languages whose words live on in the languages of a family. Of Nuristani ones too few are known
- *  to compare them by what became of its sounds. */
+/** The old languages whose words live on in the languages of a family. `laws`: the name of its sound laws, if
+ *  they lead to languages enough for a map. */
 export const OLD_LANGUAGES = [
-	{ family: 'Indo-Aryan', id: 'Indo-Aryan', name: 'Sanskrit', sounds: true },
-	{ family: 'Dravidian', id: 'PDr', name: 'Proto-Dravidian', sounds: true },
-	{ family: 'Munda', id: 'PMu', name: 'Proto-Munda', sounds: true },
-	{ family: 'Nuristani', id: 'PNur', name: 'Proto-Nuristani', sounds: false }
+	{ family: 'Indo-Aryan', id: 'Indo-Aryan', name: 'Sanskrit', laws: 'indo-aryan' },
+	{ family: 'Dravidian', id: 'PDr', name: 'Proto-Dravidian', laws: 'dravidian' },
+	{ family: 'Munda', id: 'PMu', name: 'Proto-Munda', laws: 'munda' },
+	{ family: 'Nuristani', id: 'PNur', name: 'Proto-Nuristani', laws: '' }
 ];
-/**
- * The old language with whose sounds those of a language are compared, from the number of its words that
- * go back to each one: the one of the whole family if it has enough of them, so that all languages of the
- * family can be compared, and not a reconstruction of one branch. Otherwise the most frequent one.
- */
-export function oldLanguageOf(family: string, words: Map<string, number>): string | undefined {
-	const ofFamily = OLD_LANGUAGES.find((old) => old.sounds && old.family === family)?.id ?? '';
-	return (words.get(ofFamily) ?? 0) >= 100 ? ofFamily : [...words].sort((a, b) => b[1] - a[1])[0]?.[0];
-}
 /** The file with the comparison of all languages by their everyday words. */
 export const EVERYDAY_WORDS = 'everyday';
 
 // ---- how alike two languages are ----------------------------------------------------
 
-/** What became of each sound of an old word, in their order; several things, if several words come from it. */
-type Fates = (Set<string> | undefined)[];
-
-/** The old words that live on in a language with the fates of their sounds. New endings are left out: they
- *  begin where a vowel has become a consonant, and a final vowel can be one as well. */
-export function fatesOf(words: Map<LexiconWord, PlacedSound[]>): Map<string, Fates> {
-	const isEnding = (old: string, to: string) => to !== '' && segmentFeatures(to[0]).kind === 'C' && !old.normalize('NFD').startsWith('r');
-	const fates = new Map<string, Fates>();
-	for (const [{ word, sounds }, placed] of words) {
-		if (word.includes(' ')) continue;
-		const { id } = sounds!.from;
-		const own = fates.get(id) ?? fates.set(id, []).get(id)!;
-		for (const [i, { name, at, to }] of placed.entries()) {
-			if (isVowel(name) && (at === 2 || isEnding(name, to))) break;
-			(own[i] ??= new Set()).add(to);
-		}
-	}
-	return fates;
-}
-
 /** With fewer old words in common, a percentage says little. */
 export const COMMON = 20;
 
-/**
- * In how many percent of the sounds of their common old words two languages have the same. What nearly all
- * languages with the word have brings no two of them closer to each other, so it counts little, and what
- * only the two have counts in full. A sound that both have lost does not count at all.
- */
-export function likeSounds(languages: Map<string, Fates>[]): Pick<Comparison, 'like' | 'common'> {
-	const n = languages.length;
-	const table = () => Array.from({ length: n }, () => new Array<number>(n).fill(0));
-	const [alike, compared, common] = [table(), table(), table()];
-	const having = new Map<string, [language: number, fates: Fates][]>();
-	languages.forEach((words, language) => {
-		for (const [id, fates] of words) (having.get(id) ?? having.set(id, []).get(id)!).push([language, fates]);
-	});
-	for (const all of having.values()) {
-		all.forEach(([a], i) => all.slice(0, i).forEach(([b]) => common[a][b]++));
-		const longest = Math.max(...all.map(([, fates]) => fates.length));
-		for (let k = 0; k < longest; k++) {
-			const known = all.flatMap(([language, { [k]: fate }]) => (fate ? [{ language, to: [...fate] }] : []));
-			const often = new Map<string, number>();
-			for (const { to } of known) for (const one of to) often.set(one, (often.get(one) ?? 0) + 1);
-			known.forEach(({ language: a, to }, i) => {
-				for (const { language: b, to: other } of known.slice(0, i)) {
-					const same = to.filter((one) => other.includes(one));
-					const kept = same.filter(Boolean);
-					if (same.length && !kept.length) continue;
-					const weight = same.length ? 1 - (Math.min(...kept.map((one) => often.get(one)!)) - 2) / known.length : 1;
-					compared[a][b] += weight;
-					if (same.length) alike[a][b] += weight;
-				}
-			});
-		}
-	}
-	return {
-		like: mirrored(alike.map((row, a) => row.map((sum, b) => (common[a][b] < COMMON || !compared[a][b] ? NaN : Math.round((100 * sum) / compared[a][b]))))),
-		common: mirrored(common)
-	};
-}
 /** A table of which only the part below the diagonal is filled, with the same above it. */
 const mirrored = (table: number[][]): number[][] => table.map((row, a) => row.map((_, b) => (a === b ? 100 : table[Math.max(a, b)][Math.min(a, b)])));
 
@@ -147,59 +87,42 @@ export function likeGroups(like: number[][], groups: number[], count: number): n
 	return sums.map((row, a) => row.map(([sum, pairs], b) => (a === b ? 100 : pairs ? Math.round(sum / pairs) : NaN)));
 }
 
-/** A sound says nothing about a language that shows it in fewer old words. */
-const IN_WORDS = 3;
-/** It is worth a map if one in so many languages shows it, and at least a few. */
-const IN_LANGUAGES = 12;
-const FEW = 5;
-const EXAMPLES = 5;
+/** A change of sounds, with the laws that bring it about: several, if its conditions are not the same everywhere. */
+export interface Change {
+	id: string;
+	name: string;
+	/** for each of the languages that have it, by their places, on how many old words it can be seen */
+	laws: { id: string; name: string; seen: Map<number, number> }[];
+	examples: OldWord[];
+}
 
-/** Compares languages by what became of the sounds of old words that live on in them. */
-export function compareSounds(
-	languages: { id: string; living: boolean; words: LexiconWord[] }[],
-	glossOf: (id: string) => string
-): Comparison {
-	const placed = languages.map(({ words, living }) => placedSounds(words, living));
-	type Place = { total: number; outcomes: { to: string; count: number }[] };
-	const known = new Map<string, { places: (Place | null)[]; shown: Map<string, number> }>();
-	const olds = new Map<string, OlderWord>();
-	placed.forEach((words, language) => {
-		for (const { name, places } of soundsIn(words))
-			places.forEach((place, at) => {
-				if (!place || place.total < IN_WORDS) return;
-				const outcomes = mainOutcomes(place);
-				if (!outcomes.length) return;
-				const key = placedName(name, at);
-				const sound = known.get(key) ?? known.set(key, { places: languages.map(() => null), shown: new Map() }).get(key)!;
-				sound.places[language] = { total: place.total, outcomes };
-				// the old words in which it became what is usual here, and the others
-				const regular = new Set(outcomes[0].words.map(({ sounds }) => sounds!.from.id));
-				const all = new Map(place.outcomes.flatMap(({ words }) => words.map(({ sounds }) => [sounds!.from.id, sounds!.from])));
-				for (const [id, old] of all) {
-					olds.set(id, old);
-					sound.shown.set(id, (sound.shown.get(id) ?? 0) + (regular.has(id) ? 1 : -1));
-				}
-			});
-	});
-	const living = languages.filter((language) => language.living).length;
-	const features = [...known]
-		.filter(([, { places }]) => places.filter((place, i) => place && languages[i].living).length >= Math.max(FEW, living / IN_LANGUAGES))
-		.map(([name, { places, shown }]): Feature => {
-			const often = new Map<string, number>();
-			for (const place of places) place?.outcomes.forEach(({ to }, i) => often.set(to, (often.get(to) ?? 0) + (i ? 0.01 : 1)));
-			const outcomes = [...often].sort((a, b) => b[1] - a[1]).map(([to]) => to);
+/**
+ * Compares languages by the sound laws that lead to them from the same old one. Two of them are the more alike
+ * the more of the changes that at least one of them has are in both, also if the conditions differ.
+ */
+export function compareByLaws(languages: string[], changes: Change[], stages: Stage[] = []): Comparison {
+	const has = languages.map((_, i) => changes.map(({ laws }) => laws.some(({ seen }) => seen.has(i))));
+	const table = (of: (both: number, any: number) => number) =>
+		mirrored(has.map((own, a) => has.map((other, b) => (b < a ? of(own.filter((one, k) => one && other[k]).length, own.filter((one, k) => one || other[k]).length) : 0))));
+	return {
+		languages,
+		like: table((both, any) => (any ? Math.round((100 * both) / any) : NaN)),
+		common: table((both) => both),
+		features: changes.map(({ id, name, laws, examples }, k): Feature => {
+			const without = has.some((own) => !own[k]);
 			return {
 				name,
-				id: '',
-				outcomes: outcomes.map((word) => ({ id: '', word })),
-				cells: places.map((place) => place && { total: place.total, to: place.outcomes.map(({ to, count }) => [outcomes.indexOf(to), count]) }),
-				examples: [...shown]
-					.sort((a, b) => b[1] - a[1])
-					.slice(0, EXAMPLES)
-					.map(([id]) => ({ id, word: olds.get(id)!.word, gloss: glossOf(id) }))
+				id,
+				outcomes: [...laws.map(({ id, name }) => ({ id, word: name })), ...(without ? [NO_LAW] : [])],
+				cells: languages.map((_, i) => {
+					const law = laws.findIndex(({ seen }) => seen.has(i));
+					return law < 0 ? { outcome: laws.length, words: 0 } : { outcome: law, words: laws[law].seen.get(i)! };
+				}),
+				examples
 			};
-		});
-	return { languages: languages.map(({ id }) => id), ...likeSounds(placed.map(fatesOf)), features };
+		}),
+		stages
+	};
 }
 
 /** Compares languages by the old words that their words for the same meanings come from. The list of a
@@ -220,10 +143,11 @@ export function compareWords(meanings: { id: string; name: string; origins: OldW
 				name,
 				id,
 				outcomes: widespread.map((origin) => origins[origin - 1]),
-				cells: lists.map(({ [i]: origin }) => (origin ? { total: 1, to: [[widespread.indexOf(origin), 1]] } : null)),
+				cells: lists.map(({ [i]: origin }) => (origin ? { outcome: widespread.indexOf(origin), words: 1 } : null)),
 				examples: []
 			};
-		})
+		}),
+		stages: []
 	};
 }
 
@@ -285,16 +209,13 @@ function colour(hue: number, strength: number, cover: number): string {
 
 // ---- lines --------------------------------------------------------------------------
 
-/** What a language usually has: the most frequent, and others that are in every third old word. */
-export const usual = ({ total, to }: Cell): number[] => to.filter(([, words], i) => !i || 3 * words >= total).map(([outcome]) => outcome);
-
-/** What is usual in these languages, the most widespread first, each with the languages that have it. */
+/** What these languages have, the most widespread first, each with the languages that have it. */
 export function groupsOf({ cells }: Feature, languages: number[]): { outcome: number; languages: number[] }[] {
 	const groups = new Map<number, number[]>();
 	for (const language of languages) {
 		const cell = cells[language];
 		if (!cell) continue;
-		const [[outcome]] = cell.to;
+		const { outcome } = cell;
 		(groups.get(outcome) ?? groups.set(outcome, []).get(outcome)!).push(language);
 	}
 	return [...groups]
@@ -324,7 +245,7 @@ export function clearness(values: (number | null)[], neighbours: [number, number
 }
 
 /** What has clear lines comes first: neighbours mostly agree, any two languages often do not, and it is known
- *  of many. What is known of few languages is left out. */
+ *  of many. What is known of few languages is left out, and what all have alike. */
 export function clearest(
 	features: Feature[],
 	valuesOf: (feature: Feature) => (number | null)[] | null,
@@ -336,7 +257,7 @@ export function clearest(
 	});
 	const most = Math.max(0, ...found.map(({ lines }) => lines.known));
 	const clear = ({ lines: { known, near, any } }: { lines: Clearness }) => near * (near - any) * Math.sqrt(known);
-	return found.filter(({ lines }) => lines.known >= most / 3).sort((a, b) => clear(b) - clear(a));
+	return found.filter(({ lines: { known, any } }) => known >= most / 3 && any < 100).sort((a, b) => clear(b) - clear(a));
 }
 
 // ---- the file -----------------------------------------------------------------------
@@ -349,14 +270,13 @@ export interface PackedComparison {
 	common: number[];
 	/** a line for each feature */
 	names: string;
-	/** a line for each, or '' if they have none */
+	/** a line for each */
 	ids: string;
 	/** a line for each, with tabs between them */
 	outcomes: string;
 	outcomeIds: string;
-	/** For each feature: how many places after the one before a language stands in the list, how many words
-	 *  show something rare that is not listed, how many outcomes are listed, and these with their words. If
-	 *  every language has one thing alone: the step and the place of the outcome. */
+	/** For each feature and each language that it is known of: how many places after the one before the
+	 *  language stands in the list, the place of its outcome, and the number of words unless that is always 1. */
 	cells: number[][];
 	single: boolean;
 	/** places in the list of old words */
@@ -365,38 +285,38 @@ export interface PackedComparison {
 	oldIds: string;
 	oldWords: string;
 	oldGlosses: string;
+	stages: Stage[];
 }
 
-export function packComparison({ languages, like, common, features }: Comparison): PackedComparison {
+export function packComparison({ languages, like, common, features, stages }: Comparison): PackedComparison {
 	const below = (table: number[][]) => table.flatMap((row, a) => row.slice(0, a)).map((value) => (Number.isNaN(value) ? -1 : value));
 	const olds = new Map<string, OldWord>();
 	for (const { examples } of features) for (const old of examples) olds.set(old.id, old);
 	const place = new Map([...olds.keys()].map((id, i) => [id, i]));
-	const single = features.every(({ cells }) => cells.every((cell) => !cell || (cell.total === 1 && cell.to.length === 1)));
+	const single = features.every(({ cells }) => cells.every((cell) => !cell || cell.words === 1));
 	return {
 		languages,
 		like: below(like),
 		common: below(common),
 		names: features.map(({ name }) => name).join('\n'),
-		ids: features.some(({ id }) => id) ? features.map(({ id }) => id).join('\n') : '',
+		ids: features.map(({ id }) => id).join('\n'),
 		outcomes: features.map(({ outcomes }) => outcomes.map(({ word }) => word).join('\t')).join('\n'),
-		outcomeIds: features.some(({ id }) => id) ? features.map(({ outcomes }) => outcomes.map(({ id }) => id).join('\t')).join('\n') : '',
+		outcomeIds: features.map(({ outcomes }) => outcomes.map(({ id }) => id).join('\t')).join('\n'),
 		cells: features.map(({ cells }) => {
 			let last = -1;
 			return cells.flatMap((cell, i) => {
 				if (!cell) return [];
 				const step = i - last;
 				last = i;
-				if (single) return [step, cell.to[0][0]];
-				const listed = cell.to.reduce((sum, [, words]) => sum + words, 0);
-				return [step, cell.total - listed, cell.to.length, ...cell.to.flat()];
+				return [step, cell.outcome, ...(single ? [] : [cell.words])];
 			});
 		}),
 		single,
 		examples: features.map(({ examples }) => examples.map(({ id }) => place.get(id)!)),
 		oldIds: [...olds.keys()].join('\n'),
 		oldWords: [...olds.values()].map(({ word }) => word).join('\n'),
-		oldGlosses: [...olds.values()].map(({ gloss }) => gloss ?? '').join('\n')
+		oldGlosses: [...olds.values()].map(({ gloss }) => gloss ?? '').join('\n'),
+		stages
 	};
 }
 
@@ -413,26 +333,11 @@ export function unpackComparison(packed: PackedComparison): Comparison {
 	const features = !packed.names
 		? []
 		: lines(packed.names).map((name, i): Feature => {
-				const [words, of] = [outcomes[i].split('\t'), (outcomeIds[i] ?? '').split('\t')];
+				const [words, of] = [outcomes[i].split('\t'), outcomeIds[i].split('\t')];
 				const cells = languages.map((): Cell | null => null);
 				const values = packed.cells[i];
-				for (let k = 0, at = -1; k < values.length; ) {
-					at += values[k++];
-					if (single) {
-						cells[at] = { total: 1, to: [[values[k++], 1]] };
-						continue;
-					}
-					const [rest, count] = [values[k++], values[k++]];
-					const to = Array.from({ length: count }, (): [number, number] => [values[k++], values[k++]]);
-					cells[at] = { total: to.reduce((sum, [, words]) => sum + words, rest), to };
-				}
-				return {
-					name,
-					id: ids[i] ?? '',
-					outcomes: words.map((word, k) => ({ word, id: of[k] ?? '' })),
-					cells,
-					examples: (packed.examples[i] ?? []).map((place) => olds[place])
-				};
+				for (let k = 0, at = -1; k < values.length; ) cells[(at += values[k++])] = { outcome: values[k++], words: single ? 1 : values[k++] };
+				return { name, id: ids[i], outcomes: words.map((word, k) => ({ word, id: of[k] })), cells, examples: packed.examples[i].map((place) => olds[place]) };
 			});
-	return { languages, like: table(packed.like), common: table(packed.common), features };
+	return { languages, like: table(packed.like), common: table(packed.common), features, stages: packed.stages };
 }

@@ -9,7 +9,7 @@ import type { Action } from 'svelte/action';
  */
 export const floatingPanel: Action<HTMLElement, HTMLElement | null> = (node, anchor) => {
 	function place() {
-		if (!anchor) return;
+		if (!anchor?.isConnected) return; // what it stood beside may be gone by now
 		const edge = 8;
 		const gap = 5;
 		// Clear a constraint from the previous placement before measuring again. The component's own

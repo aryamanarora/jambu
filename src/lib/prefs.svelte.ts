@@ -2,7 +2,7 @@
  * prefs.svelte.ts — user preferences, persisted to localStorage.
  *
  * Currently: an ordered list of "favourites" (languages and/or clades) that the user pins so they
- * sort first on the entry and sound-correspondence pages. The list is a single ordered sequence
+ * sort first among the words on the page of a word. The list is a single ordered sequence
  * mixing both kinds; a language favourite also lifts its whole clade in clade-grouped views.
  */
 import { browser } from '$app/environment';

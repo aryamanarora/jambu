@@ -1,12 +1,13 @@
 /**
  * pair.ts — what the page of two languages shows: which of the two each other language is closer to,
- * which sounds of the one stand for which of the other, their words for the same meanings, and the old
- * words that both have. It is worked out in the browser from the words of the two languages
- * (language.ts) and two files that src/lib/server/meanings.ts writes.
+ * the sound laws that set them apart, their words for the same meanings, and the old words that both
+ * have. It is worked out in the browser from the words of the two languages (language.ts), two files
+ * that src/lib/server/meanings.ts writes, and the laws (laws/compared.ts).
  */
-import { glossKey, isVowel, letterOf, placedSounds, sortKey, type Lexicon, type LexiconWord, type OlderWord, type PlacedSound } from './language.ts';
+import { glossKey, letterOf, sortKey, type Lexicon, type LexiconWord, type OlderWord } from './language.ts';
+import type { LawOfTwo } from './laws/compared.ts';
+import type { Word } from './laws/language.ts';
 import { meaningName, type MeaningList } from './meaning.ts';
-import { segmentFeatures } from './phonology.ts';
 import { looseSpelling } from './spelling.ts';
 
 /** One thing for the first language and one for the second. */
@@ -190,140 +191,33 @@ export function sortShared(shared: Shared[], order: SharedOrder): Shared[] {
 	return [...shared].sort((a, b) => Number(!a.meaning) - Number(!b.meaning) || alphabetical(a.meaning, b.meaning) || byWord(a, b));
 }
 
-// ---- which sounds stand for each other ------------------------------------------------
+// ---- their sound laws -----------------------------------------------------------------
 
-/** A sound of an old word at one place: 0 at its start, 1 in the middle, 2 at the end. */
-export interface OldSound {
-	name: string;
-	at: number;
-	/** how many old words show this pair of sounds there, and how many have the sound there at all */
-	count: number;
-	total: number;
-}
-/** A sound of the first language that stands where the second one has another; '' if it has none. */
-export interface Correspondence {
-	sounds: Two<string>;
-	/** most of the old sounds are vowels */
-	vowel: boolean;
-	/** how many old words show it */
-	count: number;
-	/** the old sounds that both come from, the most frequent first */
-	from: OldSound[];
-	/** the rows of these old words, the best known first, each with the two words that show it in front */
+/** A law that one or both of the two languages have. */
+export interface PairLaw extends Omit<LawOfTwo, 'rows'> {
+	/** the rows of the old words on which it can be seen, each with the two words in front on which that is: first
+	 *  those that come out exactly in both languages, and of these the best known ones */
 	rows: Shared[];
 }
-export interface Correspondences {
-	/** how many old words are compared */
-	words: number;
-	/** of the old sounds that at least one of the two still has, the percentage that are the same in both */
-	same: number;
-	/** where they differ, the most frequent first */
-	differing: Correspondence[];
-}
-
-/** A vowel does not become n or v: an ending begins there. */
-const isEnding = ({ name, to }: PlacedSound) => isVowel(name) && to !== '' && segmentFeatures(to[0]).kind === 'C' && !/^r/.test(name.normalize('NFD'));
-
-/**
- * What stands for what in the words that both languages have from the same old ones, which are in the
- * same row. Of each old word the two are compared that are most alike, so that it counts once, whatever
- * is derived from it.
- */
-export function correspondences(lexicons: Two<Lexicon>, shared: Shared[], ids: Two<string>, living: Two<boolean>): Correspondences {
-	// one of the two can be the old language itself, with whose sounds those of the other are compared
-	const isOld = both(ids, (id, side) => lexicons[1 - side].old?.id === id);
-	const etymon = (word: LexiconWord, side: 0 | 1): string => (isOld[side] ? word.id : (word.sounds?.from.id ?? ''));
-	const seen = both(lexicons, ({ words }, side) => new Set(words.map((word) => etymon(word, side))));
-	const compared = both(lexicons, ({ words }, side) =>
-		words.filter((word) => {
-			const id = etymon(word, side);
-			return id && seen[1 - side].has(id) && !word.word.includes(' ');
-		})
-	);
-	const sounds = both(compared, (words, side) => placedSounds(words, living[side]));
-	const from = both(compared, (words, side) => {
-		const found = new Map<string, LexiconWord[]>();
-		for (const word of words) add(found, etymon(word, side), word);
-		return found;
-	});
-	const rows = both(lexicons, (_, side) => {
-		const found = new Map<LexiconWord, Shared[]>();
-		for (const row of shared) for (const word of row.words[side]) add(found, word, row);
-		return found;
-	});
-	const unchanged = (placed: PlacedSound[]) => placed.map((sound) => ({ ...sound, to: sound.name }));
-
-	/** in how many old words each old sound is, by its place */
-	const totals = new Map<string, number>();
-	interface Found {
-		sounds: Two<string>;
-		from: Map<string, OldSound>;
-		shown: { row: Shared; pair: Two<LexiconWord>; known: number }[];
-	}
-	const found = new Map<string, Found>();
-	let [words, all, same] = [0, 0, 0];
-	for (const [id, ours] of from[0]) {
-		let best: { row: Shared; pair: Two<LexiconWord>; placed: Two<PlacedSound[]>; alike: boolean; score: number } | null = null;
-		for (const a of ours)
-			for (const b of from[1].get(id) ?? []) {
-				const row = rows[0].get(a)?.find((row) => rows[1].get(b)?.includes(row));
-				if (!row) continue;
-				const own: Two<PlacedSound[] | undefined> = [sounds[0].get(a), sounds[1].get(b)];
-				const placed: Two<PlacedSound[]> = [
-					isOld[0] ? unchanged(own[1] ?? []) : (own[0] ?? []),
-					isOld[1] ? unchanged(own[0] ?? []) : (own[1] ?? [])
-				];
-				const length = Math.min(placed[0].length, placed[1].length);
-				if (!length || placed[0].some(({ name }, i) => i < length && name !== placed[1][i].name)) continue;
-				const kept = placed[0].filter(({ to }, i) => i < length && to === placed[1][i].to).length;
-				const alike = a.gloss !== '' && a.gloss === b.gloss;
-				const score = 4 * kept - a.word.length - b.word.length + Number(alike);
-				if (!best || score > best.score) best = { row, pair: [a, b], placed, alike, score };
-			}
-		if (!best) continue;
-		words++;
-		const { row, pair, placed, alike } = best;
-		const heirs = (pair[0].sounds ?? pair[1].sounds)!.from.heirs;
-		const shown = new Set<string>();
-		const isFirst = (what: string) => !shown.has(what) && !!shown.add(what);
-		for (let i = 0; i < Math.min(placed[0].length, placed[1].length); i++) {
-			const [{ name, at, to: a }, { to: b }] = [placed[0][i], placed[1][i]];
-			if (isEnding(placed[0][i]) || isEnding(placed[1][i])) break;
-			// a final vowel has mostly given way to an ending
-			if (at === 2 && isVowel(name)) continue;
-			const old = `${name}\n${at}`;
-			if (isFirst(old)) totals.set(old, (totals.get(old) ?? 0) + 1);
-			if (!a && !b) continue;
-			all++;
-			if (a === b) {
-				same++;
-				continue;
-			}
-			const key = `${a}\n${b}`;
-			const one = found.get(key) ?? found.set(key, { sounds: [a, b], from: new Map(), shown: [] }).get(key)!;
-			const source = one.from.get(old) ?? one.from.set(old, { name, at, count: 0, total: 0 }).get(old)!;
-			if (isFirst(`${old}\n${key}`)) source.count++;
-			if (isFirst(`: ${key}`)) one.shown.push({ row, pair, known: heirs * (alike ? 3 : 1) });
-		}
-	}
-	const differing = [...found.values()].map((one): Correspondence => {
-		const from = [...one.from].map(([key, source]) => ({ ...source, total: totals.get(key)! })).sort((a, b) => b.count - a.count);
-		const vowels = from.filter(({ name }) => isVowel(name)).reduce((sum, { count }) => sum + count, 0);
-		return {
-			sounds: one.sounds,
-			vowel: 2 * vowels > from.reduce((sum, { count }) => sum + count, 0),
-			count: one.shown.length,
-			from,
-			rows: one.shown
-				.sort((a, b) => b.known - a.known)
-				.map(({ row, pair }) => ({ ...row, words: both(row.words, (list, side) => [pair[side], ...list.filter((word) => word !== pair[side])]) }))
-		};
-	});
-	return {
-		words,
-		same: all ? Math.round((100 * same) / all) : 0,
-		differing: differing.sort((a, b) => b.count - a.count)
+const spellingsOf = ({ source, whole, form }: Word) => [source, whole ?? '', form].map((text) => text.normalize('NFC'));
+/** Lays the laws of the two languages beside the old words that both have. */
+export function pairLaws(shared: Shared[], laws: LawOfTwo[]): PairLaw[] {
+	const byOld = new Map(shared.map((row) => [row.old.id, row]));
+	const front = (words: LexiconWord[], tested: Word | null): LexiconWord[] => {
+		const spelled = tested ? spellingsOf(tested) : [];
+		const one = words.find(({ word }) => spelled.includes(word.normalize('NFC')));
+		return one && one !== words[0] ? [one, ...words.filter((word) => word !== one)] : words;
 	};
+	return laws.flatMap(({ rows, ...law }): PairLaw[] => {
+		const shown = rows.flatMap(({ old, words: tested, regular }) => {
+			const row = byOld.get(old.id);
+			if (!row) return [];
+			const words = both(row.words, (list, side) => front(list, tested[side]));
+			const alike = words[0][0].gloss !== '' && words[0][0].gloss === words[1][0].gloss;
+			return [{ row: { ...row, words }, known: (regular ? 1000 : 1) * (row.old.heirs + 1) * (alike ? 3 : 1) }];
+		});
+		return shown.length ? [{ ...law, rows: shown.sort((a, b) => b.known - a.known).map(({ row }) => row) }] : [];
+	});
 }
 
 // ---- the same meanings ----------------------------------------------------------------

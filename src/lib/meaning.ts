@@ -11,6 +11,10 @@ export const meaningName = (name: string): string =>
 const PROPER =
 	/\b(i|(mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|(sept|nov|dec)ember|october|christmas|buddha|orion|ursa major|jew|han chinese|americas)\b/g;
 
+/** The first of the meanings in a gloss, without what stands in brackets: a whole one can be as long as a page. */
+export const firstMeaning = (gloss: string): string =>
+	(gloss.replace(/\([^()]*\)|\[[^[\]]*\]/g, '').split(/[,;:]/).map((part) => part.replace(/^[\s*]+|\s+$/g, '')).find(Boolean) ?? '').slice(0, 60);
+
 /** An older word that words for this meaning come from. */
 export interface Origin {
 	/** public id of its entry; '' if it has none */

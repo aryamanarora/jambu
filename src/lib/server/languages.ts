@@ -15,22 +15,10 @@ import {
 	REL_BORROWED,
 	RELATION
 } from '$lib/dbCodec';
-import { oldLanguageOf } from '$lib/isoglosses';
-import {
-	BUILT,
-	ENOUGH_SOUNDS,
-	soundsOf,
-	UNLINKED,
-	unpackLexicon,
-	type Kind,
-	type LanguageDialect,
-	type LanguagePage,
-	type LanguageSource,
-	type LanguageText,
-	type PackedLexicon
-} from '$lib/language';
+import { BUILT, UNLINKED, type Kind, type LanguageDialect, type LanguagePage, type LanguageSource, type LanguageText, type PackedLexicon } from '$lib/language';
 import { closeness } from '$lib/pair';
-import { plainText } from '$lib/render';
+import { plainText, referenceLabel, referenceTitle } from '$lib/render';
+import { apartFrom } from '$lib/sourceNames';
 import type { Reference } from '$lib/types';
 import { getDb, getLanguageRow, idOf, languageList, once, references, words } from './db';
 import { everyday } from './meanings';
@@ -77,6 +65,7 @@ const TEXTS: [name: string, before: number, ...tags: string[]][] = [
 const IN_LEXICA = 'Sanskrit, only in lexica';
 const UNDATED = 'Sanskrit, undated';
 const RECONSTRUCTED = 'Reconstructed Indo-Aryan';
+const NO_OLD_FORM = 'Indo-Aryan, no old form known';
 const LOANS = [
 	'Loans from Indo-Aryan',
 	'Loans from Iranian, Arabic',
@@ -117,6 +106,8 @@ interface Older {
 	isLanguage: boolean;
 	/** the oldest texts that have it, if it is a Sanskrit word */
 	text: string | null;
+	/** it is a word of today at the head of an entry, because no old form is known */
+	modern: boolean;
 }
 export interface Source {
 	kind: string;
@@ -151,6 +142,7 @@ export const ancestry = () =>
 			return TEXTS.find(([, before]) => middle < before)![0];
 		}
 		const givingTag = tagsWith((tag) => (tag === 'loan-source' ? 1 : -1));
+		const modernTag = tagsWith((tag) => (tag === 'not-reconstructed' ? 1 : -1));
 		const loanTag = tagsWith((tag) => {
 			if (tag === 'loanword' || tag === 'borrowing') return '';
 			const name = /^(?:loan|borrowed):(.+)/.exec(tag)?.[1];
@@ -170,7 +162,8 @@ export const ancestry = () =>
 				word: word || (gloss ? `‘${oneLine(gloss)}’` : ''),
 				blank: !word,
 				isLanguage: givingTag(tags).length > 0,
-				text: language[rid] === sanskrit ? textOf(rid, tags) : null
+				text: language[rid] === sanskrit ? textOf(rid, tags) : null,
+				modern: modernTag(tags).length > 0
 			};
 			known.set(rid, found);
 			return found;
@@ -226,8 +219,8 @@ export const ancestry = () =>
 			}
 			if (!top) return { kind: built ? BUILT : UNLINKED, loan: false, from: 0, giver: '' };
 			if (!headword) return { kind: byRid.get(language[top])!.name, loan: false, from, giver: '' };
-			const { text, word } = older(headword);
-			return { kind: text ?? (word.startsWith('*') ? RECONSTRUCTED : UNDATED), loan: false, from, giver: '' };
+			const { text, word, modern } = older(headword);
+			return { kind: text ?? (modern ? NO_OLD_FORM : word.startsWith('*') ? RECONSTRUCTED : UNDATED), loan: false, from, giver: '' };
 		}
 		return { above, older, olderThan, sourceOf };
 	});
@@ -244,7 +237,6 @@ interface Collected {
 	dialects: LanguageDialect[];
 	texts: LanguageText[];
 	example: LanguagePage['example'];
-	old: LanguagePage['old'];
 	/** the words as the page fetches them */
 	file: Buffer;
 }
@@ -257,18 +249,12 @@ interface WordOfLanguage {
 	refs: Uint8Array | null;
 }
 
-const pairs = () =>
-	once(
-		'sound pairs',
-		() => new Map((getDb().prepare('SELECT id, etymon, reflex FROM align_pair').raw().all() as [number, string, string][]).map(([id, ...pair]) => [id, pair]))
-	);
-
 /** The page and the file with the words are written at different times, and ask for the same. */
 const collect = (id: string): Collected => once(`language ${id}`, () => collectAnew(id));
 
 function collectAnew(id: string): Collected {
 	const lang = ridOf(id);
-	const { language, flags, etymon, main, counts } = words();
+	const { language, flags, main, counts } = words();
 	const { older, olderThan, sourceOf } = ancestry();
 	const rows = (
 		getDb()
@@ -296,7 +282,7 @@ function collectAnew(id: string): Collected {
 		if (kind) kind.words++;
 		else byKind.set(name, { name, loan, words: 1 });
 	}
-	const first = [...TEXTS.map(([name]) => name), IN_LEXICA, UNDATED, RECONSTRUCTED];
+	const first = [...TEXTS.map(([name]) => name), IN_LEXICA, UNDATED, RECONSTRUCTED, NO_OLD_FORM];
 	const final = [...LOANS, BUILT, UNLINKED];
 	const placed = ({ name }: Kind) => (first.includes(name) ? first.indexOf(name) : final.includes(name) ? 200 + final.indexOf(name) : 100);
 	const kinds = [...byKind.values()].sort((a, b) => placed(a) - placed(b) || b.words - a.words);
@@ -315,32 +301,13 @@ function collectAnew(id: string): Collected {
 		list.rids.push(rid);
 		list.ids.push(rid ? idOf(rid) : '');
 		list.words.push(rid ? older(rid).word : '');
-		list.languages.push(nameOf(rid ? oldName(languages().get(language[rid])!) : String(key)));
+		const own = languages().get(language[rid])!;
+		list.languages.push(nameOf(!rid ? String(key) : older(rid).modern ? own.name : oldName(own)));
 		list.heirs.push(rid ? counts[rid] % COUNT_STEP : 0);
 		return list.ids.length - 1;
 	};
 	const olderPlaces = from.map(({ from, giver }) => (from || giver ? place(from || giver) + 1 : 0));
 
-	// the sounds, next to those of an old language
-	const segments = new Map(
-		getDb()
-			.prepare('SELECT rid, segs FROM alignment WHERE rid IN (SELECT value FROM json_each(?))')
-			.raw()
-			.all(JSON.stringify(rows.map(({ rid }) => rid))) as [number, Uint8Array][]
-	);
-	const inherited = rows.flatMap(({ rid }, i) => (segments.has(rid) && !from[i].loan && etymon[rid] ? [{ rid, i }] : []));
-	const wordsFrom = new Map<string, number>();
-	for (const { rid } of inherited) {
-		const { id } = languages().get(language[etymon[rid]])!;
-		wordsFrom.set(id, (wordsFrom.get(id) ?? 0) + 1);
-	}
-	const old = ridOf(oldLanguageOf(FAMILIES[familyOf(languages().get(lang)!.clade)].name, wordsFrom) ?? '');
-	const pairPlace = new Map<number, number>();
-	const compared = inherited.filter(({ rid }) => language[etymon[rid]] === old && old !== lang);
-	const comparedPairs = compared.map(({ rid }) =>
-		readVarints(segments.get(rid)).map((pair) => pairPlace.get(pair) ?? pairPlace.set(pair, pairPlace.size).get(pair)!)
-	);
-	const comparedWith = compared.map(({ rid }) => place(etymon[rid]));
 	// and what lies above them, by which the words of two languages find each other
 	const olderOlder: number[] = [];
 	for (let i = 0; i < list.rids.length; i++) {
@@ -386,20 +353,14 @@ function collectAnew(id: string): Collected {
 		olderLanguages: list.languages,
 		olderHeirs: list.heirs,
 		olderOlder,
-		languages: names,
-		old: compared.length ? { id: languages().get(old)!.id, name: oldName(languages().get(old)!) } : null,
-		pairs: [...pairPlace.keys()].flatMap((pair) => pairs().get(pair)!).join('\n'),
-		compared: steps(compared.map(({ i }) => i)),
-		comparedWith,
-		comparedPairs
+		languages: names
 	};
 	return {
 		kinds,
-		sources: cited.map(([ref, words]) => citation(references().get(ref)!, words)),
+		sources: toldApart(cited.map(([ref, words]) => citation(references().get(ref)!, words))),
 		dialects,
 		texts: textsOf(rows.map(({ rid }) => rid)),
 		example,
-		old: packed.old && soundsOf(unpackLexicon(packed).words, !timeOf(id)).length >= ENOUGH_SOUNDS ? packed.old : null,
 		file: deflateRawSync(JSON.stringify(packed), { level: 9 })
 	};
 }
@@ -416,6 +377,16 @@ const citation = ({ id, short, source, editor, ocr, lemma_count }: Reference, wo
 	lemma_count,
 	words
 });
+/** With what tells those apart that have the same name, if that is short. */
+function toldApart(sources: LanguageSource[]): LanguageSource[] {
+	const names = sources.map(referenceLabel);
+	const about = (source: LanguageSource) => ({ title: referenceTitle(source), language: '' });
+	return sources.map((source, i) => {
+		const others = sources.filter((_, j) => j !== i && names[j] === names[i]);
+		const apart = others.length ? apartFrom(others.map(about), about(source)) : '';
+		return apart && apart.length < 40 ? { ...source, apart } : source;
+	});
+}
 
 const listed = (lang: number): number[] =>
 	(getDb().prepare('SELECT data FROM lang_lex WHERE part BETWEEN ? AND ? ORDER BY part').pluck().all(lang * LIST_PART, (lang + 1) * LIST_PART - 1) as Uint8Array[]).flatMap(readDeltas);
@@ -453,8 +424,6 @@ function textsOf(rids: number[]): LanguageText[] {
 
 /** All words of a language, for /languages/…/words.bin. */
 export const languageWords = (id: string): Buffer | null => (ridOf(id) ? collect(id).file : null);
-/** The languages that show what became of enough sounds of this old one. */
-export const heirsWithSounds = (old: string): string[] => everyLanguage().flatMap(([id]) => (collect(id).old?.id === old ? [id] : []));
 
 // ---- other languages --------------------------------------------------------------
 
@@ -503,7 +472,7 @@ const heirs = () =>
 export function languagePage(id: string): LanguagePage | null {
 	const language = getLanguageRow(id);
 	if (!language) return null;
-	const { kinds, sources, dialects, texts, example, old } = collect(id);
+	const { kinds, sources, dialects, texts, example } = collect(id);
 	const list = everyLanguage();
 	const compared = closest(id);
 	const handedOn = heirs().get(ridOf(id));
@@ -525,7 +494,6 @@ export function languagePage(id: string): LanguagePage | null {
 		example,
 		compares,
 		values: ranked,
-		closest: ranked.slice(0, CLOSEST).map(([id, value]) => ({ id, name: names.get(id)!, value })),
-		old
+		closest: ranked.slice(0, CLOSEST).map(([id, value]) => ({ id, name: names.get(id)!, value }))
 	};
 }

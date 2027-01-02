@@ -1,11 +1,11 @@
 // The state of the lab: one family of languages with its laws as they stand now, the outcome for every
 // word of the chosen language, and the reasons for the exceptions. All work on the words is done in
-// slices of a few milliseconds, so that typing stays smooth.
+// slices of a few milliseconds (`sweep`), so that typing stays smooth.
 
-import { changesAsText, patch, type Keeper, type LawChange } from './changes.ts';
+import { changeOf, changesAsText, freeId, patch, today, type Keeper, type LawChange } from './changes.ts';
 import { family } from './classes.ts';
 import { diffs, slots, type Slots } from './explain.ts';
-import { Lab, equal, fits, type Result } from './lab.ts';
+import { Lab, equal, fits, sweep, type Result } from './lab.ts';
 import { bare, headword, newWord, setOf, wordStart, type Language, type Word } from './language.ts';
 import { applyLaw, lawsOf, oddOf, parseFile, parseLaw, run, writeLaw, type Family, type Law, type LawFile } from './laws.ts';
 import { Inventory, ID } from './segments.ts';
@@ -82,7 +82,6 @@ export function reveal(law: string) {
 	requestAnimationFrame(() => document.getElementById('law-' + law)?.scrollIntoView({ block: wide ? 'nearest' : 'start' }));
 }
 
-const pause = () => new Promise<void>((go) => setTimeout(go));
 const EMPTY: LawFile = { stages: [], langs: {}, laws: [], odd: [], spell: {}, books: {}, top: [] };
 export const NOFILTER: Filter = { status: '', law: '', how: 'changes', kind: '', change: '', q: '', field: 'any', fresh: false };
 
@@ -229,20 +228,6 @@ export class LabState {
 		return new Lab(info.make(info.id, info.name, this.fam), lawsOf(this.file, lang));
 	}
 
-	/** Works in slices of a few milliseconds; false if a newer job has taken over. */
-	private async sweep(n: number, mine: () => boolean, work: (i: number) => void): Promise<boolean> {
-		let until = performance.now() + 14;
-		for (let i = 0; i < n; i++) {
-			work(i);
-			if (performance.now() > until) {
-				await pause();
-				if (!mine()) return false;
-				until = performance.now() + 14;
-			}
-		}
-		return mine();
-	}
-
 	/** Runs the laws on every word, then looks into the exceptions. */
 	async test() {
 		if (this.gone) return;
@@ -255,7 +240,7 @@ export class LabState {
 		const rows: Row[] = new Array(words.length);
 		this.testing = true;
 		const old = new Map(this.rows.map((r) => [r.word, r]));
-		const done = await this.sweep(words.length, mine, (i) => {
+		const done = await sweep(words.length, mine, (i) => {
 			const r = lab.test(words[i]);
 			rows[i] = { word: words[i], r, forms: lab.forms(words[i], r), v: null };
 		});
@@ -282,8 +267,8 @@ export class LabState {
 		if (!mine()) return;
 		if (known?.length === rows.length) {
 			const at = new Map(rows.map((r, i) => [r, i]));
-			await this.sweep(open.length, mine, (i) => this.recall(open[i], known[at.get(open[i])!]));
-		} else await this.sweep(open.length, mine, (i) => {
+			await sweep(open.length, mine, (i) => this.recall(open[i], known[at.get(open[i])!]));
+		} else await sweep(open.length, mine, (i) => {
 			this.look(open[i], true);
 			if (i === fresh - 1 || performance.now() - last > 1200) {
 				last = performance.now();
@@ -328,7 +313,7 @@ export class LabState {
 		const rest = this.laws.slice(was ? k + 1 : k).filter((l) => l.id !== old);
 		const forms = new Map<string, number[]>();
 		const lab = this.lab!;
-		const ok = await this.sweep(this.rows.length, mine, (i) => {
+		const ok = await sweep(this.rows.length, mine, (i) => {
 			for (const r of lab.readings(this.rows[i].word)) if (!forms.has(r.basis.form)) forms.set(r.basis.form, run(first, this.inv.cut(r.basis.form), this.fam));
 		});
 		if (!ok) return null;
@@ -359,7 +344,7 @@ export class LabState {
 		const e: Effect = { gained: [], lost: [], done: false, touched: 0 };
 		const units = this.units();
 		let last = performance.now();
-		const ok = await this.sweep(units.length, mine, (i) => {
+		const ok = await sweep(units.length, mine, (i) => {
 			let good: Moved | null = null, near: Moved | null = null, touched = false;
 			for (const row of units[i]) for (const reading of lab.readings(row.word)) {
 				const o = outcome(reading.basis.form);
@@ -389,7 +374,7 @@ export class LabState {
 		const without = new Set<Row[]>();
 		const good = (unit: Row[], out: (form: string) => number[]) => unit.some((row) => lab.readings(row.word).some((r) => fits(out(r.basis.form), r.target, this.inv)));
 		const units = this.units();
-		if (!(await this.sweep(units.length, mine, (i) => {
+		if (!(await sweep(units.length, mine, (i) => {
 			const unit = units[i];
 			for (const row of unit) for (const r of lab.readings(row.word)) {
 				const f = r.basis.form;
@@ -408,7 +393,7 @@ export class LabState {
 		for (let k = 0; k <= set.length; k++) {
 			const rest = set.slice(k);
 			const here = new Map<string, number[]>();
-			if (!(await this.sweep(forms.length, mine, (i) => {
+			if (!(await sweep(forms.length, mine, (i) => {
 				const f = forms[i], c = cur.get(f)!;
 				const x = applyLaw(law, c, this.fam);
 				if (x !== c) {
@@ -450,11 +435,7 @@ export class LabState {
 	}
 	/** Keeps a law: in place of the one with the same id, or after another (`after`, '' for the first place). */
 	put(law: Law, after: string | null = null) {
-		const odd = law.kind !== undefined;
-		const was = this.list(odd, this.original).find((l) => l.id === law.id);
-		const at = after ?? this.changes[law.id]?.after ?? null;
-		if (was && at === null && writeLaw(was) === writeLaw(law)) return this.keep(law.id, null);
-		return this.keep(law.id, { id: law.id, text: writeLaw(law), after: at, odd, gone: false, date: today() });
+		return this.keep(law.id, changeOf(law, after ?? this.changes[law.id]?.after ?? null, this.original));
 	}
 	remove(law: Law) {
 		const odd = law.kind !== undefined;
@@ -506,11 +487,7 @@ export class LabState {
 		return this.list(c.odd, this.original).some((l) => l.id === id) ? 'changed' : 'new';
 	}
 	freeId(name: string) {
-		const base = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'law';
-		const taken = new Set([...this.file.laws, ...this.file.odd, ...this.original.laws, ...this.original.odd].map((l) => l.id));
-		let id = base;
-		for (let n = 2; taken.has(id); n++) id = base + '-' + n;
-		return id;
+		return freeId(name, [this.file, this.original]);
 	}
 
 	// ---- reasons -------------------------------------------------------------------------------
@@ -584,7 +561,7 @@ export class LabState {
 		for (const row of this.counted) if (row.r.ok) by.set(row.r.reading.basis.form, (by.get(row.r.reading.basis.form) ?? 0) + 1);
 		const forms = [...by];
 		const add = (law: Law, k: number) => n.set(law.id, (n.get(law.id) ?? 0) + k);
-		const ok = await this.sweep(forms.length, () => job === this.job, (i) => {
+		const ok = await sweep(forms.length, () => job === this.job, (i) => {
 			let cur = this.inv.cut(forms[i][0]);
 			for (let k = 0; k < s.laws.length; k++) {
 				const next = s.laws[k].off ? cur : applyLaw(s.laws[k], cur, this.fam);
@@ -698,5 +675,3 @@ export class LabState {
 		return bits;
 	}
 }
-
-export const today = () => new Date().toISOString().slice(0, 10);

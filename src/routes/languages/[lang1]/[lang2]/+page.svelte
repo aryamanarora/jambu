@@ -1,15 +1,15 @@
 <script lang="ts">
-	// Two languages: which of them their neighbours are closer to, where their sounds differ, what they
-	// call the same things, and their words of the same origin. While something is searched, the page
-	// shows what was found in the two lists and nothing else.
+	// Two languages: which of them their neighbours are closer to, the sound laws that set them apart,
+	// what they call the same things, and their words of the same origin. While something is searched,
+	// the page shows what was found in the two lists and nothing else.
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { addressedSearch } from '$lib/addressedSearch.svelte';
-	import { cladeTitle } from '$lib/branches';
+	import { cladeTitle, familyOf } from '$lib/branches';
 	import FieldSearch, { type Field } from '$lib/components/FieldSearch.svelte';
+	import PairLaws from '$lib/components/PairLaws.svelte';
 	import PairMap from '$lib/components/PairMap.svelte';
 	import PairMeanings from '$lib/components/PairMeanings.svelte';
-	import PairSounds from '$lib/components/PairSounds.svelte';
 	import PairWords from '$lib/components/PairWords.svelte';
 	import QueryError from '$lib/components/QueryError.svelte';
 	import { PairView, RELATIONS, type PairSearch } from '$lib/pairView.svelte';
@@ -70,7 +70,9 @@
 		return family && family === itsFamily ? `${one} and ${other}, both ${family}` : `${a} and ${b}`;
 	});
 	const found = $derived(view.words.found.length + view.meanings.found.length);
-	/** no table for a handful of words */
+	/** Languages of two families have only loans in common. */
+	const related = $derived(new Set(data.pair.map(([, , clade]) => familyOf(clade))).size === 1);
+	/** nor are there laws to be seen on a handful of words */
 	const COMPARED = 30;
 </script>
 
@@ -78,7 +80,7 @@
 	<title>{names.join(' and ')} — Jambu</title>
 	<meta
 		name="description"
-		content="{names.join(' and ')} compared: their words of the same origin and for the same meanings, where their sounds differ, and which of the two other languages are closer to."
+		content="{names.join(' and ')} compared: their words of the same origin and for the same meanings, the sound laws that only one of them has, and which of the two other languages are closer to."
 	/>
 </svelte:head>
 
@@ -107,7 +109,7 @@
 		{:else if !view.complete}
 			<p class="map-below waiting" aria-busy="true"><span class="muted">Fetching the words…</span></p>
 		{:else}
-			{#if !view.searching && (view.sounds?.words ?? 0) >= COMPARED}<PairSounds {view} {old} />{/if}
+			{#if !view.searching && related && view.shared.length >= COMPARED}<PairLaws {view} />{/if}
 			{#if view.meanings.found.length}<PairMeanings {view} />{/if}
 			{#if view.words.found.length || (view.searching && !found)}<PairWords {view} {old} />{/if}
 		{/if}
