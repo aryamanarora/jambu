@@ -32,6 +32,9 @@ export function headOf(e: Entry, spell: OldSpelling, read?: Record<string, strin
 	return old && { id: e.id, stem: false, star: e.word.startsWith('*'), ...old, source: same(e.word, old.form) ? '' : e.word, gloss: e.gloss.replace(/^[;,\s]+/, '') };
 }
 
+/** Whether an old word can show that the laws of its family hold. */
+export const independent = (e: Entry, { omit }: { omit?: string }) => !omit || !tagged(e, omit);
+
 const [byNumber, byLetter] = [{ numeric: true }, { ignorePunctuation: true }].map((how) => new Intl.Collator('en', how));
 const numbered = (h: Head) => !h.id.startsWith('f_');
 /** Old words as their dictionary numbers them, Turner's or the DEDR, and by the alphabet where they have no number. */

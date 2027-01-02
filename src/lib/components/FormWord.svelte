@@ -19,9 +19,7 @@
 <span class="word-text" class:ocr-word={parsedByOcr}>{@html renderedWord}</span>{#if parsedByOcr}<span
 		class="ocr-badge"
 		role="img"
-		aria-label={explanation}
-		title={explanation}
-		data-tooltip={explanation}>OCR</span
+		title={explanation}>OCR</span
 	>{/if}
 
 <style>
@@ -41,7 +39,7 @@
 		cursor: help;
 	}
 	.ocr-badge::after {
-		content: attr(data-tooltip);
+		content: attr(title);
 		position: absolute;
 		z-index: 1200;
 		left: 50%;

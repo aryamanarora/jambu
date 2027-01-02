@@ -27,6 +27,9 @@ const VOWELS: Record<string, [string, string]> = {
 	ɤ: ['mid', 'back'], ɘ: ['mid', 'central'], ʏ: ['high', 'front'], ẹ: ['mid', 'front'], ọ: ['mid', 'back'], V: ['any', 'any']
 };
 
+/** Kashmiri: short vowels written above the line, and ü, which elsewhere is a u that stands apart from the vowel before it. */
+const RAISED: typeof VOWELS = { ᵃ: ['low', 'central'], ⁱ: ['high', 'front'], ᵘ: ['high', 'back'], 'ᵘ\u0308': ['high', 'central'], ü: ['high', 'central'] };
+
 type Con = [Feat['kind'], string, boolean];
 const CONS: Record<string, Con> = {
 	k: ['stop', 'velar', false], g: ['stop', 'velar', true], ɡ: ['stop', 'velar', true], ŋ: ['nasal', 'velar', true],
@@ -65,6 +68,8 @@ export type SoundOptions = {
 	diphthongs?: string[];
 	/** A long vowel is two vowels, because the accent can stand on either: ā̂ is á a, ā̌ is a á. */
 	halves?: boolean;
+	/** A small raised vowel is a sound of its own, and ü another vowel than u: Kashmiri gurᵘ, kürᵘ̈. */
+	raised?: boolean;
 };
 
 export class Inventory {
@@ -74,10 +79,12 @@ export class Inventory {
 	plain: number[] = [0]; // the same sound without aspiration
 	diph: Set<string>;
 	halves: boolean;
+	raised: boolean;
 	over: Record<string, Partial<Feat>>;
 	constructor(opts: SoundOptions & { over?: Record<string, Partial<Feat>> } = {}) {
 		this.diph = new Set(opts.diphthongs ?? []);
 		this.halves = !!opts.halves;
+		this.raised = !!opts.raised;
 		this.over = opts.over ?? {};
 	}
 	id(name: string): number {
@@ -119,8 +126,9 @@ export class Inventory {
 			const base = d.replace(/[\u0329\u0325\u0303\u0304\u0301\u0300]/g, '').normalize('NFC');
 			if ('rlmnṛḷ'.includes(base)) return { ...f, v: true, syl: true, kind: 'vowel', place: CONS[base]?.[1] ?? '', voiced: true, long, nas, height: 'syllabic', back: '' };
 		}
-		if (VOWELS[bare] ?? VOWELS[bare[0]]) {
-			const [h, b] = VOWELS[bare] ?? VOWELS[bare[0]];
+		const vowel = (this.raised ? RAISED[bare] : undefined) ?? VOWELS[bare] ?? VOWELS[bare[0]];
+		if (vowel) {
+			const [h, b] = vowel;
 			return { ...f, v: true, kind: 'vowel', voiced: true, long, nas, height: h, back: b };
 		}
 		const c = CONS[letter] ?? CONS[bare] ?? CONS[d[0]];
@@ -140,11 +148,11 @@ export class Inventory {
 			seg += base;
 			let acc = false;
 			let hiatus = false;
-			while (i < s.length && (MARK.test(s[i]) || POST.test(s[i]))) {
+			while (i < s.length && (MARK.test(s[i]) || (POST.test(s[i]) && !(this.raised && RAISED[s[i]])))) {
 				const m = s[i++];
 				const onVowel = VBASE.has(base) || seg.includes('\u0329') || seg.includes('\u0325') || (('rl'.includes(base) && (s[i] === '\u0329' || s[i] === '\u0325')));
 				if ((m === '\u0301' || m === '\u0300') && onVowel) acc = true;
-				else if (m === '\u0308') hiatus = true;
+				else if (m === '\u0308' && !(this.raised && !this.feats[(out.at(-1) ?? 0) & ID].v)) hiatus = true;
 				else seg += m;
 			}
 			// ring below may come after the accent mark

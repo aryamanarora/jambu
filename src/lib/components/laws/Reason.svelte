@@ -4,7 +4,7 @@
 	import { today } from '$lib/laws/changes';
 	import type { LabState, Row } from '$lib/laws/labState.svelte';
 	import { headword } from '$lib/laws/language';
-	import { KINDS, author, kindNames, reasons } from '$lib/laws/verdict';
+	import { KINDS, author, inBrackets, kindNames, reasons } from '$lib/laws/verdict';
 
 	let { lab, row }: { lab: LabState; row: Row } = $props();
 
@@ -53,7 +53,7 @@
 			<button type="button" class="plain" onclick={edit}>Change</button>
 			{#if own}<button type="button" class="plain" onclick={() => lab.note(row.word.id, null)}>Remove</button>{/if}
 		{:else if found?.kind}
-			<span class="muted">{#if general}Reason for the words from <span class="word-text">{headword(row.word.head)}</span>{:else}Reason found by the lab{/if}:</span> {kindNames(found.kind)}: {reasons(found, lab.inv).join('; ')}{#if general}{' '}<span class="faint">(suggested by {author(general.by)})</span>{:else if found.older && !found.older.also.from}{' '}<span class="faint">(no text has this form, but several languages agree on it)</span>{/if}
+			<span class="muted">{#if general}Reason for the words from <span class="word-text">{headword(row.word.head)}</span>{:else}Reason found by the lab{/if}:</span> {kindNames(found.kind)}: {reasons(found, lab.inv).join('; ')}{#if general}{' '}<span class="faint">(suggested by {author(general.by)})</span>{:else if found.older && !found.older.also.from}{' '}<span class="faint">({found.older.also.about?.attested ? inBrackets(found.older.also.about.attested) : 'no text has this form, but several languages agree on it'})</span>{/if}
 			<button type="button" class="plain" onclick={edit}>Write another reason</button>
 		{:else}
 			<span class="muted">Unexplained{#if found}: <span class="word-text">{reasons(found, lab.inv).join('; ')}</span>{/if}</span>

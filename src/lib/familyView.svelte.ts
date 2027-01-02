@@ -19,7 +19,7 @@ export interface Spot {
 	words: FamilyWord[];
 }
 /** What the sound laws make of a word, or what the chosen one did to it. Each has its colour, whatever there is most of. */
-const BY_LAWS: Record<Status | Effect, number> = { regular: 0, known: 2, open: 5, changed: 0, against: 2 };
+const BY_LAWS: Record<Status | Effect, number> = { regular: 0, other: 1, known: 2, open: 5, changed: 0, against: 2 };
 /** A meaning, or what the sound laws say. */
 export type Value = Sense | keyof typeof BY_LAWS;
 

@@ -31,7 +31,7 @@ import { lawsOf, oddOf, parseFile } from '../src/lib/laws/laws.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
-import { headOf, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
+import { headOf, independent, inOrder, languageOf, merge, wordOf } from '../src/lib/laws/testWords.ts';
 import { account, olderIn, packVerdict } from '../src/lib/laws/verdict.ts';
 
 /** Laws ready to run, and what is wrong with them. */
@@ -104,7 +104,8 @@ async function main(laws, site, out) {
 	const given = new Map(csv(files.get('exceptions.csv') ?? '').map((x) => [x.Form_ID, reason(x)]));
 	const old = new Map(csv(files.get('old-forms.csv') ?? '').map((x) => [x.Form_ID, { form: x.Old_Form, name: x.Name }]));
 	// and about old words, for all later ones: a reason for the exceptions, and another form on which several languages agree
-	const entries = new Map(csv(files.get('entries.csv') ?? '').map((x) => [x.Entry, { ...(x.Kind && { given: reason(x) }), ...(x.Old_Form && { old: { form: x.Old_Form, name: '' } }) }]));
+	const about = (x) => ({ stage: x.Stage ?? '', change: x.Change ?? '', attested: x.Attested ?? '', by: x.By });
+	const entries = new Map(csv(files.get('entries.csv') ?? '').map((x) => [x.Entry, { ...(x.Kind && { given: reason(x) }), ...(x.Old_Form && { old: { form: x.Old_Form, name: '', about: about(x) } }) }]));
 	const dictionary = await openDictionary(site);
 	const unused = new Map([['exceptions.csv', new Set(given.keys())], ['old-forms.csv', new Set(old.keys())], ['entries.csv', new Set(entries.keys())]]);
 	const index = {};
@@ -249,6 +250,7 @@ async function openDictionary(path) {
 				const { rowid, name } = languages.get(old) ?? {};
 				for (const r of wordsWhere('c.lang_rid = ?').iterate(rowid ?? null)) {
 					const e = entry(r);
+					if (!independent(e, info)) continue;
 					let head = headOf(e, info.spell, read?.get(e.id));
 					if (head) unread.delete(e.id);
 					else if (info.branches && e.word.startsWith('*') && waysToRead(e.word, []).length) open.set((head = headOf(e, () => ({ form: '' }))), []);

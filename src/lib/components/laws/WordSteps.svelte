@@ -1,7 +1,7 @@
 <script lang="ts">
 	// How the sound laws lead to one word, in a line: agní > aggi > āgi > āg ✓, and unfolded with the laws.
 	import { changedBy, reasonOf, type Column } from '$lib/laws/derive';
-	import { newWord } from '$lib/laws/language';
+	import { newWord, stageOf } from '$lib/laws/language';
 	import type { Tested } from '$lib/laws/wordLab.svelte';
 	import Steps from './Steps.svelte';
 
@@ -13,7 +13,7 @@
 	};
 	const spell = ({ lab }: Column) => (form: number[]) => lab.lang.fam.inv.spell(form);
 	/** The forms after one another, each once: the spelling of a step can stay the same. */
-	const forms = (column: Column) => [...new Set([column.form, ...changedBy(column).map((law) => spell(column)(column.steps.get(law)!))])];
+	const forms = (column: Column) => [...new Set([column.form, ...changedBy(column).map((law) => spell(column)(column.steps.get(law)!))])].map((form, i) => (!i && column.also && !column.also.about?.attested ? '*' + form : form));
 </script>
 
 {#each tested as one (one.column.lang)}
@@ -23,7 +23,7 @@
 			{#if tested.length > 1}<span class="muted">{column.name}</span>{' '}{/if}<span class="word-text">{forms(column).join(' > ')}</span>
 			{#if word.forms[0].ok}<span class="ok">✓</span>{:else if word.r.ok}<span class="muted">and</span> <span class="word-text">{newWord(word.word)}</span>{'\u00a0'}<span class="ok">✓</span>{:else}<span class="muted">{reasonOf(column, word, part.file)}</span>{/if}
 		</summary>
-		<Steps ways={column.beside ? [column, column.beside] : [column]} laws={laws(one)} from="{part.from}{column.label ? ', ' + column.label : ''}" spell={spell(column)} />
+		<Steps ways={column.beside ? [column, column.beside] : [column]} laws={laws(one)} from="{stageOf(column.also) ?? part.from}{column.label ? ', ' + column.label : ''}" spell={spell(column)} />
 	</details>
 {/each}
 

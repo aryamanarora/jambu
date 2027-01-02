@@ -9,7 +9,7 @@ import { MUNDA, MUNDA_PAIRS } from './munda.ts';
 import { oldIndoAryan } from './spellings.ts';
 import type { OldSpelling } from './testWords.ts';
 
-export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
+export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves' | 'raised' | 'signs' | 'keys' | 'example' | 'once' | 'roots' | 'remark' | 'how' | 'languages'> & {
 	/** the language of the old words in the dictionary, and how they are written for the laws */
 	old: string;
 	spell: OldSpelling;
@@ -23,6 +23,8 @@ export type FamilyInfo = Pick<LabSource, 'id' | 'from' | 'diphthongs' | 'halves'
 	through?: string[];
 	/** what the dictionary has as a variant of an inherited word is tested too, because the word of another dialect stands there */
 	variants?: boolean;
+	/** the tag of old words that were worked out with these same laws: they cannot show that the laws hold, so only their own pages run them */
+	omit?: string;
 };
 
 /** The endings of persons, tenses, participles and infinitives in the texts of older Hindi, Awadhi and Braj. */
@@ -42,23 +44,43 @@ const TEXT: Modern = {
 	// gaṁvāra has a nasal vowel, and newer books leave out the last a
 	letters: [[/^v/, 'b'], [/(?<=[aāiīuūeo])ḍ(?!ḍ)/gu, 'ṛ'], [/ṁ(?=[nmṇ])/gu, ''], [/ṁ/gu, '\u0303'], [/(?<![aāiīuūeo\u0303])$/u, 'a']]
 };
+/**
+ * Shina is written in many ways. Its books and lists mark the length of a vowel by different habits, and a last -u and -o,
+ * y and v between two vowels, j and ź, ẓ and ʣ̣ are one sound each, heard differently from place to place.
+ * At the end of a word a voiced sound is spoken without voice, and some write that.
+ */
+const SHINA: [RegExp, string][] = [
+	[/[\u032F\u0325\u032Dʔʸʷʳᵉⁱᵘˣ]/gu, ''], [/[ʌə]/g, 'a'], [/[ɪɨ]/g, 'i'], [/ʊ/g, 'u'], [/[ɛæ]/g, 'e'], [/ɔ/g, 'o'], [/[āâǎ]/g, 'a'], [/[êě]/g, 'e'], [/[îǐ]/g, 'i'], [/[ôǒ]/g, 'o'], [/[ûǔ]/g, 'u'], [/[\u0304\u0302\u030C]/g, ''], [/[ẵẫ]/g, 'ã'], [/[ễ]/g, 'ẽ'], [/[ỗ]/g, 'õ'], [/έ/g, 'e'], [/r\u0303/g, 'r'],
+	[/(?<=[aeiou]\u0303?)ʰ$/u, ''], [/^ʰ/, 'h'], [/([aeiou])\1/g, '$1'], [/x/g, 'kʰ'], [/ɣ/g, 'g'], [/f/g, 'pʰ'], [/q/g, 'k'],
+	[/ʣ\u0323/g, 'ẓ'], [/ʣ/g, 'z'], [/ź/g, 'j'], [/gv(?=[ie])/g, 'gu'], [/(?<=[aeiouãẽĩõũ])[yv](?=[aeiouãẽĩõũ])/gu, ''],
+	[/b$/, 'p'], [/d$/, 't'], [/ḍ$/, 'ṭ'], [/g$/, 'k'], [/z$/, 's'], [/ẓ$/, 'ṣ'], [/j$/, 'ś'], [/(?<=[aeiouãẽĩõũ].*)u$/u, 'o']
+];
+
+/** Khowar: the length of a vowel is not written, or by habit; r before a stop is heard as h, x or hr; ʦ̣h stands for ʦ̣ʰ, and ś for ṣ before ṭ and k; ŋ at the end is written with and without its stop. */
+const KHOWAR: [RegExp, string][] = [
+	[/[¹²³ᵘ\u030C\u0306]|\(h\)/gu, ''], [/[ʌəāǎ]/g, 'a'], [/[ɛæεέEÉě]/g, 'e'], [/[ɪⁱǐ]/g, 'i'], [/[ʊǔü]/g, 'u'], [/[ɔǒ]/g, 'o'], [/\u0304/g, ''], [/q/g, 'k'], [/ð/g, 'd'],
+	[/(?<=[aeiou])(?:hr?|x)(?=[tṭʦc])/gu, 'r'], [/(?<=[ʦc]\u0323?)h/gu, 'ʰ'], [/\u0303?n(?=[kg])/g, 'ŋ'], [/\u0303?[nṇ](?=[ṭḍ])/g, 'ṇ'], [/\u0303n/g, 'n'], [/ŋ[kg]$/, 'ŋ'], [/ś(?=[ṭk])/g, 'ṣ'], [/f/g, 'v'], [/x$/, 'ɣ'], [/(?<=[aeo])u$/u, 'v']
+];
+
 export const INDO_ARYAN: FamilyInfo = {
 	id: 'indo-aryan',
 	from: 'Old Indo-Aryan',
 	old: 'Indo-Aryan',
 	same: ['Sk', 'BHSk'],
 	spell: oldIndoAryan,
+	omit: 'jambu-reconstruction',
 	diphthongs: ['ai', 'au'],
+	raised: true,
 	keys: ['ʰ', 'ṭ', 'ḍ', 'ṇ', 'ñ', 'ŋ', 'ś', 'ṣ', 'ḣ', 'ṁ', 'r̩', 'ṛ', 'ā', 'ī', 'ū', 'ē', 'ō', 'ã'],
 	example: 'hasta',
 	how: [
-		'Test words are all words that the dictionary marks as inherited from an Old Indo-Aryan word. Loans are left out.',
+		'Test words are all words that the dictionary marks as inherited from an Old Indo-Aryan word. Loans are left out, and so are the words whose old form Jambu worked out with these same laws.',
 		'The dictionary gives a headword, but the word itself often continues it with a suffix: Hindi *gʰoṛā* goes back to *gʰōṭaka*, not to *gʰōṭa*. The ending of the attested word decides which one it is tested from, and each word says so.',
 		'The laws run on a verb in the 3rd person singular, the form in which the dictionary gives the old one: *cálati* becomes Hindi *cale*. The modern dictionaries give the infinitive, *calnā*, from which that form follows. The infinitive stands beside it and goes back to a noun made from the verb, *calnā* to *calanaka* and Gujarati *calvũ* to *calitavyakam*. A verb counts as regular if one of the two comes out right, because the other often follows it by analogy: Hindi *pūcʰnā* has the long vowel of *pūcʰe*.',
 		'Participles, gerunds and old infinitives are tested with their own endings, and where no rule can find the old form, as for Pali *katvā* from *kr̩tvā*, the data names it.',
 		'The words of Old Hindi, Old Awadhi and Braj stand as the texts have them, in any case, person and tense. A noun is compared as it is in the nominative, and a verb in the 3rd person singular.',
 		'Dictionaries give a Sinhala noun with an ending that came in later, *gama* ‘village’, and the laws lead to the word without it, *gam*. All verbs of Sinhala and Dhivehi have taken over the endings of those in *-ati*, so only the stem shows the old verb. One in *-enavā* or *-enī* goes back to the old passive.',
-		'A word that does not come out right from the headword of the dictionary is also tried from the Pali and Prakrit words of the same entry: Hindi *pāhan* ‘stone’ is regular from Prakrit *pāhaṇa* beside *pāṣāṇá*. Where at least three languages agree on an older form that no text has, it is tried as well: *alasī* beside *atasī* ‘flax’. The word stays an exception, because the other form is irregular itself.',
+		'A word that does not come out right from the headword of the dictionary is also tried from the Pali and Prakrit words of the same entry: Hindi *pāhan* ‘stone’ is regular from Prakrit *pāhaṇa* beside *pāṣāṇá*. Where several languages have words that the headword does not give, and one other form gives them, that form is tried as well: *viggaṭatē* beside *vigʰaṭatē* for Hindi *bigaṛnā*, Punjabi *vigaṛnā* and Nepali *bigranu*. The page of the old word shows these words in a table of their own. They stay exceptions, because the other form is irregular itself.',
 		'Sounds that the spelling leaves open are not compared: a *y* or *v* that only fills the gap between two vowels, the length of *i* and *u* in Kholosi, Gujarati, Nepali, Maithili, Middle and modern Bengali, Assamese and Odia, *ś* and *ṣ* beside *s* in Nepali, both kinds of Bengali and Odia, in the older languages a nasal consonant beside a nasal vowel before a stop, and in Punjabi, Old Punjabi, Lahnda and Saraiki *n* beside *ṇ* after a consonant and a double beside a single consonant before another one. The dictionary of Saraiki writes most double consonants as single ones, so they are read alike there.',
 		'Some sources write a language by its letters and others by its sounds, and all of them are read in one way: Assamese with *s*, *z* and *x* also where a source has *c*, *j* and *ś*, and Lahnda with plain stops, *b* for a *ɓ* that is spoken with the breath drawn in.'
 	],
@@ -88,6 +110,9 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'MB', name: 'Middle Bengali', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<!ā)a$|(?<=[āeo])$/, alike: true, quantity: false, nasals: true, worn: { e: ['iā', 'ā'], o: ['uā', 'ā'] }, letters: [[/ĭ/g, 'i'], [/ŭ/g, 'u'], [/\u0306/g, ''], [/[śṣ]/g, 's'], [/ṇ(?![ṭḍ])/g, 'n'], [/^y(?=\S)/g, 'j']] }) },
 		{ id: 'A', name: 'Assamese', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ib[aā]$/, noun: 'itavya', last: /(?<=ib)a$/, stem: true, quantity: false, letters: [[/cʰ?/g, 's'], [/jʰ?/g, 'z'], [/[śṣ]/g, 'x'], [/ṛʰ?/g, 'r'], [/ṇ/g, 'n'], [/ɔ/g, 'a']] }) },
 		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, noun: 'itavyaka', quantity: false, letters: [[/[śṣ]/g, 's']] }) },
+		{ id: 'K', name: 'Kashmiri', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /un$/, noun: 'anaḣ', cases: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya'], ['āyai', 'dative in -āyai'], ['ī', 'feminine in -ī'], ['inī', 'feminine in -inī'], ['ē', 'locative in -ē'], ['ika', '-ika-']], mid: true, raised: true, letters: [[/\u0306/g, ''], [/[ᵋᵊᵒᵉᶺ]/gu, 'ᵃ'], [/ɨ/g, 'ü'], [/ʣ/g, 'z']] }) },
+		{ id: 'Sh', name: 'Shina', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)y?o(?:iki|k|n|no|eno)$/, alike: true, quantity: false, nasals: true, level: { passive: /ijo(?:iki|k|n|no|eno)$/, cause: /(?!)/ }, oblique: [['illaka', 'participle in -illa-ka-']], letters: SHINA }) },
+		{ id: 'Kho', name: 'Khowar', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)i?k$/, noun: 'ikka', alike: true, quantity: false, level: { passive: /(?!)/, cause: /(?<=.)ei?k$/, kept: true }, letters: KHOWAR }) },
 		{ id: 'Si', name: 'Sinhala', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[aāiīuūeēoōæǣ][^aāiīuūeēoōæǣ]+)[aieāēōǣæ]?navā$|navā$/, noun: 'ana', last: /avā$/, mid: true, level: { passive: /enavā$/, cause: /(?<=[aāiīuūeēoōæǣ].*[^aāiīuūeēoōæǣ])a?v(?=[aieāēōǣæ]?navā$)|(?<=([^aāiīuūeēoōæǣ]))\1(?=a?navā$)/ }, bare: [/[aā]$/, /(?:y|v)[aā]$/, /a[yv][aā]$/, /(?<=[eēoō])[yv]$/, /(?<=([^aāiīuūeēoōæǣ]))\1[aā]$/, /(?<=[iī](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))i$|(?<=[uū](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))u$/], letters: [[/(?<=\S)-(?=\S)/g, ''], [/\u0306/g, '']] }) },
 		{ id: 'Md', name: 'Dhivehi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=n)n[aā]n[iī]?$|(?<=[aāeēiīoōuū].*)(?:[aāeē]n[iī]?|un)$|(?<=^[^aāeēiīoōuū]+[aāeēiīoōuū])n[iī]?$/, noun: 'ana', alike: true, mid: true, level: { passive: /(?<=[aāeēiīoōuū].*)[eē]n[iī]?$/, cause: /(?<=[aāeēiīoōuū].*)uv?(?=[aāeē]n[iī]?$)|(?<=([^aāeēiīoōuūn]))\1(?=[aāeē]n[iī]?$)/ }, letters: [[/(?<=\S)-(?=\S)/g, ''], [/r\u0306/g, 'ṣ'], [/\u030a/g, ''], [/(?<=[aou])t$/, 'i'], [/m$/, 'n']] }) }
 	]
