@@ -103,6 +103,21 @@ const pashai = (id: string, name: string, dialect: LanguageInfo['dialect'], more
 	id, name, dialect, make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)em$|y[aā]m$/, third: true, quantity: false, oblique: [['akka', '-akka-'], ['ikka', '-ikka-']], letters: PASHAI, ...more })
 });
 
+/**
+ * Kalasha: the length of a vowel tells no words apart. A vowel with a dot is spoken with the tip of the tongue turned back; it took in
+ * an older ṇ, ṭ or ḍ and is read as a vowel with ṛ after it, as Birir still has it and Morgenstierne writes it: pẹ̃, pr̆ẽ 'hand'. A last u after another vowel is v.
+ */
+const KALASHA: [RegExp, string, RegExp?][] = [
+	[/[\u0301\u0300\u0302\u0308\u030C\u0304ᵘᵊˢᵃᵉⁱ]/gu, ''], [/tsh/g, 'c'], [/sh/g, 'ś'], [/[āǎâæǣǽʌəə̄]/gu, 'a'], [/[īǐî]/g, 'i'], [/[ūǔûü]/g, 'u'], [/[ɛεέêě]/g, 'e'], [/[ɔôǒò]/g, 'o'], [/\u0304/g, ''],
+	[/[rʳ]\u0306/gu, 'ṛ'], [/(?<=[^aeiouạẹịọụ\u0303\u0323])ị(?=k$)/u, 'i'], [/ạ/g, 'a\u0323'], [/ẹ/g, 'e\u0323'], [/ị/g, 'i\u0323'], [/ọ/g, 'o\u0323'], [/ụ/g, 'u\u0323'], [/\u0323(?=\u0303?[ṣẓ]|\u0303?ʦ\u0323)(?<=[aeiou]\u0323)/gu, ''],
+	[/([aeiou])\u0303?([aeiou])\u0323\u0303/gu, '$1\u0303ṛ$2'], [/([aeiou]\u0303?)([aeiou])\u0323/gu, '$1ṛ$2'], [/([aeiou])\u0323(\u0303?)/gu, '$1$2ṛ'],
+	[/^([^aeiouãẽĩõũ\u0303]+)ṛ([aeiouãẽĩõũ]\u0303?)ṛ?/u, '$1$2ṛ'], [/(?<=[aeiouãẽĩõũ]\u0303?ṛ[aeiouãẽĩõũ]\u0303?)ṛ/gu, ''], [/ḷ/g, 'l'], [/([kgtdpb])r[hʰ]/gu, '$1ʰr'], [/([kgcjṭḍtdpbʦ]\u0323?)h/gu, '$1ʰ'], [/(?<=[rlmn])ʰ/gu, 'h'], [/q/g, 'k'], [/ʣ/g, 'z'], [/([aeiou])\1/g, '$1'],
+	[/n(?=[kg])/g, 'ŋ'], [/n(?=[cjź])/g, 'ñ'], [/n(?=[ṭḍ])/g, 'ṇ'], [/ṇ(?![ṭḍ])/gu, 'n'], [/(?<=[^aeiouãẽĩõũ\u0303-])y(?=[aeiouãẽĩõũ])/gu, 'i'], [/(?<=[ae])[uo]$|(?<=[io])u$/u, 'v'], [/ʰ$/, '']
+];
+const kalasha = (id: string, name: string, dialect: LanguageInfo['dialect']): LanguageInfo => ({
+	id, name, dialect, make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)[ie]?k$/, noun: 'ikka', alike: true, quantity: false, level: { passive: /(?!)/, cause: /(?!)/, aya: /(?<=.)ek$/ }, oblique: [['āmi', '1st person in -āmi'], ['ayāmi', '1st person in -ayāmi'], ['akka', '-akka-'], ['ikka', '-ikka-'], ['iyakka', '-iyakka-'], ['alakka', '-alakka-'], ['assa', 'genitive in -assa']], letters: KALASHA })
+});
+
 export const INDO_ARYAN: FamilyInfo = {
 	id: 'indo-aryan',
 	groups: {
@@ -112,7 +127,7 @@ export const INDO_ARYAN: FamilyInfo = {
 		Western: ['G', 'OG', 'OMarw', 'M', 'OM', 'Ko'],
 		Pahari: ['Garh', 'Ku', 'N', 'jaun', 'kiuth', 'ktg', 'kc', 'bhal', 'bhad', 'WPah'],
 		Eastern: ['Bhoj', 'Mth', 'Bi', 'B', 'MB', 'A', 'Or'],
-		Dardic: ['K', 'Sh', 'Phal', 'Sv', 'Kalk', 'Mai', 'Kho'],
+		Dardic: ['K', 'Sh', 'Phal', 'Sv', 'Kalk', 'Mai', 'Kho', 'Kal', 'urt'],
 		Pashai: [...PASHAI_DIALECTS.map(([id]) => id), 'Pas'],
 		Insular: ['Si', 'Md']
 	},
@@ -185,6 +200,8 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'Kalk', name: 'Kalkoti', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)[uū]n$/, accent: true, flat: /decker/, oblique: [['illaka', 'participle in -illa-ka-']], letters: [[/ʦ̣/g, 'c', /hindukush/], [/ʣ̣/g, 'j', /hindukush/], [/ǣ|ɛ̄/g, 'e'], [/[æɛə]/g, 'a'], [/(?<=\S)-(?=\S)/g, ''], ...PALULA] }) },
 		{ id: 'Mai', name: 'Indus Kohistani', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)ãv$/, noun: 'ana', alike: true, level: { passive: /(?!)/, cause: /(?!)/ }, quantity: false, oblique: [['ikā\u0301', '-ikā\u0301-'], ['akī', '-akī-'], ['akī\u0301', '-akī\u0301-']], marks: [[/ī(\u0303?)[\u0302\u030C](\u0303?)$/u, 'i$1$2y']], letters: KOHISTANI }) },
 		{ id: 'Kho', name: 'Khowar', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)i?k$/, noun: 'ikka', alike: true, quantity: false, level: { passive: /(?!)/, cause: /(?<=.)ei?k$/, kept: true }, letters: KHOWAR }) },
+		kalasha('urt', 'Kalasha: Urtsun', { of: 'Kal', codes: ['urt', 'SSNP-chitral-URK'] }),
+		kalasha('Kal', 'Kalasha: Bumburet, Rambur and Birir', { of: 'Kal', codes: ['urt', 'SSNP-chitral-URK'], others: true }),
 		...PASHAI_DIALECTS.map(([id, name, more = []]) => pashai(id, `Pashai: ${name}`, { of: 'Pas', codes: [id, ...more] }, id === 'deg' ? { verb: /(?<=.)[ie]k$/, third: false, noun: 'ikka', alike: true, level: { passive: /(?!)/, cause: /(?!)/ } } : {})),
 		pashai('Pas', 'Pashai: other dialects', { of: 'Pas', codes: PASHAI_DIALECTS.flatMap(([id, , more = []]) => [id, ...more]), others: true }),
 		{ id: 'Si', name: 'Sinhala', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[aāiīuūeēoōæǣ][^aāiīuūeēoōæǣ]+)[aieāēōǣæ]?navā$|navā$/, noun: 'ana', last: /avā$/, mid: true, level: { passive: /enavā$/, cause: /(?<=[aāiīuūeēoōæǣ].*[^aāiīuūeēoōæǣ])a?v(?=[aieāēōǣæ]?navā$)|(?<=([^aāiīuūeēoōæǣ]))\1(?=a?navā$)/ }, bare: [/[aā]$/, /(?:y|v)[aā]$/, /a[yv][aā]$/, /(?<=[eēoō])[yv]$/, /(?<=([^aāiīuūeēoōæǣ]))\1[aā]$/, /(?<=[iī](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))i$|(?<=[uū](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))u$/], letters: [[/(?<=\S)-(?=\S)/g, ''], [/\u0306/g, '']] }) },
