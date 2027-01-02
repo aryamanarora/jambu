@@ -19,6 +19,14 @@
 		/** the text that it is from, where `name` does not say it */
 		cited?: string;
 	}
+
+	/** The years in which something was written. */
+	export const years = (from: number, to: number): string => {
+		const year = (n: number) => (n < 0 ? `${-n} BCE` : n < 1000 ? `${n} CE` : String(n));
+		if (from === to) return year(from);
+		if (to < 0) return `${-from}–${-to} BCE`;
+		return from < 0 ? `${year(from)}–${year(to)}` : `${from}–${to}${from < 1000 ? ' CE' : ''}`;
+	};
 </script>
 
 <script lang="ts">
@@ -58,10 +66,6 @@
 	const aside = $derived(head && room >= 4 * COLUMN ? COLUMN : 0);
 	const width = $derived(head && room > PHONE ? room : Math.max(NARROWEST, room));
 	const x = $derived((year: number) => aside + 1 + ((year - start) / (END - start)) * (width - aside - 2));
-	const years = (from: number, to: number) => {
-		const year = (n: number) => (n < 0 ? `${-n} BCE` : n < 1000 ? `${n} CE` : String(n));
-		return from === to ? year(from) : from < 0 && to < 0 ? `${-from}–${-to} BCE` : `${year(from)}–${year(to)}`;
-	};
 	const short = (gloss = '') => (gloss.length > 34 ? `${gloss.slice(0, 32).trimEnd()}…` : gloss);
 	const count = (words = 0) => words.toLocaleString('en');
 
