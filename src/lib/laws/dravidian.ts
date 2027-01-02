@@ -44,7 +44,10 @@ function stem(word: string, lang: string): string {
 export function dravidianRoot(word: string, lang: string): Root | null {
 	// a nasal vowel loses its mark, ñ keeps it; the accent is length in Malto and says nothing elsewhere
 	let f = nfd(stem(word, lang)).replace(/([aeiouɨəɛɔøʉʌEAOIU\u0304\u0301\u0300\u0323\u0308\u0306]+)\u0303/gu, '$1');
-	f = lang === 'Malto' ? f.replace(/\u0301/g, '\u0304').replace(/tʰ/g, 'd') : f.replace(/[\u0301\u0300]/g, '');
+	const plain = (x: string) => x.replace(/[\u0301\u0300]/g, '');
+	if (lang === 'Malto') f = f.replace(/\u0301/g, '\u0304').replace(/tʰ/g, 'd');
+	else if (lang === 'Toda') f = f.split(/s[\u0301\u030C]/u).map(plain).join('ś'); // the stroke of ś is no accent there
+	else f = plain(f);
 	f = nfc(f).replace(/ń/g, 'ñ').replace(/ζ|z\u0321/gu, 'z');
 	if (lang === 'Konda') f = f.replace(/R/g, 'ṟʱ');
 	let s = sounds(f.replace(/ʰ/g, '').replace(/ʱ/g, 'ʰ')).map((x) => (x === 'ṉ' ? 'n' : x));
@@ -53,8 +56,7 @@ export function dravidianRoot(word: string, lang: string): Root | null {
 
 	const at = s.findIndex(isVowel);
 	if (at < 0) return null;
-	let first = s.slice(0, at);
-	if (first.join('') === 'h') first = lang === 'Kannada' ? ['p'] : lang === 'Gondi' ? ['s'] : first; // h comes from them there
+	const first = s.slice(0, at).filter((x, k, all) => !k || x !== all[k - 1]); // Kuwi vvah- is vah-
 	const vowel = ({ E: 'e', ɛ: 'e', ạ: 'a', ɔ: 'o' } as Record<string, string>)[s[at]] ?? s[at];
 	let rest = s.slice(at + 1);
 	// kai is kay, and kauḷ- is kavḷ-
@@ -99,8 +101,10 @@ export function dravidianRoot(word: string, lang: string): Root | null {
 export const CLEAR = ['Tamil', 'Malayalam', 'Kannada', 'Telugu'];
 /** What a suffix can begin with, and what a root consonant and such a suffix can become together. */
 const SUFFIX = 'k kk g x ɣ p pp b v f y t tt d δ θ n m c s h ŋk ŋg nt nd mp mb j'.split(' ');
-const JOINT = 'kk cc tt pp ṭṭ gg jj dd bb ḍḍ ŋk ŋg ñc ñj ṇṭ ṇḍ nt nd mp mb'.split(' ');
+const JOINT = 'kk cc tt pp ṭṭ ṟṟ gg jj dd bb ḍḍ ŋk ŋg ñc ñj ṇṭ ṇḍ nt nd nṟ mp mb'.split(' ');
 const SONORANT = 'r l ḷ ẓ ṯ ṭ y n ṇ v m'.split(' ');
+/** The vowel of almost the same height, which a vowel can turn into when it runs together with the next one. */
+const NEAR: Record<string, string> = { i: 'e', e: 'i', u: 'o', o: 'u' };
 
 export class Dravidian extends Language {
 	roots = true;
@@ -113,8 +117,8 @@ export class Dravidian extends Language {
 	/** The old root with every vowel that may have followed it: its own in a word that still shows it. */
 	readings(w: Word): Reading[] {
 		const target = this.cut(w.form), { root, next } = w.head;
-		const own = dravidianRoot(w.whole!, this.id)!.next;
-		const vowels = !next?.length ? [''] : own === '?' ? next : CLEAR.includes(this.id) ? [own] : [...new Set([...next, own])];
+		const { next: own, moved } = dravidianRoot(w.whole!, this.id)!; // in rēyi 'night' the vowel after the liquid is the one of the suffix
+		const vowels = !next?.length ? [''] : own === '?' || moved ? next : CLEAR.includes(this.id) ? [own] : [...new Set([...next, own])];
 		return vowels.map((v) => ({ basis: { form: root + v, label: '' }, target, verb: false, sure: true }));
 	}
 	/** Which part of the root a suffix has changed, or that nothing speaks for this root. */
@@ -124,14 +128,20 @@ export class Dravidian extends Language {
 			const at = s.findIndex((x) => this.fam.inv.feats[x & ID].v), say = (a: number, b?: number) => this.fam.inv.spell(s.slice(a, b));
 			return { first: say(0, at), vowel: say(at, at + 1), last: say(at + 1) };
 		};
-		const is = parts(target), { root, next } = w.head, open = !next?.length;
+		const is = parts(target), root = w.head.root!, open = !w.head.next?.length;
+		/** Does the word begin with what the laws make of this old beginning? */
+		const begins = (old: string) => { const o = parts(outcome(old)); return o.first === is.first && o.vowel === is.vowel; };
 		if (!moved) {
-			const begins = ['', 'a', 'ay', 'i', 'u'].slice(0, open ? 1 : 5).some((v) => { const o = parts(outcome(root + v)); return o.first === is.first && o.vowel === is.vowel; });
-			if (begins) {
-				if (open && isLong(is.vowel) && SUFFIX.includes(is.last)) return ['affix', 'the consonant belongs to a suffix, the root ends in its vowel'];
+			if (['', 'a', 'ay', 'i', 'u'].slice(0, open ? 1 : 5).some((v) => begins(root + v))) {
+				if (open && SUFFIX.includes(is.last)) return ['affix', 'the consonant belongs to a suffix, the root ends in its vowel'];
 				if (joined) return ['affix', 'the root consonant stands before the consonant of a suffix, which can change it'];
-				if (SONORANT.includes(root!.match(/[^aiueoāīūēō]*$/u)![0]) && (JOINT.includes(is.last) || (SINGLE.has(this.id) && 'kctpṭ'.includes(is.last) && is.last))) return ['affix', 'the root consonant is lost before the consonant of a suffix'];
+				const single = (SINGLE.has(this.id) || isLong(is.vowel)) && is.last && 'kctpṭ'.includes(is.last);
+				if (SONORANT.includes(root.match(/[^aiueoāīūēō]*$/u)![0]) && (JOINT.includes(is.last) || single)) return ['affix', 'the root consonant is lost before the consonant of a suffix'];
 			}
+			// *tok-al is tōl and *kay-a kē-: the long vowel is made of two, and what follows belongs to the suffix
+			const [, first, v] = root.match(/^(.*?)([aiueo])[yvkc]$/u) ?? [];
+			const near = v === 'a' ? (root.endsWith('y') ? 'e' : 'a') : NEAR[v];
+			if (v && !open && isLong(is.vowel) && [v, near].some((x) => begins(first + nfc(x + '\u0304')))) return ['sporadic', 'the vowels on both sides of *y*, *v*, *k* or *c* have become one long vowel'];
 		}
 		const by = parts(out);
 		if (+(by.first !== is.first) + +(by.vowel !== is.vowel) + +(by.last !== is.last) > 1) return ['etymology', 'probably, as more than one part of the root differs'];

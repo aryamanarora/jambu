@@ -18,7 +18,7 @@ import { family } from '../src/lib/laws/classes.ts';
 import { pieces } from '../src/lib/laws/cited.ts';
 import { byChange, changesOf } from '../src/lib/laws/compared.ts';
 import { columnsOf, inLines, outcomesOf, sideBySide } from '../src/lib/laws/derive.ts';
-import { dravidianRoot } from '../src/lib/laws/dravidian.ts';
+import { DRAVIDIAN, Dravidian, dravidianRoot } from '../src/lib/laws/dravidian.ts';
 import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { path, placeOf, slots } from '../src/lib/laws/explain.ts';
 import { fromFiles, tell } from '../src/lib/laws/files.ts';
@@ -662,7 +662,7 @@ test('a Dravidian word is cut to its root, and to the vowel after it', () => {
 		['Tamil', 'kuṟai (-v-, -nt-)', 'kuṟ', 'ay'],
 		['Tamil', 'kāṭu', 'kāṭ', ''], // this u only helps to speak
 		['Tamil', 'nañju', 'nañj', ''],
-		['Kannada', 'hāl', 'pāl', ''],
+		['Kannada', 'hāl', 'hāl', ''],
 		['Kannada', 'aṁṭu', 'aṇṭ', ''],
 		['Kannada', 'aṁgal', 'aŋg', 'a'],
 		['Kannada', 'eṁb', 'emb', ''],
@@ -671,11 +671,28 @@ test('a Dravidian word is cut to its root, and to the vowel after it', () => {
 		['Telugu', 'koḍku', 'koḍ', '', 'joined'],
 		['Kota', 'kayṛ', 'kaṛ', 'i'], // the vowel after the root is heard before its last consonant
 		['Toda', 'oz̡', 'oz', ''], // the hook only marks where the tongue stands
+		['Toda', 'áśky', 'aś', '', 'joined'], // an accent, and a letter of its own
+		['Kuwi', 'vvahali', 'vah', 'a'],
 		['Malto', 'ṭónḍ', 'ṭōṇḍ', ''],
 		['Kurux', 'xaṛnā', 'xaṛ', ''] // -nā is how the dictionary cites a verb
 	])
 		assert.deepEqual(dravidianRoot(word, lang), { form: root, next, moved: more === 'moved', joined: more === 'joined' }, `${lang} ${word}`);
 	assert.equal(dravidianRoot('-', 'Tamil'), null);
+});
+
+test('what a suffix has done to a Dravidian root is a reason', () => {
+	const lang = new Dravidian('Tamil', 'Tamil', family(new Inventory(DRAVIDIAN)));
+	const why = (root, next, whole) => {
+		const form = lang.spell(whole);
+		return lang.because({ whole, form, head: { root, next } }, lang.cut(root), lang.cut(form), (old) => lang.cut(old))?.[1];
+	};
+	assert.match(why('pa', [], 'pattu'), /the root ends in its vowel/);
+	assert.match(why('koṯ', ['a'], 'koṟṟavaṉ'), /is lost before the consonant of a suffix/);
+	assert.match(why('ēṯ', ['u'], 'ēppu'), /is lost before the consonant of a suffix/);
+	assert.match(why('tok', ['a'], 'tōl'), /have become one long vowel/);
+	assert.match(why('key', ['a'], 'kīppu'), /have become one long vowel/, 'or one of almost the same height');
+	assert.match(why('kay', ['a'], 'kēl'), /have become one long vowel/);
+	assert.match(why('kav', ['a'], 'kēl'), /more than one part of the root differs/);
 });
 
 test('Munda words from all sources stand in one spelling', () => {
