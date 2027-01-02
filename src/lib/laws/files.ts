@@ -29,11 +29,11 @@ const text = (x: string | number | undefined) => String(x ?? '');
 /** What the data says about a single word, or about an old word and all its later ones. */
 export type Said = Pick<Word, 'given' | 'old'>;
 /** Adds that to an old word: a reason for the exceptions among its later words, and another form that some of them continue. */
-export const tell = (head: Head, { given, old }: Said = {}): Head => Object.assign(head, given && { given }, old && { also: [...(head.also ?? []), { form: old.form, from: '' }] });
-const said = ({ given: n, old }: Said): Row => [n?.kind ?? '', n?.note ?? '', n?.by ?? '', n?.date ?? '', old?.form ?? '', old?.name ?? ''];
-const readSaid = ([kind, why, by, date, form, name]: Row): Said => ({
+export const tell = (head: Head, { given, old }: Said = {}): Head => Object.assign(head, given && { given }, old && { also: [...(head.also ?? []), { form: old.form, from: '', ...(old.about && { about: old.about }) }] });
+const said = ({ given: n, old }: Said): Row => [n?.kind ?? '', n?.note ?? '', n?.by ?? '', n?.date ?? '', old?.form ?? '', old?.name ?? '', ...(old?.about ? [old.about.stage, old.about.change, old.about.attested, old.about.by] : [])];
+const readSaid = ([kind, why, by, date, form, name, stage, change, attested, whose]: Row): Said => ({
 	...(kind || why ? { given: { kind: text(kind), note: text(why), by: text(by), date: text(date) } } : {}),
-	...(form ? { old: { form: text(form), name: text(name) } } : {})
+	...(form ? { old: { form: text(form), name: text(name), ...(whose ? { about: { stage: text(stage), change: text(change), attested: text(attested), by: text(whose) } } : {}) } } : {})
 });
 /** Where only roots are compared, the vowels that may follow the root stand with an old word. */
 function readHead([id, form, source, gloss, stem, star, after, from, also]: Row, roots?: boolean): Head {

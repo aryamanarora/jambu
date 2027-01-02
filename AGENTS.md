@@ -153,7 +153,9 @@ add up what something new takes on all pages of its kind.
 - An exception is also tried from the Pali and Prakrit words of its entry (`addOlder` in `lab.ts`). It stays an
   exception, and the page names the form from which it is regular. `entries.csv` in that folder, which the data may
   lack, says more about an old word, for all that became of it: another form of it, on which several languages agree
-  (*cʰappara* beside *cʰattvará*), or a reason for the exceptions among its later words.
+  (*cʰappara* beside *cʰattvará*), or a reason for the exceptions among its later words. On the page of the old word
+  the words that only this form gives have a table of their own (`columnsByForm` in `derive.ts`, `Forms.svelte`) and a
+  colour of their own on the map. Counts take them for exceptions everywhere.
 - `account` in `verdict.ts` chooses the reason of an exception, the smallest first. With enough recurring exceptions
   any word could be explained from any other, so `node scripts/check_reasons.mjs static/laws indo-aryan H B` counts
   how often that happens: of Hindi and Bengali words that are two sounds off, 80 in 100 have a reason from their own

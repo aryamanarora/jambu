@@ -45,10 +45,12 @@ export type Head = {
 };
 /**
  * Another form of an old word from which later words are regular: one that an older language has (`from`: Prakrit
- * pomma beside pádma), or, with an empty `from`, one that no text has, but on which several languages agree
- * (*alasī beside atasī: Hindi alsī, Marathi aḷśī, Nepali alas).
+ * pomma beside pádma), or, with an empty `from`, the one that the data gives because several languages agree on it
+ * (*viggaṭatē beside vigʰaṭatē: Hindi bigaṛnā, Panjabi vigaṛnā, Nepali bigranu).
  */
-export type Also = { form: string; from: string };
+export type Also = { form: string; from: string; about?: About };
+/** What the data says about such a form: whether it is Old or Middle Indo-Aryan, what is other in it, which text or dictionary has it, if any, and who gave it. */
+export type About = { stage: string; change: string; attested: string; by: string };
 export type Word = {
 	id: string;
 	head: Head;
@@ -61,13 +63,15 @@ export type Word = {
 	crossed?: boolean; // the dictionary says that it is mixed with another word
 	given?: Note; // the reason for an exception that comes with the data
 	/** The form of the old word that this one continues and no rule could find, and what it is: kr̥tvā, gerund, for karṓti. */
-	old?: { form: string; name: string };
+	old?: { form: string; name: string; about?: About };
 };
 
 /** An old word as the laws read it, written for a reader. */
 export const oldWord = (h: Head, form = h.form) => (h.star ? '*' : '') + form;
-/** The other form of an old word, as a sentence names it: Prakrit pomma, *alasī. */
-export const alsoWord = ({ form, from }: Also) => (from ? from + ' ' : '*') + form;
+/** The other form of an old word, as a sentence names it: Prakrit pomma, *viggaṭatē, and alasī, which a text has. */
+export const alsoWord = ({ form, from, about }: Also) => (from ? from + ' ' : about?.attested ? '' : '*') + form;
+/** Old or Middle Indo-Aryan, where the data says it of such a form. */
+export const stageOf = (also?: Also): string | undefined => ({ OIA: 'Old Indo-Aryan', MIA: 'Middle Indo-Aryan' })[also?.about?.stage ?? ''];
 /** The same as a headword: where the laws read only its root, or read a compound such as *kon-taŋ without the hyphen, it stands as in the dictionary. */
 export const headword = (h: Head) => ((h.root !== undefined || /^\*[^-]+-[^-]/.test(h.source)) && h.source) || oldWord(h);
 /** What an old word is known by, whichever of its forms a later word goes back to. */

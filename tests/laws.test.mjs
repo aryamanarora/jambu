@@ -23,7 +23,7 @@ import { waysToRead } from '../src/lib/laws/oldDravidian.ts';
 import { placeOf, slots } from '../src/lib/laws/explain.ts';
 import { fromFiles, tell } from '../src/lib/laws/files.ts';
 import { Lab, addOlder } from '../src/lib/laws/lab.ts';
-import { MiddleIndoAryan, NewIndoAryan, PlainLanguage, headword, oldWord, wordStart } from '../src/lib/laws/language.ts';
+import { MiddleIndoAryan, NewIndoAryan, PlainLanguage, alsoWord, headword, oldWord, stageOf, wordStart } from '../src/lib/laws/language.ts';
 import { lawsOf, oddOf, parseFile, parseLaw, run, writeLaw } from '../src/lib/laws/laws.ts';
 import { inLaws, plain } from '../src/lib/laws/bodoGaro.ts';
 import { mundaSpellings } from '../src/lib/laws/munda.ts';
@@ -860,8 +860,9 @@ table('sound_laws/exceptions.csv', ['Form_ID', 'Law', 'Kind', 'Note', 'By', 'Dat
 	[{ Form_ID: 'h_lamp', Law: 'p-v', Kind: 'loan', Note: 'learned, "dīpa"', By: 'claude-opus-5-6', Date: '2026-12-31' }, { Form_ID: 'h_loan', Kind: 'loan', By: 'claude-opus-5-6', Date: '2026-12-31' }]);
 table('sound_laws/old-forms.csv', ['Form_ID', 'Old_Form', 'Name', 'By', 'Date'],
 	[{ Form_ID: 'pk_thrown', Old_Form: 'ásta-', Name: 'past participle', By: 'claude-opus-5-6', Date: '2027-01-01' }]);
-table('sound_laws/entries.csv', ['Entry', 'Old_Form', 'Kind', 'Note', 'By', 'Date'],
-	[['1', 'ginda'], ['2', '', 'analogy', 'numbers influence each other'], ['3', 'ḍīpa'], ['99', '', 'expressive', 'imitates a sound']].map(([Entry, Old_Form, Kind, Note]) => ({ Entry, Old_Form, Kind, Note, By: 'claude-opus-5-6', Date: '2027-01-01' })));
+table('sound_laws/entries.csv', ['Entry', 'Old_Form', 'Stage', 'Change', 'Attested', 'Kind', 'Note', 'By', 'Date'],
+	[{ Entry: '1', Old_Form: 'ginda' }, { Entry: '2', Kind: 'analogy', Note: 'numbers influence each other' }, { Entry: '3', Old_Form: 'ḍīpa', Stage: 'MIA', Change: 'ḍ for d' }, { Entry: '99', Kind: 'expressive', Note: 'imitates a sound' }]
+		.map((row) => ({ ...row, By: 'claude-opus-5-6', Date: '2027-01-01' })));
 
 const command = (program, ...args) => execFileSync(program, args, { stdio: 'pipe', encoding: 'utf8' });
 const script = (name) => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
@@ -921,7 +922,7 @@ test('an exception comes with the law that it does not follow, or with the other
 		['h_lamp', ['p is kept in words from Sanskrit']],
 		['h_lamp2', ['regular from *ḍīpa']]
 	]);
-	assert.deepEqual((await source.heads()).map((h) => [h.id, h.also, h.given?.note]), [
+	assert.deepEqual((await source.heads()).map((h) => [h.id, h.also?.map(({ form, from }) => ({ form, from })), h.given?.note]), [
 		['1', [{ form: 'ginda', from: '' }], undefined],
 		['2', [{ form: 'sattʰa', from: 'Prakrit' }], 'numbers influence each other'],
 		['3', [{ form: 'ḍīpa', from: '' }], undefined], // the regular Prakrit word is not kept, because no word needs it
@@ -1037,7 +1038,9 @@ test('a word’s own page says the same as the page of laws', async () => {
 	assert.equal(none.length, 0);
 	assert.deepEqual(hand.words.map(({ info }) => info.name), ['Pali', 'Hindi-Urdu']);
 	const why = ({ file, fam }, { lang, lab }, { word, r }) => (r.ok ? null : reasons(account(lab, slots(lab.laws, oddOf(file, lang), file.laws), word, r), fam.inv).join('; '));
-	const shown = (part) => part.cols.flatMap((c) => c.words.map((x) => [c.lang, x.word.id, x.word.form, part.fam.inv.spell(x.r.out), x.r.ok, x.word.ref, x.word.given?.kind ?? '', why(part, c, x)])).sort();
+	// a word that stands under another form of the old word is an exception there
+	const fromHeadword = (part, { also, lab }, x) => (also ? { word: { ...x.word, head: part.head }, r: lab.test({ ...x.word, head: part.head }) } : x);
+	const shown = (part) => part.cols.flatMap((c) => c.words.map((one) => fromHeadword(part, c, one)).map((x) => [c.lang, x.word.id, x.word.form, part.fam.inv.spell(x.r.out), x.r.ok, x.word.ref, x.word.given?.kind ?? '', why(part, c, x)])).sort();
 	const listed = (await Promise.all(
 		[['indo-aryan', 'Pa'], ['indo-aryan', 'Pk'], ['indo-aryan', 'H'], ['dravidian', 'Tamil'], ['dravidian', 'Telugu'], ['munda', 'sa'], ['munda', 'ho'], ['munda', 'kh'], ['indo-iranian', 'Indo-Aryan'], ['indo-iranian', 'PIr'],
 			['sora-gorum', 'PSG-so'], ['sora-gorum', 'PSG-go'], ['bodo-garo', 'garobd2012-a-gajni'], ['bodo-garo', 'garobd2012-l-bharatpur'],
@@ -1075,17 +1078,30 @@ test('each word of a page shows by its colour what the laws make of it, or what 
 	assert.deepEqual((await queries.wordLab('1')).parts[0].only((record) => record === 'h_hand2').flatMap(({ words }) => words.map(({ word }) => word.id)), ['h_hand'], 'a record that another one stands for');
 });
 
+test('the words that only the other form of an old word gives stand under that form', async () => {
+	const queries = await site(), lab = await queries.wordLab('3'), [part] = lab.parts;
+	const under = (also) => part.cols.filter((c) => !c.also === !also).flatMap((c) => c.words.map(({ word, r }) => [c.lang, word.form, c.form, r.ok]));
+	assert.deepEqual(under(false), [['Pk', 'dīva', 'dīpa', true], ['H', 'dīp', 'dīpa', false]]);
+	assert.deepEqual(under(true), [['H', 'ḍīv', 'ḍīpa', true]]);
+	const { also, words: [{ word: { head } }] } = part.cols.find((c) => c.also);
+	assert.deepEqual([also.about, stageOf(also)], [{ stage: 'MIA', change: 'ḍ for d', attested: '', by: 'claude-opus-5-6' }, 'Middle Indo-Aryan'], 'with what the data says about it');
+	assert.deepEqual([alsoWord(also), oldWord(head)], ['*ḍīpa', '*ḍīpa']);
+	assert.deepEqual([also, { ...also, about: { ...also.about, attested: 'Prakrit ḍīva (Sheth p. 1)' } }, { form: 'ḍīva', from: 'Prakrit' }].map(alsoWord), ['*ḍīpa', 'ḍīpa', 'Prakrit ḍīva'], 'the asterisk is for what no text has');
+	assert.deepEqual([lab.note, lab.other, ...['pk_lamp', 'h_lamp', 'h_lamp2'].map(lab.status.bind(lab))], ['1 of 3 words regular, 1 more from *ḍīpa', '*ḍīpa', 'regular', 'known', 'other']);
+	assert.deepEqual((await queries.wordLab('1')).other, '', 'not if no word goes back to it');
+});
+
 test('a law that somebody tries runs on the words of the page at once', async () => {
 	const queries = await site(), lab = await queries.wordLab('3'), [part] = lab.parts;
 	const law = (id) => part.kept.laws.find((one) => one.id === id);
 	const moved = () => part.moved.map(({ column, word, before }) => [column.lang, word.word.form, part.fam.inv.spell(before.r.out), part.fam.inv.spell(word.r.out), word.r.ok]);
-	assert.deepEqual([lab.note, lab.status('h_lamp')], ['1 of 3 words regular', 'known']);
+	assert.deepEqual([lab.note, lab.status('h_lamp')], ['1 of 3 words regular, 1 more from *ḍīpa', 'known']);
 	part.try({ ...law('p-v'), ...parseLaw('b > v / V _ V', {}, part.fam), id: 'p-v', sel: 'mia -Pa', name: 'only b' });
 	assert.deepEqual([lab.note, lab.status('h_lamp'), lab.status('pk_lamp')], ['1 of 3 words regular', 'regular', 'open']);
-	assert.deepEqual(moved(), [['Pk', 'dīva', 'dīva', 'dīpa', false], ['H', 'dīp', 'dīv', 'dīp', true], ['H', 'ḍīv', 'dīv', 'dīp', false]]);
+	assert.deepEqual(moved(), [['Pk', 'dīva', 'dīva', 'dīpa', false], ['H', 'dīp', 'dīv', 'dīp', true], ['H', 'ḍīv', 'ḍīv', 'ḍīp', false]]);
 	assert.deepEqual(lab.laws.map(({ law }) => law.id), ['final-loss']);
 	part.try(null);
-	assert.deepEqual([moved(), lab.note, lab.status('h_lamp')], [[], '1 of 3 words regular', 'known'], 'nothing is left of it');
+	assert.deepEqual([moved(), lab.note, lab.status('h_lamp')], [[], '1 of 3 words regular, 1 more from *ḍīpa', 'known'], 'nothing is left of it');
 	part.try(parseLaw('v > p / _ #', { id: 'law', name: 'A new law', sel: 'H' }, part.fam), 'final-loss');
 	assert.deepEqual([lab.status('h_lamp'), lab.laws.map(({ law }) => law.id)], ['regular', ['p-v', 'final-loss', 'law']], 'a new law has its place in the order');
 
