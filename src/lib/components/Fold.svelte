@@ -9,6 +9,7 @@
 		n,
 		note,
 		words,
+		gist,
 		lazy = false,
 		children
 	}: {
@@ -18,6 +19,8 @@
 		note?: string;
 		/** or some of the words in it */
 		words?: string[];
+		/** or both */
+		gist?: Snippet;
 		/** what is in it is not made before it is opened; the finished page has it otherwise */
 		lazy?: boolean;
 		children: Snippet;
@@ -29,7 +32,7 @@
 	<summary>
 		<h2>{title}</h2>
 		{#if n}<span class="n">{n}</span>{/if}
-		{#if words}<span class="note word-text">{[...new Set(words)].join(', ')}</span>{:else if note}<span class="note">{note}</span>{/if}
+		{#if words}<span class="note word-text">{[...new Set(words)].join(', ')}</span>{:else if note || gist}<span class="note">{note}{@render gist?.()}</span>{/if}
 	</summary>
 	{#if open || !lazy}<div class="inside">{@render children()}</div>{/if}
 </details>

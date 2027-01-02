@@ -5,6 +5,8 @@
  * scripts/meaning_times.py.
  */
 
+import { BRANCHES, branchOf } from './branches.ts';
+
 /** Meanings are named in capitals in the data, such as TASTE (SOMETHING) or MONDAY. */
 export const meaningName = (name: string): string =>
 	name.toLowerCase().replace(PROPER, (words) => words.replace(/\b[a-z]/g, (letter) => letter.toUpperCase()));
@@ -196,6 +198,26 @@ export function unpackMeaning({ origins, words, languages, before, after, times,
 		}))
 	};
 }
+
+/** The old languages, and then those of today by their branches. In each the words of the most widespread
+ *  origin come first. */
+export function byBranch(words: MeaningWord[]): { title: string; words: MeaningWord[] }[] {
+	const place = ({ origin }: MeaningWord) => (origin < 0 ? 1e6 : origin);
+	const living = words.filter(({ language }) => !language.old);
+	return [
+		{ title: 'Old languages', words: words.filter(({ language }) => language.old) },
+		...BRANCHES.map(({ name: title }, i) => ({ title, words: living.filter(({ language }) => branchOf(language.clade) === i) }))
+	]
+		.filter(({ words }) => words.length)
+		.map(({ title, words }) => ({
+			title,
+			words: words.sort((a, b) => place(a) - place(b) || a.language.name.localeCompare(b.language.name))
+		}));
+}
+
+/** The words of the largest languages, for a line that has no room for all of them. */
+export const ofLargest = (words: MeaningWord[], n: number): MeaningWord[] =>
+	[...words].sort((a, b) => b.language.words - a.language.words).slice(0, n);
 
 /** What a change looks like to the two functions below: old words, each with the id of its entry first. */
 type OldWords = { words: { id: string }[] };

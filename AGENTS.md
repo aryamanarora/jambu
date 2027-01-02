@@ -236,6 +236,11 @@ add up what something new takes on all pages of its kind.
   (`src/lib/pairView.svelte.ts`) keeps what is searched. What sets the two apart in sound are their laws
   (`PairLaws.svelte`, `lawsOfTwo` in `src/lib/laws/site.ts`): those that only one has and those that both have,
   each with the old words on which both languages show it.
+- **Page of a meaning.** The map with its key and how the meaning changed (`MeaningChanges`) are always open.
+  Since when its words are written down (`MeaningTimes`) is a closed line. In the list of the words (`MeaningWords`)
+  each branch is a closed line too, with the words of its largest languages, because all languages together would
+  take three quarters of the page. Below 45 languages the rows are no longer than such lines, so they all stand open.
+  `MeaningView` (`src/lib/meaningView.svelte.ts`) keeps what is chosen and searched, for the map, the key and the list.
 - The origin of a word for a meaning is often only a guess from a similar word nearby, right in 92 of 100
   cases. Say so where it decides something: the page of two languages marks such words with “?”.
 - **Isoglosses.** `/isoglosses` gives alike colours to alike languages, or groups of them, and compares

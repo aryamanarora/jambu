@@ -1,78 +1,42 @@
 <script lang="ts">
 	// The page of a meaning: a map with the word of every language in the colour of the older word that
-	// it comes from, those older words beside it, and below how the meaning changed and every language
-	// with all its words. The map can show one change of meaning instead (?was= an old word).
+	// it comes from, those older words beside it, and below how the meaning changed, since when its words
+	// are written down and the words of every language. The map can show one change of meaning instead
+	// (?was= an old word).
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { BRANCHES, branchName, branchOf, COLOURS, groupColours } from '$lib/branches';
-	import { spelledLike, startsWord } from '$lib/match';
-	import { changeOf, meaningName, unpackMeaning, type MeaningWord, type Origin, type PackedMeaning } from '$lib/meaning';
+	import { groupColours } from '$lib/branches';
+	import { meaningName, type MeaningWord, type Origin, type PackedMeaning } from '$lib/meaning';
+	import { MeaningView } from '$lib/meaningView.svelte';
 	import AreaMap, { type MapMark } from './AreaMap.svelte';
-	import FieldSearch from './FieldSearch.svelte';
 	import MeaningChanges from './MeaningChanges.svelte';
 	import MeaningTimes from './MeaningTimes.svelte';
+	import MeaningWords from './MeaningWords.svelte';
 	import WordsCard from './WordsCard.svelte';
 
 	let { data }: { data: PackedMeaning } = $props();
 
-	const meaning = $derived(unpackMeaning(data));
-	const name = $derived(meaningName(meaning.name));
-	const { origins, words } = $derived(meaning);
-	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
-
-	const nothing = { language: '', word: '', origin: '' };
-	let search = $state({ ...nothing });
-	/** the origin whose words are shown alone */
-	let chosen = $state<number | null>(null);
-	let hot = $state<string | null>(null);
-	let everyOrigin = $state(false);
-	let open = $state<{ word: MeaningWord; anchor: HTMLElement } | null>(null);
-	// the map stays as it is moved, but what was chosen belongs to one meaning
-	$effect.pre(() => {
-		void data.id;
-		search = { ...nothing };
-		chosen = open = null;
-		everyOrigin = false;
-	});
-
 	// a finished page knows nothing of the address behind its question mark
 	let mounted = $state(false);
 	onMount(() => (mounted = true));
-	/** the change of meaning that the map shows, and what became of its old words in each language */
-	const change = $derived.by(() => {
-		const was = mounted && page.url.searchParams.get('was');
-		return was ? changeOf(meaning.before, was) : undefined;
-	});
-	const changed = $derived(
-		new Map((change?.words ?? []).flatMap(({ now }, old) => now.map(({ language, word }) => [language, { word, old }] as const)).reverse())
-	);
+	// the map stays as it is moved, but what was chosen belongs to one meaning
+	const view = $derived(new MeaningView(data, () => (mounted ? page.url.searchParams.get('was') : null)));
+	const { meaning, living } = $derived(view);
+	const { origins, words } = $derived(meaning);
+	const { change, changed } = $derived(view);
+	const name = $derived(meaningName(meaning.name));
+	const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
 
-	const fits = $derived.by(() => {
-		const language = search.language.trim() && startsWord(search.language);
-		const word = search.word.trim() && spelledLike(search.word);
-		const origin = search.origin.trim() && spelledLike(search.origin);
-		return (w: MeaningWord) =>
-			(!language || language(`${w.language.name} ${branchName(w.language.clade)}`)) &&
-			(!word || [w, ...w.others].some((one) => word(one.word))) &&
-			(!origin || (w.origin >= 0 && !!origin(origins[w.origin].word)));
+	let everyOrigin = $state(false);
+	let open = $state<{ word: MeaningWord; anchor: HTMLElement } | null>(null);
+	$effect.pre(() => {
+		void data.id;
+		everyOrigin = false;
+		open = null;
 	});
-
-	/** Words of one origin have its colour, and so have the areas of their languages. */
-	function colours(word: MeaningWord): { ink: string; fill?: string; quiet?: boolean } {
-		const unknown = word.origin < 0;
-		if (change) {
-			const now = fits(word) && changed.get(word.language.id);
-			return now ? groupColours(now.old) : { ink: '--muted', fill: unknown ? undefined : '--a0', quiet: true };
-		}
-		if (unknown || !fits(word) || (chosen !== null && word.origin !== chosen))
-			return { ink: '--muted', fill: unknown ? undefined : '--a0', quiet: true };
-		// one that has no colour of its own takes the first while it is shown alone
-		return groupColours(chosen === null || word.origin < COLOURS ? word.origin : 0);
-	}
 
 	type Mark = MapMark & { of: MeaningWord };
-	const living = $derived(words.filter(({ language }) => !language.old));
 	const marks = $derived(
 		living
 			.filter(({ language }) => language.lat !== null && language.long !== null)
@@ -81,31 +45,15 @@
 				const size = words > 4000 ? 16 : words > 900 ? 15 : 14;
 				const now = changed.get(id);
 				const open = !now && word.known === 'guessed';
-				return { id, long: long!, lat: lat!, words, size, text: now?.word ?? word.word, name, open, of: word, ...colours(word) };
+				return { id, long: long!, lat: lat!, words, size, text: now?.word ?? word.word, name, open, of: word, ...view.colours(word) };
 			})
 	);
 	const unknown = $derived(living.filter((word) => word.origin < 0).length);
 	const today = $derived(origins.map((origin, i) => ({ origin, i })).filter(({ origin }) => origin.languages));
-	const SHOWN = 16;
-	const listed = $derived(everyOrigin || today.length <= SHOWN + 2 ? today : today.filter(({ i }, k) => k < SHOWN || i === chosen));
-
-	/** the old languages first, and then the living ones by their branches */
-	const groups = $derived.by(() => {
-		const byOrigin = (a: MeaningWord, b: MeaningWord) =>
-			(a.origin < 0 ? 1e6 : a.origin) - (b.origin < 0 ? 1e6 : b.origin) || a.language.name.localeCompare(b.language.name);
-		return [
-			{ title: 'Old languages', words: words.filter(({ language }) => language.old) },
-			...BRANCHES.map(({ name: title }, i) => ({ title, words: living.filter(({ language }) => branchOf(language.clade) === i) }))
-		]
-			.map(({ title, words }) => ({ title, words: words.filter(fits).sort(byOrigin) }))
-			.filter(({ words }) => words.length);
-	});
-	/** the word of the largest language of today that has the commonest origin */
-	const example = $derived.by(() => {
-		const known = ({ origin, language }: MeaningWord) => (origin === 0 ? 2 : 0) + (language.old ? 0 : 1);
-		return [...words].sort((a, b) => known(b) - known(a) || b.language.words - a.language.words)[0];
-	});
-	const loans = $derived(words.some((word) => word.loan || word.others.some((other) => other.loan)));
+	/** As many origins are listed at first beside the map, and below it, where a phone has them. */
+	const [BESIDE, BELOW] = [16, 8];
+	const listed = $derived(everyOrigin || today.length <= BESIDE + 2 ? today : today.filter(({ i }, k) => k < BESIDE || i === view.chosen));
+	const below = $derived(everyOrigin || today.length <= BELOW + 2 ? listed : listed.filter(({ i }, k) => k < BELOW || i === view.chosen));
 
 	let spot = $state<HTMLElement>();
 	function openAt(mark: Mark, x: number, y: number) {
@@ -129,8 +77,6 @@
 	}
 </script>
 
-{#snippet arrow()}<span class="loan" title="a loan">←</span>{/snippet}
-
 <article>
 	<div class="map-head">
 		<h1>‘{name}’</h1>
@@ -143,7 +89,7 @@
 	{#if marks.length}
 		<div class="map-spread">
 			<div class="map-plate">
-				<AreaMap {marks} label="Map of the words for ‘{name}’, coloured by their origin. All of them are listed below." bind:hot onpick={openAt}>
+				<AreaMap {marks} label="Map of the words for ‘{name}’, coloured by their origin. All of them are listed below." bind:hot={view.hot} onpick={openAt}>
 					{#snippet tip({ of: word, text })}
 						{@const now = change && changed.get(word.language.id)}
 						{@const { before, origin } = now ? { before: 'From', origin: change.words[now.old] } : story(word)}
@@ -175,21 +121,30 @@
 					<p class="note">The map shows the {change.languages} languages in which an old word for ‘{change.name}’ now means ‘{name}’.</p>
 				{:else}
 					<h2>Where the words come from</h2>
-					{#each listed as { origin, i } (i)}
-						<button class="row" aria-pressed={chosen === i} title={origin.gloss || undefined} onclick={() => (chosen = chosen === i ? null : i)}>
+					{#each listed as one (one.i)}
+						{@const { origin, i } = one}
+						<button
+							class="row"
+							class:beside={!below.includes(one)}
+							aria-pressed={view.chosen === i}
+							title={origin.gloss || undefined}
+							onclick={() => (view.chosen = view.chosen === i ? null : i)}
+						>
 							<i style:background="var({groupColours(i).fill})"></i>
 							<span class="text"><span class="word-text">{origin.word}</span>{#if origin.gloss}<span class="muted">{' '}‘{origin.gloss}’</span>{/if}</span>
 							<span class="n">{origin.languages}</span>
 						</button>
-						{#if chosen === i && origin.id}<a class="entry" href="{base}/entries/{origin.id}">Open its entry</a>{/if}
+						{#if view.chosen === i && origin.id}<a class="entry" href="{base}/entries/{origin.id}">Open its entry</a>{/if}
 					{/each}
-					{#if listed.length < today.length}
-						<button class="all" onclick={() => (everyOrigin = true)}>and {today.length - listed.length} more</button>
+					{#if below.length < today.length}
+						<button class="all" class:below={listed.length === today.length} onclick={() => (everyOrigin = true)}
+							>and <span class="beside">{today.length - listed.length}</span><span class="below">{today.length - below.length}</span> more</button
+						>
 					{/if}
 					{#if unknown}
 						<p class="row unknown"><i></i><span>Not known yet</span><span class="n">{unknown}</span></p>
 					{/if}
-					{#if chosen !== null}<button class="all" onclick={() => (chosen = null)}>Show all origins</button>{/if}
+					{#if view.chosen !== null}<button class="all" onclick={() => (view.chosen = null)}>Show all origins</button>{/if}
 					<p class="note">
 						Choose an origin to see it alone, or a language to see all its words. A hollow dot means that the origin is guessed from
 						the spelling.
@@ -204,45 +159,10 @@
 	{/if}
 
 	{#if meaning.times.length}
-		{#key meaning.id}<MeaningTimes times={meaning.times} {origins} />{/key}
+		<div class="folds">{#key meaning.id}<MeaningTimes times={meaning.times} {origins} />{/key}</div>
 	{/if}
 
-	<section class="map-below">
-		<header>
-			<h2>Every language</h2>
-			<p class="muted">The best recorded word first.{#if loans}{' '}{@render arrow()} marks a loan.{/if}</p>
-		</header>
-		{#if words.length > 12}
-			<FieldSearch
-				label="Search the words for ‘{name}’"
-				bind:values={search}
-				fields={[
-					{ key: 'language', label: 'Language or branch', hint: 'Marathi' },
-					{ key: 'word', label: 'Word', hint: example.word },
-					{ key: 'origin', label: 'Old word it comes from', hint: origins[0]?.word ?? '', more: true }
-				]}
-			/>
-		{/if}
-		<div class="index-columns">
-			{#each groups as { title, words } (title)}
-				<div>
-					<h3>{title} <span class="n">{words.length}</span></h3>
-					{#each words as word (word.language.id)}
-						{@const { ink, quiet } = colours(word)}
-						<!-- svelte-ignore a11y_no_static_element_interactions (it only shows the same language on the map) -->
-						<div class="line" class:hot={hot === word.language.id} onpointerenter={() => (hot = word.language.id)} onpointerleave={() => (hot = null)}>
-							<a href="{base}/languages/{word.language.id}">{word.language.name}</a>
-							<button onclick={(event) => (open = { word, anchor: event.currentTarget })}
-								>{#if word.loan}{@render arrow()}{/if}<b class={quiet ? 'quiet' : ink === '--ink' ? undefined : ink.slice(2)}>{word.word}</b
-								>{#if word.others.length}<small>{#each word.others as other}, {#if other.loan}{@render arrow()}{/if}<b>{other.word}</b>{/each}</small>{/if}</button
-							>
-						</div>
-					{/each}
-				</div>
-			{/each}
-		</div>
-		{#if !groups.length}<p class="muted">No language has such a word.</p>{/if}
-	</section>
+	<MeaningWords {view} {name} onopen={(word, anchor) => (open = { word, anchor })} />
 </article>
 
 {#if open}
@@ -288,6 +208,18 @@
 	@media (hover: none) {
 		.again {
 			display: block;
+		}
+	}
+	/* a phone begins with fewer origins, because there the key stands between the map and the rest */
+	.map-key .below {
+		display: none;
+	}
+	@media (max-width: 760px) {
+		.map-key .beside {
+			display: none;
+		}
+		.map-key .below {
+			display: inline;
 		}
 	}
 </style>

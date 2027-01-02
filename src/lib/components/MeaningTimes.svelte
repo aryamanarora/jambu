@@ -1,10 +1,11 @@
 <script lang="ts">
-	// Since when the words for a meaning are written down: a line for each old word, and on it the first
-	// word of every language that a dictionary cites from a dated text.
+	// Since when the words for a meaning are written down. Closed it says how old the texts are. Open it has a
+	// line for each old word, and on it the first word of every language that a dictionary cites from a dated text.
 	import { base } from '$app/paths';
 	import { COLOURS, groupColours } from '$lib/branches';
 	import type { DatedOrigin, Origin } from '$lib/meaning';
-	import Timeline, { type Dated } from './Timeline.svelte';
+	import Fold from './Fold.svelte';
+	import Timeline, { years, type Dated } from './Timeline.svelte';
 
 	let { times, origins }: { times: DatedOrigin[]; origins: Origin[] } = $props();
 
@@ -27,11 +28,11 @@
 	);
 </script>
 
-<section class="map-below">
-	<header>
-		<h2>Written down</h2>
-		<p class="muted">The earliest text that dictionaries cite for the words of each language. A line covers the years in which it can have been written.</p>
-	</header>
+<Fold title="Written down" lazy>
+	{#snippet gist()}
+		{#each listed as { words: [first] }, i (i)}{i ? ', ' : ''}<span class="word-text">{first.word}</span> {years(first.from, first.to)}{/each}
+	{/snippet}
+	<p class="muted">The earliest text that dictionaries cite for the words of each language. A line covers the years in which it can have been written.</p>
 	<Timeline {items} numbers="languages today">
 		{#snippet head(group)}
 			{@const { origin, id, word, gloss } = listed[+group]}
@@ -44,9 +45,12 @@
 		{/snippet}
 	</Timeline>
 	{#if listed.length < times.length}<button onclick={() => (all = true)}>and {times.length - listed.length} more old words</button>{/if}
-</section>
+</Fold>
 
 <style>
+	p {
+		margin: 0 0 0.6rem;
+	}
 	.old {
 		display: grid;
 		grid-template-columns: 13px minmax(0, 1fr) auto;
