@@ -484,8 +484,9 @@ code {
 .map-below .loan {
 	color: var(--muted);
 }
-/* The finished pages of the meanings hold 400,000 words in such lines, so these are written as briefly
-   as possible: <b class="t3"> is a word in the third colour, and <small> has the other words. */
+/* The finished pages of the meanings hold very many words in such lines, so these are written as briefly
+   as possible: <b class="t3"> is a word in the third colour, and <small> has the other words. In .some, a
+   closed line, stand some of them. */
 .index-columns .line b {
 	font-family: var(--font-serif);
 	font-weight: normal;
@@ -493,22 +494,22 @@ code {
 .index-columns .line small {
 	font-size: inherit;
 }
-.index-columns .line .t1 {
+:is(.index-columns .line, .map-below .some) .t1 {
 	color: var(--t1);
 }
-.index-columns .line .t2 {
+:is(.index-columns .line, .map-below .some) .t2 {
 	color: var(--t2);
 }
-.index-columns .line .t3 {
+:is(.index-columns .line, .map-below .some) .t3 {
 	color: var(--t3);
 }
-.index-columns .line .t4 {
+:is(.index-columns .line, .map-below .some) .t4 {
 	color: var(--t4);
 }
-.index-columns .line .t5 {
+:is(.index-columns .line, .map-below .some) .t5 {
 	color: var(--t5);
 }
-.index-columns .line .t6 {
+:is(.index-columns .line, .map-below .some) .t6 {
 	color: var(--t6);
 }
 .map-below .loan {
