@@ -44,6 +44,18 @@ const TEXT: Modern = {
 	// gaṁvāra has a nasal vowel, and newer books leave out the last a
 	letters: [[/^v/, 'b'], [/(?<=[aāiīuūeo])ḍ(?!ḍ)/gu, 'ṛ'], [/ṁ(?=[nmṇ])/gu, ''], [/ṁ/gu, '\u0303'], [/(?<![aāiīuūeo\u0303])$/u, 'a']]
 };
+/**
+ * Shina is written in many ways. Its books and lists mark the length of a vowel by different habits, and a last -u and -o,
+ * y and v between two vowels, j and ź, ẓ and ʣ̣ are one sound each, heard differently from place to place.
+ * At the end of a word a voiced sound is spoken without voice, and some write that.
+ */
+const SHINA: [RegExp, string][] = [
+	[/[\u032F\u0325\u032Dʔʸʷʳᵉⁱᵘˣ]/gu, ''], [/[ʌə]/g, 'a'], [/[ɪɨ]/g, 'i'], [/ʊ/g, 'u'], [/[ɛæ]/g, 'e'], [/ɔ/g, 'o'], [/[āâǎ]/g, 'a'], [/[êě]/g, 'e'], [/[îǐ]/g, 'i'], [/[ôǒ]/g, 'o'], [/[ûǔ]/g, 'u'], [/[\u0304\u0302\u030C]/g, ''], [/[ẵẫ]/g, 'ã'], [/[ễ]/g, 'ẽ'], [/[ỗ]/g, 'õ'], [/έ/g, 'e'], [/r\u0303/g, 'r'],
+	[/(?<=[aeiou]\u0303?)ʰ$/u, ''], [/^ʰ/, 'h'], [/([aeiou])\1/g, '$1'], [/x/g, 'kʰ'], [/ɣ/g, 'g'], [/f/g, 'pʰ'], [/q/g, 'k'],
+	[/ʣ\u0323/g, 'ẓ'], [/ʣ/g, 'z'], [/ź/g, 'j'], [/gv(?=[ie])/g, 'gu'], [/(?<=[aeiouãẽĩõũ])[yv](?=[aeiouãẽĩõũ])/gu, ''],
+	[/b$/, 'p'], [/d$/, 't'], [/ḍ$/, 'ṭ'], [/g$/, 'k'], [/z$/, 's'], [/ẓ$/, 'ṣ'], [/j$/, 'ś'], [/(?<=[aeiouãẽĩõũ].*)u$/u, 'o']
+];
+
 export const INDO_ARYAN: FamilyInfo = {
 	id: 'indo-aryan',
 	from: 'Old Indo-Aryan',
@@ -93,6 +105,7 @@ export const INDO_ARYAN: FamilyInfo = {
 		{ id: 'A', name: 'Assamese', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ib[aā]$/, noun: 'itavya', last: /(?<=ib)a$/, stem: true, quantity: false, letters: [[/cʰ?/g, 's'], [/jʰ?/g, 'z'], [/[śṣ]/g, 'x'], [/ṛʰ?/g, 'r'], [/ṇ/g, 'n'], [/ɔ/g, 'a']] }) },
 		{ id: 'Or', name: 'Odia', skip: ['beine2017bhatri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /ibā$/, noun: 'itavyaka', quantity: false, letters: [[/[śṣ]/g, 's']] }) },
 		{ id: 'K', name: 'Kashmiri', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /un$/, noun: 'anaḣ', cases: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya'], ['āyai', 'dative in -āyai'], ['ī', 'feminine in -ī'], ['inī', 'feminine in -inī'], ['ē', 'locative in -ē'], ['ika', '-ika-']], mid: true, raised: true, letters: [[/\u0306/g, ''], [/[ᵋᵊᵒᵉᶺ]/gu, 'ᵃ'], [/ɨ/g, 'ü'], [/ʣ/g, 'z']] }) },
+		{ id: 'Sh', name: 'Shina', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=.)y?o(?:iki|k|n|no|eno)$/, alike: true, quantity: false, nasals: true, level: { passive: /ijo(?:iki|k|n|no|eno)$/, cause: /(?!)/ }, oblique: [['illaka', 'participle in -illa-ka-']], letters: SHINA }) },
 		{ id: 'Si', name: 'Sinhala', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[aāiīuūeēoōæǣ][^aāiīuūeēoōæǣ]+)[aieāēōǣæ]?navā$|navā$/, noun: 'ana', last: /avā$/, mid: true, level: { passive: /enavā$/, cause: /(?<=[aāiīuūeēoōæǣ].*[^aāiīuūeēoōæǣ])a?v(?=[aieāēōǣæ]?navā$)|(?<=([^aāiīuūeēoōæǣ]))\1(?=a?navā$)/ }, bare: [/[aā]$/, /(?:y|v)[aā]$/, /a[yv][aā]$/, /(?<=[eēoō])[yv]$/, /(?<=([^aāiīuūeēoōæǣ]))\1[aā]$/, /(?<=[iī](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))i$|(?<=[uū](?:[ṭḍṇrḷdgb]|ⁿ[gdḍ]|ᵐb))u$/], letters: [[/(?<=\S)-(?=\S)/g, ''], [/\u0306/g, '']] }) },
 		{ id: 'Md', name: 'Dhivehi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=n)n[aā]n[iī]?$|(?<=[aāeēiīoōuū].*)(?:[aāeē]n[iī]?|un)$|(?<=^[^aāeēiīoōuū]+[aāeēiīoōuū])n[iī]?$/, noun: 'ana', alike: true, mid: true, level: { passive: /(?<=[aāeēiīoōuū].*)[eē]n[iī]?$/, cause: /(?<=[aāeēiīoōuū].*)uv?(?=[aāeē]n[iī]?$)|(?<=([^aāeēiīoōuūn]))\1(?=[aāeē]n[iī]?$)/ }, letters: [[/(?<=\S)-(?=\S)/g, ''], [/r\u0306/g, 'ṣ'], [/\u030a/g, ''], [/(?<=[aou])t$/, 'i'], [/m$/, 'n']] }) }
 	]
