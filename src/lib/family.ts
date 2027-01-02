@@ -2,6 +2,7 @@
  * family.ts — what the page of a word asks about the words that come from it: what each of them
  * means, and which one stands for its language on the map.
  */
+import type { Stem } from './query';
 import type { Language } from './types';
 import type { LaterWord, PageFamily, PageLanguage, PageWord } from './wordPage';
 
@@ -19,6 +20,8 @@ export interface FamilyWord {
 	gloss: string;
 	/** the meaning under which it is counted */
 	sense: Sense | null;
+	/** the stem of the headword that it comes from, if that is divided and the word has one */
+	stem?: string;
 }
 
 /** A meaning that words of the family have. */
@@ -32,6 +35,8 @@ export interface Family {
 	words: FamilyWord[];
 	/** the meaning of the headword that most words still have */
 	oldSense: Sense | null;
+	/** the stems of the headword, such as the root with one suffix or another */
+	stems: Stem[];
 }
 
 const plain = (html: string | null | undefined) =>
@@ -46,7 +51,7 @@ const printed = (gloss: string) =>
 
 const LOAN_TAG = /(^|\s)(loanword|borrowing|loan:|borrowed:)/;
 
-export function familyFrom(gloss: string, { reflexes, derivatives }: Omit<PageFamily, 'dialects'>): Family {
+export function familyFrom(gloss: string, { reflexes, derivatives, stems }: Omit<PageFamily, 'dialects'>): Family {
 	const kindOf = ({ lemma, derivation }: LaterWord): Kind => {
 		if (derivation) return derivation === 'component' ? 'compound' : 'derivative';
 		if (lemma.secondary) return 'alternate';
@@ -58,6 +63,7 @@ export function familyFrom(gloss: string, { reflexes, derivatives }: Omit<PageFa
 			lemma: reflex.lemma,
 			language: reflex.lemma.language!,
 			kind: kindOf(reflex),
+			stem: reflex.stem,
 			word: plain(reflex.lemma.word),
 			gloss: printed(plain(reflex.lemma.gloss)),
 			concepts: reflex.concepts
@@ -65,7 +71,8 @@ export function familyFrom(gloss: string, { reflexes, derivatives }: Omit<PageFa
 	const { of, old } = senses(plain(gloss), words);
 	return {
 		words: words.map(({ concepts: _, ...word }, i) => ({ ...word, sense: of[i] })),
-		oldSense: old
+		oldSense: old,
+		stems
 	};
 }
 
@@ -202,7 +209,7 @@ export interface LanguageWords {
 }
 
 /** The words by language, in the usual order of languages. */
-export function byLanguage({ words, oldSense }: Family): LanguageWords[] {
+export function byLanguage({ words, oldSense }: Pick<Family, 'words' | 'oldSense'>): LanguageWords[] {
 	const lists = new Map<string, FamilyWord[]>();
 	for (const word of words) {
 		const list = lists.get(word.language.id);
@@ -213,3 +220,15 @@ export function byLanguage({ words, oldSense }: Family): LanguageWords[] {
 		.map((list) => ({ language: list[0].language, old: isOld(list[0].language), words: bestFirst(list, oldSense) }))
 		.sort((a, b) => a.language.order - b.language.order || a.language.name.localeCompare(b.language.name));
 }
+
+/** The words of one stem of the headword, or those that have none. */
+export interface StemWords {
+	stem?: Stem;
+	languages: LanguageWords[];
+}
+
+/** The same for each stem by itself, after the words that have none. */
+export const byStem = ({ words, oldSense, stems }: Family): StemWords[] =>
+	[undefined, ...stems]
+		.map((stem) => ({ stem, languages: byLanguage({ words: words.filter((word) => word.stem === stem?.id), oldSense }) }))
+		.filter(({ languages }) => languages.length);

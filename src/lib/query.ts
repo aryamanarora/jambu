@@ -37,6 +37,7 @@ import {
 	ANY_LINK,
 	citationsOf,
 	hydrateLem,
+	isStem,
 	LEM_COLUMNS,
 	readChildren,
 	readDeltas,
@@ -456,6 +457,9 @@ function withRelation(words: Map<number, { flags: number }>, relations: number[]
 		.sort((a, b) => a - b);
 }
 
+/** The entry of each stem, where words are compared or counted by entries. */
+const entriesOfStems = once(async () => new Map((await query<{ rid: number; entry_rid: number }>('SELECT * FROM stems')).map((s) => [s.rid, s.entry_rid])));
+
 // ---- meanings -------------------------------------------------------------
 
 /** Every concept, light enough for the atlas's picker. */
@@ -482,8 +486,9 @@ export async function getConceptReflexes(entryId: string, conceptId: string): Pr
 		queryOne<{ data: Uint8Array }>('SELECT data FROM concept_forms WHERE concept_id = ?', [conceptId])
 	]);
 	if (!entryRid || !forms) return [];
-	const family = new Set([entryRid, ...(await childrenOf(entryRid))]);
-	const rows = await lemmasByRids(readDeltas(forms.data).filter((rid) => family.has(rid)));
+	const stems = [...(await entriesOfStems())].filter(([, entry]) => entry === entryRid).map(([stem]) => stem);
+	const family = new Set([entryRid, ...(await Promise.all([entryRid, ...stems].map(childrenOf))).flat()]);
+	const rows = await lemmasByRids(readDeltas(forms.data).filter((rid) => family.has(rid) && !stems.includes(rid)));
 	return rows.filter(
 		(l) => l.relation !== 'unlinked' && !l.redirect_to && (l.rid !== entryRid || !l.origin_lemma_id)
 	);
@@ -1596,7 +1601,7 @@ export async function getBorrowedReflexes(reflexId: string): Promise<Lemma[]> {
  * The words that may be reflexes of an entry or formed from it. `sort` tells which are: the
  * reflexes, and the forms of other languages that are built on the entry.
  * `secondary` reflexes have their accepted etymon elsewhere but carry an alternative etymology
- * that leads here.
+ * that leads here. The stems of an entry are neither, and come by themselves.
  */
 async function descendantsOf(entryRid: number) {
 	const [own, children, edges] = await Promise.all([
@@ -1604,11 +1609,13 @@ async function descendantsOf(entryRid: number) {
 		childrenOf(entryRid),
 		childEdges([entryRid])
 	]);
+	const stems = edges.filter((e) => isStem(e.id));
 	const direct = new Set(children);
+	for (const e of stems) direct.delete(e.child);
 	const proposed = new Set(edges.filter((e) => e.rank >= 2).map((e) => e.child));
 	// A component repeated within a word counts once, and as a component rather than a base.
 	const formed = new Map<number, number>();
-	for (const e of edges.filter(isFormation)) formed.set(e.child, Math.min(e.kind, formed.get(e.child) ?? e.kind));
+	for (const e of edges) if (isFormation(e) && !isStem(e.id)) formed.set(e.child, Math.min(e.kind, formed.get(e.child) ?? e.kind));
 	const sort = (words: HLemma[]) => {
 		const language = languagesByRid.get(own.get(entryRid)?.lang_rid ?? 0)?.id;
 		const reflexes: HLemma[] = [];
@@ -1623,7 +1630,7 @@ async function descendantsOf(entryRid: number) {
 		}
 		return { reflexes, derivatives };
 	};
-	return { rids: unique([...children, ...proposed, ...formed.keys()]).sort((a, b) => a - b), sort };
+	return { rids: unique([...direct, ...proposed, ...formed.keys()]).sort((a, b) => a - b), sort, stems };
 }
 
 export async function getEntryReflexes(entryId: string, variants = false): Promise<EntryReflexes> {
@@ -1662,6 +1669,8 @@ export interface ReflexConcept {
 export interface Descendant {
 	lemma: Lemma;
 	concepts: ReflexConcept[];
+	/** The stem of the entry that it comes from, if it has one. */
+	stem?: string;
 	/** Set on a derivative: how the form is built on this etymon. */
 	derivation?: 'component' | 'derived';
 }
@@ -1671,6 +1680,23 @@ export interface Descendants {
 	 *  derivative), with no accepted etymon of their own. Same-language derivatives are the
 	 *  entry's derived terms instead (getEntryGraph). */
 	derivatives: Descendant[];
+	/** The stems of the entry, in the order of their numbers; the words of each are among the reflexes. */
+	stems: Stem[];
+}
+/** A formation that several languages share, as a numbered part of its entry: d228.5 of d228. */
+export interface Stem {
+	id: string;
+	word: string;
+	gloss: string;
+}
+
+/** These stems and all that are formed from them, by rid. */
+async function withStemsBelow(stems: Edge[]): Promise<Map<number, Stem>> {
+	const all = new Map<number, Stem>();
+	for (let level = stems; level.length; level = (await childEdges(level.map((e) => e.child))).filter((e) => isStem(e.id)))
+		for (const { child, id, word, gloss } of level) all.set(child, { id, word: word ?? '', gloss: gloss ?? '' });
+	const number = ({ id }: Stem) => Number(id.slice(id.lastIndexOf('.') + 1));
+	return new Map([...all].sort(([, a], [, b]) => number(a) - number(b)));
 }
 
 /** The curated meanings of these words, by rid; each list is in alphabetical order. */
@@ -1689,14 +1715,23 @@ async function conceptsOf(rids: number[]): Promise<Map<number, ReflexConcept[]>>
 
 export async function getDescendants(entryId: string): Promise<Descendants> {
 	const entryRid = await currentRid(entryId);
-	if (!entryRid) return { reflexes: [], derivatives: [] };
-	const { rids, sort } = await descendantsOf(entryRid);
-	const [words, meanings] = await Promise.all([lemmasByRids(rids, { subCounts: true, variants: true }), conceptsOf(rids)]);
-	const { reflexes, derivatives } = sort(words);
+	if (!entryRid) return { reflexes: [], derivatives: [], stems: [] };
+	const { rids, sort, ...found } = await descendantsOf(entryRid);
+	const stems = await withStemsBelow(found.stems);
+	const stemOf = new Map<number, string>();
+	for (const [rid, { children }] of await columnsOf(stems.keys(), ['children']))
+		for (const word of readChildren(rid, children)) if (!stems.has(word)) stemOf.set(word, stems.get(rid)!.id);
+	const all = [...rids, ...stemOf.keys()];
+	const [words, meanings] = await Promise.all([lemmasByRids(all, { subCounts: true, variants: true }), conceptsOf(all)]);
+	const { reflexes, derivatives } = sort(words.filter(({ rid }) => !stemOf.has(rid)));
 	const meant = (lemma: HLemma) => ({ lemma, concepts: meanings.get(lemma.rid) ?? [] });
 	return {
-		reflexes: reflexes.map(meant),
-		derivatives: [...derivatives].map(([lemma, kind]) => ({ ...meant(lemma), derivation: kind === KIND_COMPONENT ? 'component' : 'derived' }))
+		reflexes: [
+			...reflexes.map(meant),
+			...words.filter(({ rid }) => stemOf.has(rid)).map((lemma) => ({ ...meant(lemma), stem: stemOf.get(lemma.rid) }))
+		],
+		derivatives: [...derivatives].map(([lemma, kind]) => ({ ...meant(lemma), derivation: kind === KIND_COMPONENT ? 'component' : 'derived' })),
+		stems: [...stems.values()]
 	};
 }
 
@@ -1719,15 +1754,16 @@ export interface ConceptCompareRow {
 	sharedEtyma: Array<{ id: string; word: string; ocr: boolean | number }>;
 }
 
-/** The words of a language, in display order, with the origin of each (0 = none). */
+/** The words of a language, in display order, with the origin of each (0 = none). That of a word with a stem is the entry. */
 async function loadOrigins(languageId: string): Promise<Map<number, number>> {
 	const parts = await query<{ data: Uint8Array }>('SELECT data FROM lang_lex WHERE part BETWEEN ? AND ? ORDER BY part', [
 		languageRid(languageId) * LIST_PART,
 		languageRid(languageId) * LIST_PART + LIST_PART - 1
 	]);
 	const rids = parts.flatMap((p) => readDeltas(p.data));
-	const rows = await columnsOf(rids, ['origin_rid']);
-	return new Map(rids.map((rid) => [rid, rows.get(rid)?.origin_rid ?? 0]));
+	const [rows, entries] = await Promise.all([columnsOf(rids, ['origin_rid']), entriesOfStems()]);
+	const originOf = (rid: number) => rows.get(rid)?.origin_rid ?? 0;
+	return new Map(rids.map((rid) => [rid, entries.get(originOf(rid)) ?? originOf(rid)]));
 }
 
 /** Kept for the two languages on the page: both ways of comparing them start from these. */

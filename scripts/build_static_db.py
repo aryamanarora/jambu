@@ -393,6 +393,8 @@ def load_lemmas(
                 r["Description"] = "\n\n".join(filter(None, (note, r["Description"])))
 
     rank1: dict[str, tuple[str, str]] = {}
+    remarks: dict[str, str] = {}
+    authors = dict(con.execute('SELECT id, short FROM "references"'))
     # A survey compound (Pothwari baṛi pe̤n 'older sister' = baṛā + bhaginī) is attested by its
     # ordered component/derived edges rather than by an accepted etymon of its own; identical
     # copies from different survey sites must collapse like any other attestation.
@@ -402,8 +404,13 @@ def load_lemmas(
             continue
         if e["Kind"] in ("reflex", "variant", "borrowed"):
             rank1[e["Child_ID"]] = (e["Parent_ID"], e["Kind"])
+            if e.get("Note") and compact_db.STEM.fullmatch(e["Parent_ID"]):  # "probably borrowed from Telugu"
+                remarks[e["Child_ID"]] = f"{e['Note'][0].upper()}{e['Note'][1:]} ({authors[_parse_ref(e['Source'])[-1][0]]})."
         elif e["Kind"] in ("component", "derived"):
             derivation[e["Child_ID"]].append((e["Kind"], e["Parent_ID"], e["Pos"] or ""))
+    for r in rows:
+        if r["ID"] in remarks:
+            r["Description"] = "\n\n".join(filter(None, (r["Description"], remarks[r["ID"]])))
 
     # Dialects are already tags in CLDF. Collapse exact attested copies while retaining every
     # dialect tag and citation on the surviving row.
@@ -517,6 +524,13 @@ def load_lemmas(
         parent_tags = (parent.get("Tags") or "").split()
         parent["Tags"] = " ".join(dict.fromkeys(parent_tags + dialect_tags))
 
+    def heads_of(node: str) -> list[str]:
+        """The word itself and, if it is a stem, what it is a part of."""
+        heads = [node]
+        while compact_db.STEM.fullmatch(heads[-1]):
+            heads.append(rank1[heads[-1]][0])
+        return heads
+
     def etymon_of(node: str) -> str | None:
         seen = set()
         cur = node
@@ -594,7 +608,8 @@ def load_lemmas(
         )
         cl = clade_of.get(r["Language_ID"])
         if cl and kind == "reflex":
-            param_clades[pid].add(cl)
+            for head in heads_of(pid):
+                param_clades[head].add(cl)
         for ref, locator in _parse_ref(r["Source"]):
             lemma_refs.add((r["ID"], ref, locator))
 
@@ -618,6 +633,8 @@ def load_lemmas(
         "UPDATE lemmas SET clades=? WHERE id=?",
         [(",".join(sorted(cs)), pid) for pid, cs in param_clades.items()],
     )
+    con.execute("CREATE TEMP TABLE stems (id TEXT PRIMARY KEY, entry TEXT NOT NULL)")
+    con.executemany("INSERT INTO stems VALUES (?,?)", [(node, heads_of(node)[-1]) for node in rank1 if compact_db.STEM.fullmatch(node)])
     # A richer importer may provide several independently typed/attributed blocks per node in an
     # optional CLDF sidecar. Its final public Form_IDs are used directly; distinct sidecar rows
     # supplement the legacy Etymology scalar below.
@@ -929,8 +946,9 @@ def load_concepts(con: sqlite3.Connection, cldf: Path, aliases: dict[str, str]) 
                            WHERE lc.concept_id=concepts.id),
           lang_count  = (SELECT COUNT(DISTINCT l.language_id) FROM lemma_concept lc JOIN lemmas l ON l.rowid=lc.lemma_rid
                            WHERE lc.concept_id=concepts.id),
-          etyma_count = (SELECT COUNT(DISTINCT COALESCE(NULLIF(l.origin_lemma_id,''), l.id))
+          etyma_count = (SELECT COUNT(DISTINCT COALESCE(stems.entry, NULLIF(l.origin_lemma_id,''), l.id))
                            FROM lemma_concept lc JOIN lemmas l ON l.rowid=lc.lemma_rid
+                           LEFT JOIN stems ON stems.id = l.origin_lemma_id
                            WHERE lc.concept_id=concepts.id AND l.relation IS NOT 'unlinked'),
           unetym_count= (SELECT COUNT(*) FROM lemma_concept lc JOIN lemmas l ON l.rowid=lc.lemma_rid
                            WHERE lc.concept_id=concepts.id AND l.relation = 'unlinked')
@@ -1124,14 +1142,19 @@ def transform(out: Path, page_size: int, cldf: Path) -> None:
 
     # 3b2. Materialise per-entry aggregates (reflex + distinct-language counts) so the Entries
     #      list can show and SORT by them. Partial indexes give sort-without-scan on the headwords.
+    #      The words of a stem count for its entry.
     con.executescript(
         f"""
+        CREATE TEMP TABLE later AS
+            SELECT COALESCE(stems.entry, r.origin_lemma_id) AS entry, r.language_id AS language
+            FROM lemmas r LEFT JOIN stems ON stems.id = r.origin_lemma_id
+            WHERE r.relation = 'reflex' AND r.id NOT IN (SELECT id FROM stems);
+        CREATE INDEX temp.later_by_entry ON later(entry, language);
         UPDATE lemmas SET
-            reflex_count = (SELECT COUNT(*) FROM lemmas r
-                            WHERE r.origin_lemma_id = lemmas.id AND r.relation = 'reflex'),
-            lang_count   = (SELECT COUNT(DISTINCT r.language_id) FROM lemmas r
-                            WHERE r.origin_lemma_id = lemmas.id AND r.relation = 'reflex')
+            reflex_count = (SELECT COUNT(*) FROM later WHERE entry = lemmas.id),
+            lang_count   = (SELECT COUNT(DISTINCT language) FROM later WHERE entry = lemmas.id)
         WHERE {LISTED_HEADWORD};
+        DROP TABLE later;
         """
     )
     con.commit()

@@ -1,6 +1,7 @@
 // The sound laws on the site: where the files of each family are, and what the page of a word needs.
 
 import { base } from '$app/paths';
+import { isStem } from '../dbCodec';
 import { plainText } from '../render';
 import { wordEntry, wordFamily, type PageEntry, type PageLanguage, type PageWord } from '../wordPage';
 import { inBrowser } from './changes';
@@ -85,19 +86,25 @@ const entryOf = (l: PageEntry | PageWord): Entry => ({
 	sources: l.references.filter((r) => r.id !== 'CDIAL').map((r) => ({ id: r.id, name: r.short }))
 });
 
+/** The entry that an old word is a stem of: the laws start from the root, which stands there. */
+async function whole(old: PageEntry): Promise<PageEntry> {
+	return isStem(old.id) && old.origin_lemma_id ? whole((await wordEntry(old.origin_lemma_id)) ?? old) : old;
+}
+
 /** What the laws make of a word in the dictionary, as an old word and as a descendant of one; null if no laws lead to or from it. */
 export async function wordLab(id: string): Promise<WordLab | null> {
 	const lemma = await wordEntry(id);
 	if (!lemma) return null;
 	const found = await Promise.all(sources.map(async (source) => {
 		const old = oldOnes(source), between = source.through?.includes(lemma.language_id);
-		if (old.includes(lemma.language_id)) return gather(source, lemma);
+		if (old.includes(lemma.language_id)) return gather(source, await whole(lemma), { above: lemma.id });
 		if (!between && !source.languages.some((l) => languageOf(l) === lemma.language_id)) return null;
 		const main = source.variants && lemma.relation === 'variant' ? lemma.origin_lemma_id : null;
 		let from = main ? await wordEntry(main) : lemma;
 		do from = from?.relation === 'reflex' && from.origin_lemma_id ? await wordEntry(from.origin_lemma_id) : null;
 		while (from && source.through?.includes(from.language_id));
 		if (!from || !old.includes(from.language_id)) return null;
+		from = await whole(from);
 		return between ? gather(source, from, { above: lemma.id }) : gather(source, from, { about: lemma.id });
 	}));
 	// where it came from before what became of it

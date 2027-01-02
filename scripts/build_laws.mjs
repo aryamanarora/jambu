@@ -20,7 +20,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { deflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
-import { decodeIdChunk, readVarints, RELATION, REL_REFLEX, REL_VARIANT } from '../src/lib/dbCodec.ts';
+import { decodeIdChunk, isStem, readVarints, RELATION, REL_REFLEX, REL_VARIANT } from '../src/lib/dbCodec.ts';
 import { compareByLaws, OLD_LANGUAGES, packComparison } from '../src/lib/isoglosses.ts';
 import { family } from '../src/lib/laws/classes.ts';
 import { changesOf, keepBest, seenIn } from '../src/lib/laws/compared.ts';
@@ -244,13 +244,15 @@ async function openDictionary(path) {
 	return {
 		testWords(info, text, { given, old: olds }, read) {
 			const heads = new Map();
+			const stems = []; // of the old words, whose entries the laws start from
 			const unread = new Set(read?.keys());
 			const open = new Map(); // the old words that no row of `read` is about, each with its later words
 			for (const old of [info.old, ...(info.branches ?? [])]) {
 				const { rowid, name } = languages.get(old) ?? {};
 				for (const r of wordsWhere('c.lang_rid = ?').iterate(rowid ?? null)) {
 					const e = entry(r);
-					if (!independent(e, info)) continue;
+					if (isStem(e.id)) stems.push(r);
+					if (isStem(e.id) || !independent(e, info)) continue;
 					let head = headOf(e, info.spell, read?.get(e.id));
 					if (head) unread.delete(e.id);
 					else if (info.branches && e.word.startsWith('*') && waysToRead(e.word, []).length) open.set((head = headOf(e, () => ({ form: '' }))), []);
@@ -259,6 +261,8 @@ async function openDictionary(path) {
 				}
 			}
 			[...heads.values()].sort(inOrder).forEach((head, i) => (head.place = i));
+			const number = ({ rid }) => Number(ids[rid].slice(ids[rid].lastIndexOf('.') + 1));
+			for (const r of stems.sort((a, b) => number(a) - number(b))) if (heads.has(r.origin)) heads.set(r.rid, heads.get(r.origin)); // a stem comes after what it is formed from
 			const [inherited, variants] = [REL_REFLEX, REL_VARIANT].map((relation) => wordsWhere(`c.lang_rid = ? AND c.flags & ${RELATION} = ${relation}`));
 			for (const id of info.through ?? [])
 				for (const r of inherited.all(languages.get(id)?.rowid)) if (heads.has(r.origin)) heads.set(r.rid, heads.get(r.origin));

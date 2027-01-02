@@ -15,6 +15,10 @@ export const SLOTS = 4096;
 /** Joins locators, variant forms, … inside one text. */
 export const SEP = '\x1f';
 
+/** A stem of an entry of DEDR is a part of it, with a number behind a dot: d228.5 of d228. Its words hang on the stem, and
+ *  the stem on the entry or on another of its stems. */
+export const isStem = (id: string): boolean => /^d\d.*\.\d+$/.test(id);
+
 // ── lists of numbers (unsigned LEB128 varints) ──────────────────────────────
 
 export function readVarints(blob: Uint8Array | null | undefined): number[] {

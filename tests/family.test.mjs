@@ -19,7 +19,7 @@ const reflex = (language, word, gloss, { concepts = [], sources = ['x'], ...lemm
 	derivation: null,
 	concepts
 }); // prettier-ignore
-const family = (gloss, reflexes) => familyFrom(gloss, { reflexes, derivatives: [] });
+const family = (gloss, reflexes) => familyFrom(gloss, { reflexes, derivatives: [], stems: [] });
 
 test('a gloss is taken apart into its meanings', () => {
 	assert.deepEqual(sensesOf('1. hand; 2) the arm (upper)'), ['hand', 'arm']);

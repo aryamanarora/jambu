@@ -21,7 +21,8 @@ import {
 	type AlternateEtymon,
 	type AncestorRef,
 	type DerivedNode,
-	type Descendant
+	type Descendant,
+	type Stem
 } from './query';
 import { referenceLabel } from './render';
 import type { CrossFamilyComparison, Dialect, EntryTextBlock, Language, Lemma, Reference, TextDates } from './types';
@@ -114,6 +115,8 @@ export interface PageFamily {
 	reflexes: LaterWord[];
 	/** words of other languages that are built on it */
 	derivatives: LaterWord[];
+	/** the stems into which it is divided; the words of each are among the reflexes */
+	stems: Stem[];
 	/** the dialects that these words belong to, as far as they have a place */
 	dialects: PageDialect[];
 }
@@ -144,7 +147,7 @@ export async function askAbout(id: string): Promise<About> {
 }
 
 export async function askFamily(id: string): Promise<PageFamily> {
-	const [{ reflexes, derivatives }, dialects] = await Promise.all([getDescendants(id), getAllDialects()]);
+	const [{ reflexes, derivatives, stems }, dialects] = await Promise.all([getDescendants(id), getAllDialects()]);
 	const later = ({ lemma, concepts, ...rest }: Descendant): LaterWord => ({
 		lemma: wordOf(lemma),
 		concepts: concepts.map(({ id, name }) => ({ id, name })),
@@ -155,6 +158,7 @@ export async function askFamily(id: string): Promise<PageFamily> {
 	return {
 		reflexes: reflexes.map(later),
 		derivatives: derivatives.map(later),
+		stems,
 		dialects: dialects.filter(({ token, lat, long }) => tags.has(token) && lat !== null && long !== null).map((dialect) => placeOf(only(dialect, DIALECT)))
 	};
 }

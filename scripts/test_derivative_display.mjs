@@ -10,7 +10,7 @@ test('the displayed language count includes languages that only have a compound 
 	};
 	const built = (id) => ({ ...form(id), derivation: 'component' });
 	// the number of languages in the head of a word's page, and the lists below it
-	const count = (reflexes, derivatives) => byLanguage(familyFrom('', { reflexes, derivatives })).length;
+	const count = (reflexes, derivatives) => byLanguage(familyFrom('', { reflexes, derivatives, stems: [] })).length;
 	assert.equal(count([], [built('Pothwari'), built('Pothwari')]), 1);
 	assert.equal(count([form('Hindi')], [built('Hindi'), built('Pothwari'), built('Punjabi')]), 3);
 	assert.equal(count([], []), 0);

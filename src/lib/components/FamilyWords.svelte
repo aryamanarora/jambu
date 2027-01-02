@@ -1,16 +1,18 @@
 <script lang="ts">
 	// Every word that comes from the headword: by branch and language with what it means, or else with
-	// the sound laws that lead to it.
+	// the sound laws that lead to it. The words of each stem of the headword stand by themselves.
 	import { untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { BRANCHES, branchOf } from '$lib/branches';
 	import type { FamilyWord, LanguageWords, Sense } from '$lib/family';
 	import type { FamilyView } from '$lib/familyView.svelte';
 	import { cladeFavRank, folds, langFavRank } from '$lib/prefs.svelte';
+	import type { Stem } from '$lib/query';
 	import { looseSpelling } from '$lib/spelling';
 	import type { PageLanguage } from '$lib/wordPage';
 	import FamilyLaws from './FamilyLaws.svelte';
 	import FieldSearch from './FieldSearch.svelte';
+	import FormWord from './FormWord.svelte';
 	import WordsOrLaws, { LAWS } from './WordsOrLaws.svelte';
 
 	let {
@@ -28,7 +30,7 @@
 	let fields = $state(false); // the search is open
 	let whole = $state<string[]>([]); // languages with all of their words
 	const SHOWN = 8;
-	/** On a phone each branch can be closed to one line. */
+	/** On a phone each branch can be closed to one line, and a stem everywhere. */
 	const narrow = matchMedia('(max-width: 760px)').matches;
 	let closed = $state<string[]>([]);
 
@@ -39,14 +41,15 @@
 	});
 
 	const words = $derived(view.family.words);
-	/** the meaning that is not repeated with every word: that of the headword, or else of most languages */
-	const usual = $derived.by(() => {
-		if (view.family.oldSense) return view.family.oldSense;
+	/** the meaning of most of these languages */
+	function commonest(items: LanguageWords[], least: number): Sense | null {
 		const count = new Map<Sense, number>();
-		for (const { words } of view.languages) for (const sense of new Set(words.map((word) => word.sense))) if (sense) count.set(sense, (count.get(sense) ?? 0) + 1);
+		for (const { words } of items) for (const sense of new Set(words.map((word) => word.sense))) if (sense) count.set(sense, (count.get(sense) ?? 0) + 1);
 		const [sense, n] = [...count].sort(([, a], [, b]) => b - a)[0] ?? [null, 0];
-		return n > 2 && n > view.languages.length / 2 ? sense : null;
-	});
+		return n >= least && n > items.length / 2 ? sense : null;
+	}
+	/** the meaning that is not repeated with every word: that of the headword, or else of most languages */
+	const usual = $derived(view.family.oldSense ?? commonest(view.languages, 3));
 	const allLoans = $derived(words.every((word) => word.kind === 'loan'));
 	const someLoans = $derived(!allLoans && words.some((word) => word.kind === 'loan'));
 	/** words that are listed here by a second proposal, while their accepted origin is another */
@@ -54,12 +57,14 @@
 	/** some words have their meaning beside them and others leave it out */
 	const meant = $derived(!!usual && words.some((word) => word.sense === usual) && words.some((word) => word.sense && word.sense !== usual));
 
+	const fitting = (items: LanguageWords[]) => items.filter((item) => item.words.some(view.fits));
+	/** the words without a stem, by branch */
 	const groups = $derived.by(() => {
-		const fitting = view.languages.filter((item) => item.words.some(view.fits));
+		const own = fitting(view.parts.find(({ stem }) => !stem)?.languages ?? []);
 		const favourite = (items: LanguageWords[]) => Math.min(...items.map(({ language }) => cladeFavRank(language.clade)));
 		const branches = BRANCHES.map(({ name }, i) => ({
 			title: name,
-			items: fitting
+			items: own
 				.filter((item) => !item.old && branchOf(item.language.clade) === i)
 				.sort(
 					(a, b) => langFavRank(a.language.id) - langFavRank(b.language.id) || a.language.name.localeCompare(b.language.name)
@@ -68,12 +73,19 @@
 			.filter(({ items }) => items.length)
 			.map((group) => ({ ...group, favourite: favourite(group.items) }))
 			.sort((a, b) => (a.favourite === b.favourite ? 0 : a.favourite - b.favourite));
-		return [{ title: 'Old languages', items: fitting.filter((item) => item.old) }, ...branches].filter(({ items }) => items.length);
+		return [{ title: 'Old languages', items: own.filter((item) => item.old) }, ...branches].filter(({ items }) => items.length);
 	});
+	/** the stems, each with the meaning that its words do not repeat */
+	const stems = $derived(
+		view.parts.flatMap(({ stem, languages }) => {
+			const items = stem ? fitting(languages) : [];
+			return items.length ? [{ stem: stem!, items, usual: commonest(languages, 2) }] : [];
+		})
+	);
 	const found = $derived(view.searching || view.chosen !== null ? words.filter(view.fits).length : words.length);
 
 	/** The same spelling once, with all the records of it, and the words of one meaning together. */
-	function spellings({ words }: LanguageWords): { word: FamilyWord; records: FamilyWord[]; meaning: string }[] {
+	function spellings({ words }: LanguageWords, usual: Sense | null): { word: FamilyWord; records: FamilyWord[]; meaning: string }[] {
 		const by = new Map<string, FamilyWord[]>();
 		for (const word of view.searching ? words.filter(view.matches) : words) by.set(word.word, [...(by.get(word.word) ?? []), word]);
 		const list = [...by.values()].map((records) => {
@@ -83,8 +95,14 @@
 		const order = [...new Set(list.map(({ meaning }) => meaning))];
 		return list.sort((a, b) => order.indexOf(a.meaning) - order.indexOf(b.meaning));
 	}
+	/** Closes or opens a branch or a stem; a link in its line leads to its page. */
+	function toggle(event: MouseEvent, name: string) {
+		if ((event.target as Element).closest('a')) return;
+		event.preventDefault();
+		closed = closed.includes(name) ? closed.filter((other) => other !== name) : [...closed, name];
+	}
 	const count = (n: number) => (n === 1 ? '1 word' : `${n.toLocaleString('en')} words`);
-	/** the commonest words of a branch, for its closed line */
+	/** the commonest words of a branch or a stem, for its closed line */
 	function some(items: LanguageWords[]): string {
 		const count = new Map<string, number>();
 		for (const { words } of items) {
@@ -113,11 +131,12 @@
 	<span class="word-text" class:quiet={!view.fits(word)} style:color={!quiet && ink !== '--ink' ? `var(${ink})` : undefined}>{word.word}</span>
 {/snippet}
 
-{#snippet lines(items: LanguageWords[])}
+{#snippet lines(items: LanguageWords[], usual: Sense | null, stem?: Stem)}
 	{#each items as item (item.language.id)}
 		{@const { language } = item}
-		{@const list = spellings(item)}
-		{@const shown = whole.includes(language.id) || list.length <= SHOWN + 2 ? list : list.slice(0, SHOWN)}
+		{@const list = spellings(item, usual)}
+		{@const key = `${language.id} ${stem?.id ?? ''}`}
+		{@const shown = whole.includes(key) || list.length <= SHOWN + 2 ? list : list.slice(0, SHOWN)}
 		<!-- svelte-ignore a11y_no_static_element_interactions (it only shows the same language on the map) -->
 		<div class="line" class:hot={view.hot === language.id} onpointerenter={() => (view.hot = language.id)} onpointerleave={() => (view.hot = null)}>
 			<a href="{base}/languages/{language.id}">{language.name}</a>
@@ -132,7 +151,7 @@
 					>{#if meaning && last}{' '}<span class="muted">‘{meaning}’{stop}</span>{/if}{' '}
 				{/each}
 				{#if shown.length < list.length}
-					<button class="plain" onclick={() => (whole = [...whole, language.id])}>and {list.length - shown.length} more</button>
+					<button class="plain" onclick={() => (whole = [...whole, key])}>and {list.length - shown.length} more</button>
 				{/if}
 			</span>
 		</div>
@@ -170,7 +189,7 @@
 				{count(found)}.
 				<button class="plain" onclick={() => view.showAll()}>Show all</button>
 			{:else}
-				{count(words.length)} in {view.languages.length} {view.languages.length === 1 ? 'language' : 'languages'}{#if !narrow && !laws}. {@render legend()}{/if}
+				{count(words.length)} in {view.languages.length} {view.languages.length === 1 ? 'language' : 'languages'}{#if stems.length && groups.length && !laws}, those of its {stems.length === 1 ? 'stem' : `${stems.length} stems`} below the others{/if}{#if !narrow && !laws}. {@render legend()}{/if}
 			{/if}
 		</p>
 		{#if laws}
@@ -181,27 +200,36 @@
 					{#if narrow}
 						{@const open = !closed.includes(title)}
 						<details {open}>
-							<summary
-								onclick={(event) => {
-									event.preventDefault();
-									closed = open ? [...closed, title] : closed.filter((other) => other !== title);
-								}}
-							>
+							<summary onclick={(event) => toggle(event, title)}>
 								<h3>{title} <span class="n">{items.length}</span></h3>
 								{#if !open}<span class="some word-text">{some(items)}</span>{/if}
 							</summary>
-							{#if open}{@render lines(items)}{/if}
+							{#if open}{@render lines(items, usual)}{/if}
 						</details>
 					{:else}
 						<div>
 							<h3>{title} <span class="n">{items.length}</span></h3>
-							{@render lines(items)}
+							{@render lines(items, usual)}
 						</div>
 					{/if}
 				{/each}
 			</div>
+			{#each stems as { stem, items, usual } (stem.id)}
+				{@const open = !closed.includes(stem.id)}
+				<details class="stem" {open}>
+					<summary onclick={(event) => toggle(event, stem.id)}>
+						<h3>
+							<a class="eref" data-eref={stem.id} href="{base}/entries/{stem.id}"><FormWord word={stem.word} /></a>{' '}<span class="muted">‘{stem.gloss}’</span>{' '}<span
+								class="n">{items.length}</span
+							>
+						</h3>
+						{#if !open}<span class="some word-text">{some(items)}</span>{/if}
+					</summary>
+					{#if open}<div class="index-columns"><div>{@render lines(items, usual, stem)}</div></div>{/if}
+				</details>
+			{/each}
 		{/if}
-		{#if !groups.length}<p class="muted">No word fits.</p>{/if}
+		{#if !groups.length && !stems.length}<p class="muted">No word fits.</p>{/if}
 		{#if narrow && !laws}<p class="muted">{@render legend()}</p>{/if}
 	{/snippet}
 </WordsOrLaws>
@@ -237,6 +265,9 @@
 	details {
 		margin-bottom: 1.5rem;
 	}
+	.index-columns > :last-child {
+		margin-bottom: 0;
+	}
 	details:not([open]) {
 		margin-bottom: 0.5rem;
 	}
@@ -265,6 +296,23 @@
 	}
 	h3 {
 		flex: none;
+	}
+	/* a stem of the headword, and its words */
+	.stem {
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+	}
+	.index-columns + .stem {
+		margin-top: 1.5rem;
+	}
+	.stem h3 {
+		flex: 0 1 auto;
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 400;
+	}
+	.stem h3 a {
+		font-size: 1.25rem;
 	}
 	h3 > .n {
 		margin-left: 0.25em;
