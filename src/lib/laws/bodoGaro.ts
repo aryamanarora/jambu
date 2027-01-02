@@ -5,9 +5,13 @@ import { Language, type Built, type Reading, type Word } from './language.ts';
 import type { FamilyInfo } from './source.ts';
 
 const LETTERS: Record<string, string> = {
-	ɑ: 'a', ʌ: 'a', ɛ: 'e', æ: 'e', ɜ: 'e', ɔ: 'o', ɪ: 'i', ʊ: 'u', ɯ: 'ɨ', ʉ: 'ɨ', ə: 'ɨ', ɾ: 'r', ɽ: 'r', ɡ: 'g', q: 'ʔ', ʼ: 'ʔ', "'": 'ʔ', ʰ: 'h', j: 'y', ʸ: 'y', ʲ: 'y',
+	ɑ: 'a', ʌ: 'a', ɛ: 'e', æ: 'e', ɜ: 'e', ɔ: 'o', ɪ: 'i', ʊ: 'u', ɯ: 'ɨ', ʉ: 'ɨ', ə: 'ɨ', ɾ: 'r', ɽ: 'r', ɡ: 'g', q: 'ʔ', ʼ: 'ʔ', "'": 'ʔ', ʰ: 'h', ʸ: 'y', ʲ: 'y',
 	v: 'w', β: 'w', ʋ: 'w', f: 'ph', ɸ: 'ph', ɖ: 'd', ʈ: 't', '.': '', ʃ: 's', ʂ: 's', z: 'J', ʒ: 'J'
 };
+
+/** The surveys that leave a part of some words out of their comparison, in brackets: an ending, or the classifier before a numeral. The dictionary sets it off with a hyphen. */
+const SET_OFF = ['kim-kim-sangma-ahmad2011tripura', 'kim-kim-sangma2012garo', 'kim-ahmad-kim-sangma2011kochbd'];
+const CLASSIFIER = /^(?:kai|khrok|krɨŋ|khok|goi?|go[nt]|mɨŋ|k[eiɨ])-/;
 
 /** A word of the lists in one spelling: one letter for each sound, without accents, length and the signs of the editors. */
 export function plain(word: string, source = ''): string {
@@ -18,8 +22,7 @@ export function plain(word: string, source = ''): string {
 		.replace(/d\u0323z\u0301|d\u0361?[ʒʑ]/gu, 'J').replace(/t\u0361?ʃ\u0361?/gu, 'c').replace(/s\u0301/gu, 's')
 		.replace(/\u0303/gu, '~').replace(/[\p{M}ː¹0+]/gu, '').normalize('NFC');
 	s = [...s].map((c) => LETTERS[c] ?? c).join('').replace(/dJ|J/g, 'j');
-	// the glottal stop of these lists has become a space
-	if (source === 'kim-kim-sangma2012garo') s = s.replace(/(?<=[aeiouɨ]) (?=[a-zŋɨ])/g, 'ʔ');
+	if (SET_OFF.includes(source)) s = CLASSIFIER.test(s) ? s.replace(CLASSIFIER, '') : s.replace(/(?<=.)-.*/, '');
 	return s.replace(/\s+/g, ' ').trim();
 }
 

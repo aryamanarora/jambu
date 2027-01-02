@@ -37,7 +37,8 @@ export const changelog: ChangelogEntry[] = [
 			"Below them, each branch of languages is one or two lines with the words of its largest languages, in the colours of the map: Nepali gʰoṛā, Kullui gʰoṛā, Kumaoni gʰoṛo and so on. A branch opens to all its languages with all their words, and stays open on the next page.",
 			"Who chooses an origin beside the map now sees only its languages in the list: *kut-ir-ay ‘horse’, for example, lives on in 19, all of them Dravidian.",
 			"Since when the words are written down is one line, which opens to the timeline.",
-			"A word with two possible origins stands on the pages of both. In the list of words on the less likely page it has a question mark now. These are some 1,600 words, most of them below words of Old Indo-Aryan."
+			"A word with two possible origins stands on the pages of both. In the list of words on the less likely page it has a question mark now. These are some 1,600 words, most of them below words of Old Indo-Aryan.",
+			"The sound laws from Proto-Bodo-Garo read the repaired word lists of Bangladesh and Tripura: their j is the sound in “jam” and no longer that in “yes”, and an ending or a classifier that these surveys leave out of their comparison is left out here too, as in Kokborok kʰa-mɔ ‘to tie’."
 		]
 	},
 	{

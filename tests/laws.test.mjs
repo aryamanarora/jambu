@@ -978,8 +978,11 @@ test('the villages that speak alike are tested as one variety, and from the part
 
 test('the lists of villages are read in one spelling', () => {
 	const read = (word, source) => inLaws(plain(word, source));
-	for (const [word, form, source] of [['hɑd͡ʒ ɑn', 'hajan'], ['t͡ʃiː', 'ci'], ['nok̚', 'nok'], ['ɡɨdɑŋ', 'gɨdaŋ'], ['mɛ asa', 'meʔasa', 'kim-kim-sangma2012garo'], ['mɛ asa', 'measa'], ['sai̯', 'sai'], ['bʰud', 'bhut']])
+	for (const [word, form, source] of [['jɔjɔŋ', 'jojoŋ'], ['cʰaʔ', 'caʔ'], ['t͡ʃiː', 'ci'], ['nok̚', 'nok'], ['ɡɨdɑŋ', 'gɨdaŋ'], ['mɛʔasa', 'meʔasa'], ['sai̯', 'sai'], ['yau̯', 'yau'], ['bʰud', 'bhut']])
 		assert.equal(read(word, source), form, word);
+	const [kokborok, garo] = ['kim-kim-sangma-ahmad2011tripura', 'kim-kim-sangma2012garo'];
+	for (const [word, form, source] of [['kʰa-mɔ', 'kʰa', kokborok], ['kai̯-tʰam', 'tʰam', kokborok], ['kʰrɔk-ca', 'ca', kokborok], ['go-baŋa', 'baŋa', garo], ['a-bra', 'abra']])
+		assert.equal(read(word, source), form, `${word}: without an ending or a classifier that these lists leave out`);
 });
 
 test('a dialect is tested like a language, on its own words of the dictionary', async () => {
