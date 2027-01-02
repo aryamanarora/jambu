@@ -59,6 +59,7 @@ export type Word = {
 	ref: string;
 	note: string; // what the dictionary says about it
 	crossed?: boolean; // the dictionary says that it is mixed with another word
+	flat?: boolean; // its source does not tell long vowels from short ones
 	given?: Note; // the reason for an exception that comes with the data
 	/** The form of the old word that this one continues and no rule could find, and what it is: kr̥tvā, gerund, for karṓti. */
 	old?: { form: string; name: string };
@@ -163,6 +164,10 @@ export abstract class Language {
 	/** A word of the dictionary in the spelling that the laws write; null for a part of a word. */
 	spell(word: string, _source?: string): string | null {
 		return word;
+	}
+	/** Whether a source leaves out which vowels are long. */
+	flat(_source: string): boolean {
+		return false;
 	}
 	/** The word itself, where `spell` gives only a part of it. */
 	whole(_word: string): string {
@@ -293,6 +298,10 @@ export type Modern = {
 	alike?: boolean;
 	/** what the causative suffix, -āv- in the 3rd person, becomes before that ending: kamāve, but kamūṇo */
 	cause?: RegExp;
+	/** what stands there in the 3rd person, where it is not āv: Kotgarhi kəma-e beside kəmau-ṇõ */
+	caused?: string;
+	/** the vowel that is lost before the ending of the 3rd person, where it is not written a: Kotgarhi bisr-e beside bisər-nõ */
+	schwa?: string;
 	/** the endings of nouns go back to the nominative: -o from -akaḥ, -ũ from -akam */
 	cases?: boolean;
 	/** false: there is one i and one u, and the books write them long or short by habit */
@@ -307,8 +316,10 @@ export type Modern = {
 	bare?: RegExp[];
 	/** every verb has taken over the endings of those in -ati, as in Sinhala and Dhivehi, and the vowel before the ending by which dictionaries cite it only shows its class: galanavā from gālayati */
 	level?: { /** the ending of those made from the old passive in -īya- */ passive: RegExp; /** what makes a verb a causative */ cause: RegExp; /** it stands before every ending, as in Khowar -eik, -eir */ kept?: boolean };
-	/** letters that the script keeps apart and the language does not */
-	letters?: [RegExp, string][];
+	/** letters that the script keeps apart and the language does not; the third member names the sources of which that is true, if it is not true of all */
+	letters?: [RegExp, string, RegExp?][];
+	/** sources that do not write which vowels are long: their words are compared with the length that the laws give them */
+	flat?: RegExp;
 	/** n or ṇ after r and ṛ, and a double or a single consonant before another one, as the writer likes */
 	either?: boolean;
 	/** false: a double consonant after a short vowel is often written as a single one */
@@ -372,6 +383,7 @@ function doubled(later: string, old: string): string {
 const written = (suffix: string) => '-' + suffix.replace(/(?<=..)k(a|ā|aḣ|am)$/, '-$&').replace('ḣ', 'ḥ') + (CASE.test(suffix) ? '' : '-');
 /** nikalnā, where its stem is that of the 3rd person: nikle continues niṣkalati. */
 const THIRD = 'in the 3rd person singular', NOMINATIVE = 'in the nominative', STEM = 'without the ending of the nominative';
+const LENGTH = 'with the vowel length that its source leaves out';
 
 /**
  * A modern language whose laws themselves say which ending a word continues: gʰoṛā has the one that they
@@ -389,9 +401,12 @@ export class NewIndoAryan extends Language {
 		super(id, name, fam);
 		this.cites = cites;
 	}
-	spell(word: string) {
+	spell(word: string, source = '') {
 		const form = newIndoAryan(word, this.cites.quantity, this.cites.mid, this.cites.raised);
-		return form && (this.cites.letters ?? []).reduce((f, [from, to]) => f.replace(from, to), form).normalize('NFC');
+		return form && (this.cites.letters ?? []).reduce((f, [from, to, only]) => (only && !only.test(source) ? f : f.replace(from, to)), form).normalize('NFC');
+	}
+	flat(source: string) {
+		return !!this.cites.flat?.test(source);
 	}
 	use(laws: Law[]) {
 		this.laws = laws;
@@ -515,8 +530,29 @@ export class NewIndoAryan extends Language {
 		for (const x of [...all]) if (/[aeiouæ]$/.test(x)) all.add((x + '\u0304').normalize('NFC'));
 		return [...all].map((x) => this.cut(x)).filter((x) => x.some((y) => this.vowel(y))).map((x) => this.fold(x));
 	}
+	/** A word as the laws write the length of its vowels, where its source leaves that out: nak beside nāk. */
+	private lengthened(word: number[], out: number[]): number[] {
+		const { names } = this.fam.inv, short = (w: number[]) => w.map((x) => (this.vowel(x) ? names[x & ID].normalize('NFD').replace('\u0304', '') : names[x & ID]));
+		const [a, b] = [short(word), short(out)], off = a.concat('').map((_, i) => b.concat('').map((_, j) => (i && j ? 0 : i + j)));
+		const swap = (i: number, j: number) => off[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+		for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) off[i][j] = Math.min(swap(i, j), off[i - 1][j] + 1, off[i][j - 1] + 1);
+		const long = [...word];
+		for (let i = a.length, j = b.length; i && j;) {
+			if (off[i][j] === swap(i, j)) { if (a[--i] === b[--j] && this.vowel(word[i])) long[i] = (word[i] & ~ID) | (out[j] & ID); }
+			else if (off[i][j] === off[i - 1][j] + 1) i--;
+			else j--;
+		}
+		return long;
+	}
 	readings(w: Word): Reading[] {
-		if (this.cites.text) return this.quoted(w);
+		const all = this.cites.text ? this.quoted(w) : this.read(w);
+		if (w.flat) for (const r of all) {
+			const target = this.lengthened(r.target, this.outcome(r.basis.form));
+			if (target.some((x, i) => x !== r.target[i])) Object.assign(r, { target, as: r.as ?? LENGTH });
+		}
+		return all;
+	}
+	private read(w: Word): Reading[] {
 		const { head } = w, h = bare(head.form), old = verbal(head);
 		const { noun, causal, stem, alike } = this.cites;
 		const cited = this.cites.verb.test(w.form);
@@ -594,15 +630,18 @@ export class NewIndoAryan extends Language {
 	}
 	private inThird(stem: string): number[] {
 		const { inv } = this.fam;
-		const u = this.cut(this.cites.cause ? stem.replace(this.cites.cause, 'āv') : stem).map((x) => x & ID);
+		const u = this.cut(this.cites.cause ? stem.replace(this.cites.cause, this.cites.caused ?? 'āv') : stem).map((x) => x & ID);
 		const n = u.length;
 		if (n >= 2 && inv.names[u[n - 1]] === 'u' && this.vowel(u[n - 2])) u[n - 1] = inv.id('v'); // lavati > lave, but lavnā > launā
-		else if (n >= 4 && inv.names[u[n - 2]] === 'a' && !this.vowel(u[n - 1]) && !this.vowel(u[n - 3]) && this.vowel(u[n - 4]) && this.drops()) u.splice(n - 2, 1);
+		else if (n >= 4 && inv.names[u[n - 2]] === (this.cites.schwa ?? 'a') && !this.vowel(u[n - 1]) && !this.vowel(u[n - 3]) && this.vowel(u[n - 4]) && this.drops()) u.splice(n - 2, 1);
 		return this.fold([...u, ...this.verbEnding('ati')]);
 	}
 	/** Whether a short vowel is lost before the ending of the 3rd person. */
 	private drops() {
-		return !this.outcome('nikkalati').some((x) => this.fam.inv.names[x] === 'a');
+		const o = this.outcome('nikkalati');
+		let l = o.length - 1;
+		while (l > 0 && this.vowel(o[l])) l--;
+		return !this.vowel(o[l - 1]);
 	}
 	private verb(head: string, h: string, target: number[]): { basis: Basis; target: number[] } {
 		const again = /t[iē]aya$/.test(h); // *pacyatē + -aya-

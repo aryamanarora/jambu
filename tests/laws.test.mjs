@@ -30,7 +30,7 @@ import { mundaSpellings } from '../src/lib/laws/munda.ts';
 import { Inventory } from '../src/lib/laws/segments.ts';
 import { FAMILIES } from '../src/lib/laws/source.ts';
 import { fromMiddle } from '../src/lib/laws/spellings.ts';
-import { inOrder } from '../src/lib/laws/testWords.ts';
+import { inOrder, merge, wordOf } from '../src/lib/laws/testWords.ts';
 import { account, author, inText, levelled, packVerdict, reasons, unpackVerdict } from '../src/lib/laws/verdict.ts';
 
 const read = (text, sounds = { diphthongs: ['ai', 'au'] }) => {
@@ -494,6 +494,27 @@ a > ∅ / C _ #`);
 	assert.deepEqual(khowar('vartati', 'barteik', 'to make turn'), ['vartāpati -āpaya- with the endings of -ati : barteir in the 3rd person singular', 'vartāpikka -āpik-ka-']);
 });
 
+test('a causative of Kotgarhi has no v before the ending of the 3rd person, and loses a ə there', () => {
+	const laws = `${ENDINGS.replace("a > ∅ / V C _ n V", "a > ∅ / V C _ C V")}
+## schwa | a becomes ə in the last syllable |
+a > ə / V C _ C #`;
+	const kotgarhi = reader({ verb: /nõ$/, noun: 'anakam', cause: /au$/, caused: 'ā', schwa: 'ə' }, laws), third = 'in the 3rd person singular';
+	assert.equal(kotgarhi('cálati', 'calaunõ', 'to drive', 'moves')[0], `calāpayati -āpaya- : calāe ${third}`);
+	assert.equal(kotgarhi('vismarati', 'bisərnõ', 'to forget', 'forgets')[0], `vismarati : bisre ${third}`);
+});
+
+test('a word from a source that does not write long vowels is compared with the length that the laws give it', () => {
+	const { fam, file } = read(ENDINGS), lang = new NewIndoAryan('x', 'x', fam, { verb: /nā$/, flat: /^survey/, letters: [[/a$/, 'ā', /^survey/]] });
+	lang.use(file.laws);
+	const word = (word, ...sources) => wordOf({ id: word + sources, word, sources: sources.map((id) => ({ id, name: id + ' 2008' })), tags: '', gloss: '', notes: '' }, { id: '1', form: 'mālakī', source: 'mālakī', gloss: '' }, lang);
+	const asked = (w) => lang.readings(w).slice(0, 1).map(({ target, as }) => [fam.inv.spell(target), as ?? '']);
+	assert.deepEqual([word('mala', 'survey').form, word('mala', 'turner').form], ['malā', 'mala'], 'a spelling can hold for one source only');
+	assert.deepEqual(asked(word('mali', 'survey')), [['mālī', 'with the vowel length that its source leaves out']]);
+	assert.deepEqual(asked(word('mali', 'turner')), [['mali', '']]);
+	assert.deepEqual(asked(word('meli', 'survey')), [['melī', 'with the vowel length that its source leaves out']], 'another vowel stays another vowel');
+	assert.equal(merge([word('mali', 'survey'), word('mali', 'turner')])[0].flat, false, 'two sources: one of them tells');
+});
+
 test('the raised vowels of Kashmiri are sounds, and its nouns can stand in the dative', () => {
 	const kashmiri = reader({ verb: /un$/, noun: 'anaḣ', cases: true, raised: true, oblique: [['asya', 'dative in -asya'], ['akasya', 'dative in -kasya']] }, `## loss | k is lost between vowels |
 k > ∅ / V _ V
@@ -530,6 +551,8 @@ test('words that the sources write by letters or by sounds stand in one spelling
 	assert.deepEqual(spelled('Md', 'r̆aṣi', 'rat', 'dum'), ['ṣaṣi', 'rai', 'dun'], 'a last t and m are written for what is spoken as i and n');
 	assert.deepEqual(spelled('Sh', 'dʌn', 'dɔn', 'hāstu', 'bʰag'), ['dan', 'don', 'hasto', 'bʰak'], 'the sources of Shina differ in length, and a last stop has no voice');
 	assert.deepEqual(spelled('Kho', 'oxtiri', 'ohʦ', 'ūx', 'poŋg', 'aśṭ'), ['ortiri', 'orʦ', 'uɣ', 'poŋ', 'aṣṭ'], 'r before a stop is heard as h or x in Khowar');
+	assert.deepEqual(spelled('ktg', 'ʣɪbbʰ', 'kāḷɔ'), ['ʣibʰ', 'kaḷɔ'], 'the length of a vowel tells no words apart in Kotgarhi');
+	assert.deepEqual(spelled('bhad', 'tlāi', 'dlãu'), ['ṭḷāī', 'ḍḷãū'], 'tl and dl stand for one sound each in Bhadrawahi');
 	const alike = (id, ...forms) => {
 		const language = info(id).make(id, '', fam);
 		return [...new Set(forms.map((form) => fam.inv.spell(language.fold(fam.inv.cut(language.spell(form))))))];

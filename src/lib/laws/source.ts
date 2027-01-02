@@ -44,6 +44,13 @@ const TEXT: Modern = {
 	// gaṁvāra has a nasal vowel, and newer books leave out the last a
 	letters: [[/^v/, 'b'], [/(?<=[aāiīuūeo])ḍ(?!ḍ)/gu, 'ṛ'], [/ṁ(?=[nmṇ])/gu, ''], [/ṁ/gu, '\u0303'], [/(?<![aāiīuūeo\u0303])$/u, 'a']]
 };
+/** Older Gujarati and Marwari are quoted from texts as well, but v and ḍ stay as they are written. */
+const TEXT_WEST: Modern = { ...TEXT, letters: [[/ṁ(?=[nmṇ])/gu, ''], [/ṁ/gu, '\u0303'], [/(?<![aāiīuūeo\u0303])$/u, 'a']] };
+/** Kotgarhi and Kochi: the tones, the length of a vowel and the double consonant after a stressed one are heard, but they tell no words apart. */
+const SIMLA: [RegExp, string][] = [
+	[/[ᵃⁱᵘ\u0300\u0301\u0306\u0307\u030c\u0304\u0361-]/gu, ''], [/[āǎ]/g, 'a'], [/ī/g, 'i'], [/ū/g, 'u'], [/ɪ/g, 'i'], [/ʊ/g, 'u'], [/[εέὲ]/g, 'ɛ'],
+	[/([kgʦʣcjṭḍtdpbmnṇlḷrṛsśv])\1/gu, '$1']
+];
 /**
  * Shina is written in many ways. Its books and lists mark the length of a vowel by different habits, and a last -u and -o,
  * y and v between two vowels, j and ź, ẓ and ʣ̣ are one sound each, heard differently from place to place.
@@ -91,19 +98,34 @@ export const INDO_ARYAN: FamilyInfo = {
 		// Kannauji under Hindi or Bajjika under Maithili, and two that write Bengali as it sounds
 		{ id: 'H', name: 'Hindi-Urdu', skip: ['kannauji'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /nā$/, noun: 'anaka' }) },
 		{ id: 'OH', name: 'Old Hindi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, TEXT) },
+		{ id: 'Aw', name: 'Awadhi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[āeo])[ie]?b$|ab$/, noun: 'itavya', letters: [[/[ᵃⁱᵘ]/g, ''], [/r̩/g, 'ri']] }) },
 		{ id: 'OAw', name: 'Old Awadhi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, TEXT) },
 		{ id: 'Brj', name: 'Braj', skip: ['bundeli'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, TEXT) },
 		{ id: 'P', name: 'Punjabi', skip: ['bagri'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[aᵃ]?[ṇn]ā$/, noun: 'anaka', either: true, letters: [[/(?<=ā)iā/g, 'yā'], [/ᵃ/g, '']] }) },
 		{ id: 'OP', name: 'Old Punjabi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /i$/, either: true, letters: [[/ü/g, 'u'], [/ï/g, 'i'], [/M/g, 'ṁ'], [/ṁ(?![kgcjṭḍtdpb])/gu, '\u0303']] }) },
+		{ id: 'awan', name: 'Hindko', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /v?[uaᵃ]?[ṇn]$|[ṇn]ā$/, noun: 'ana', alike: true, cases: true, either: true, doubles: false, letters: [[/[ᵃⁱᵘ]/g, ''], [/(?<=[aiu]\u0303?)[ɓᶑɠʄ]/gu, '$&$&'], [/ɓ/g, 'b'], [/ᶑ/g, 'ḍ'], [/ɠ/g, 'g'], [/ʄ/gu, 'j'], [/ɔ/g, 'au'], [/ɛ/g, 'ai'], [/[qx]/g, 'kʰ']] }) },
 		{ id: 'L', name: 'Lahnda', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[aᵃ]?[ṇn]$/, noun: 'ana', alike: true, cases: true, either: true, letters: [[/[ᵃⁱᵘ]/g, ''], [/(?<=[aiu]\u0303?)[ɓᶑɠʄ]/gu, '$&$&'], [/ɓ/g, 'b'], [/ᶑ/g, 'ḍ'], [/ɠ/g, 'g'], [/ʄ|j̱/gu, 'j'], [/ɔ/g, 'au'], [/ɛ/g, 'ai']] }) },
 		{ id: 'srk', name: 'Saraiki', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[aᵃ]?[ṇn]$/, noun: 'ana', alike: true, cases: true, either: true, doubles: false, letters: [[/[ᵃⁱᵘ]/g, ''], [/(?<=[aiu]\u0303?)[ɓᶑɠʄ]/gu, '$&$&'], [/ɓ/g, 'b'], [/ᶑ/g, 'ḍ'], [/ɠ/g, 'g'], [/ʄ|j̱/gu, 'j'], [/ɔ/g, 'au'], [/ɛ/g, 'ai']] }) },
 		{ id: 'S', name: 'Sindhi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ai]ṇu$/, noun: 'anaḣ', cases: true }) },
+		{ id: 'kcch', name: 'Kutchi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ai]?[ṇn]ū$/, noun: 'anakam', cause: /(?<=[aāiīuūeo]\u0303?[^aāiīuūeo\u0303]+)āy?$/u, cases: true, doubles: false, letters: [[/ɓ/g, 'b'], [/ɔ/g, 'au']] }) },
 		{ id: 'Khol', name: 'Kholosi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /en$/, noun: 'ana', cases: true, quantity: false, letters: [[/đ/g, 'z']] }) },
 		{ id: 'G', name: 'Gujarati', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=h)[eɛ]v[ũu]$|v[ũu]$/, noun: 'itavyakam', cases: true, quantity: false }) },
+		{ id: 'OG', name: 'Old Gujarati', make: (id, name, fam) => new NewIndoAryan(id, name, fam, TEXT_WEST) },
+		{ id: 'OMarw', name: 'Old Marwari', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { ...TEXT_WEST, letters: [...TEXT_WEST.letters!, [/ṛ/g, 'ḍ']] }) },
 		{ id: 'M', name: 'Marathi', skip: ['bundeli'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /i?ṇ(ẽ|e)$/, noun: 'anakam', cases: true }) },
 		{ id: 'OM', name: 'Old Marathi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ai]?ṇ(ẽ|e)$/, noun: 'anakam', cases: true, nasals: true, letters: [[/ṁ(?![kgcjṭḍtdpb])/gu, '\u0303']] }) },
+		{ id: 'Ko', name: 'Konkani', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /tā$|ūṁk$|ũk$/, noun: 'antaka', cases: true, letters: [[/[ᵃⁱᵘª]/g, ''], [/ə/g, 'a'], [/ʦ/g, 'c'], [/[ʣz]/g, 'j'], [/ɔ/g, 'o'], [/ɛ/g, 'e']] }) },
+		{ id: 'Garh', name: 'Garhwali', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /a?[ṇn]ũ?u?$/, noun: 'anakam', cases: true, letters: [[/[ᵃⁱᵘ]/g, ''], [/u\u0307/g, 'ū'], [/ɔ\u030c?/gu, 'au'], [/ɛ/g, 'ai']] }) },
 		{ id: 'Ku', name: 'Kumaoni', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /a?ṇo$|aṇ$/, noun: 'anakaḣ', cause: /(?<=[aāiīuūeo]\u0303?[^aāiīuūeo\u0303]+)(?:au|ū|o)$/u, cases: true, letters: [[/[ᵃⁱᵘ]|ə$/gu, ''], [/ʦ/g, 'c'], [/ʣ/g, 'j'], [/[ʌə]/g, 'a'], [/ɔ[\u030c\u0304]*/gu, 'au'], [/ɛ\u0304?/gu, 'ai'], [/ãṛ̃/g, 'aṇ'], [/ĩṛ̃/g, 'iṇ'], [/ũṛ̃/g, 'uṇ'], [/\u0303?ṛ̃/gu, 'ṇ'], [/i$/, 'ī'], [/u$/, 'ū']] }) },
 		{ id: 'N', name: 'Nepali', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /a?nu$/, noun: 'anakaḣ', cases: true, quantity: false, letters: [[/[śṣ]/g, 's']] }) },
+		{ id: 'jaun', name: 'Jaunsari', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ṇn][õo]$/, noun: 'anakam', cases: true, flat: /john2008/, letters: [[/a$/, 'ā', /john2008/], [/i$/, 'ī', /john2008/], [/u$/, 'ū', /john2008/], [/[ᵃⁱᵘ\u0306\u0307]/gu, ''], [/ə/g, 'a'], [/ç/g, 'ś'], [/ɸ/g, 'pʰ'], [/ʦ/g, 'c'], [/ʣ/g, 'j'], [/ɔ/g, 'o'], [/ɛ/g, 'e']] }) },
+		{ id: 'kiuth', name: 'Kiunthali', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /a?[ṇn][uū]$/, noun: 'anakam', cases: true, letters: [[/i$/, 'ī'], [/u$/, 'ū'], [/f/g, 'pʰ'], [/ɔ/g, 'au'], [/ɛ/g, 'ai']] }) },
+		{ id: 'ktg', name: 'Kotgarhi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ṇn]õ$/, noun: 'anakam', cause: /[aɛ]u$/u, caused: 'a', schwa: 'ə', cases: true, letters: SIMLA }) },
+		{ id: 'kc', name: 'Kochi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ui]?[ṇn][õo]$/, noun: 'anakam', cause: /[aɛ]u?$/u, caused: 'a', schwa: 'ə', cases: true, letters: SIMLA }) },
+		{ id: 'bhal', name: 'Bhalesi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ṇn][ūu]$/, noun: 'anakam', cases: true, doubles: false, letters: [[/i$/, 'ī'], [/u$/, 'ū'], [/[ᵃⁱᵘ\u0306\u0307\u0361\u035c]/gu, ''], [/tl(?=[aãāeẽēiĩīoõuũū])/gu, 'ṭḷ'], [/dl(?=[aãāeẽēiĩīoõuũū])/gu, 'ḍḷ'], [/[ʌə]/g, 'a'], [/ε/g, 'ɛ'], [/ʦ/g, 'c'], [/ʣ/g, 'j'], [/ɔ/g, 'o'], [/ɛ/g, 'e']] }) },
+		{ id: 'bhad', name: 'Bhadrawahi', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ṇn][ūu]$|[ao]?ṇ$/, noun: 'anakam', alike: true, cases: true, doubles: false, letters: [[/i$/, 'ī'], [/u$/, 'ū'], [/[ᵃⁱᵘ\u0306\u0307\u0361\u035c]/gu, ''], [/tl(?=[aãāeẽēiĩīoõuũū])/gu, 'ṭḷ'], [/dl(?=[aãāeẽēiĩīoõuũū])/gu, 'ḍḷ'], [/[ʌə]/g, 'a'], [/ε/g, 'ɛ'], [/ʦ/g, 'c'], [/ʣ/g, 'j'], [/ɔ/g, 'o'], [/ɛ/g, 'e']] }) },
+		{ id: 'WPah', name: 'West Pahari (unspecified)', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /[ṇn](?:[õou]|ũ)$/, noun: 'anakam', cases: true, letters: [[/[ᵃⁱᵘ\u0306\u0307]/gu, ''], [/ɪ/g, 'i'], [/ʊ/g, 'u'], [/ə/g, 'a'], [/f/g, 'pʰ'], [/ʦ/g, 'c'], [/ʣ/g, 'j'], [/ɔ/g, 'a'], [/ɛ/g, 'e']] }) },
+		{ id: 'Bhoj', name: 'Bhojpuri', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[āeo])il$|a[lb]$/, quantity: false, letters: [[/[ᵃⁱᵘ]/g, ''], [/ɛ/g, 'ai'], [/ɔ/g, 'au']] }) },
 		{ id: 'Mth', name: 'Maithili', skip: ['regmi2014bajjika'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[āeo])eb$|ab$/, noun: 'itavya', quantity: false, letters: [[/[ᵃⁱᵘ]/g, '']] }) },
 		{ id: 'Bi', name: 'Bihari', make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=[āeo])eb$|ab$/, noun: 'itavya', letters: [[/[ᵃⁱᵘ]/g, ''], [/ɛ/g, 'e'], [/ɔ/g, 'o']] }) },
 		{ id: 'B', name: 'Bengali', skip: ['kim-kim-sangma-ahmad2011tripura', 'kim-kim-sangma2012garo'], make: (id, name, fam) => new NewIndoAryan(id, name, fam, { verb: /(?<=ā)n[ao]$|(?<=[aāeiou])[ov]ā$|ā$/, noun: 'aka', causal: 'āpana', last: /(?<=ān)[ao]$/, alike: true, quantity: false, worn: { e: ['iā', 'ā'], o: ['uā', 'ā'] }, letters: [[/[śṣ]/g, 's'], [/ṇ/g, 'n'], [/(?<=[aāeiu]\u0303?)o(?=[aāei])/gu, 'v']] }) },

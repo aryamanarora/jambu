@@ -22,7 +22,7 @@ const row = (...cells: Row): Row => {
 };
 export const packHead = (h: Head) => row(h.id, h.form, h.source, h.gloss, +h.stem, +!!h.star, (h.next ?? []).map((v) => v || '0').join(' '), h.from ?? '', (h.also ?? []).filter(({ from }) => from).map(({ form, from }) => from + ':' + form).join(' '));
 export const packWord = (w: Word, at: Map<Head, number>) =>
-	row(w.id, at.get(w.head)!, w.form, w.whole ?? w.source, w.gloss, w.note, w.ref, +!!w.crossed, ...said(w));
+	row(w.id, at.get(w.head)!, w.form, w.whole ?? w.source, w.gloss, w.note, w.ref, +!!w.crossed + 2 * +!!w.flat, ...said(w));
 export const packGiven = (w: Said & { id: string }) => row(w.id, ...said(w));
 
 const text = (x: string | number | undefined) => String(x ?? '');
@@ -44,8 +44,8 @@ function readHead([id, form, source, gloss, stem, star, after, from, also]: Row,
 	return { ...head, next, root: next[0] ? head.form.slice(0, -next[0].length) : head.form };
 }
 /** Where only a part of the word is compared, the word itself stands in place of its spelling in the source. */
-const readWord = ([id, head, form, source, gloss, note, ref, crossed, ...more]: Row, old: Head[], part?: boolean): Word => ({
-	id: text(id), head: old[head as number], form: text(form), ...(part && source ? { whole: text(source), source: '' } : { source: text(source) }), gloss: text(gloss), note: text(note), ref: text(ref), crossed: !!crossed,
+const readWord = ([id, head, form, source, gloss, note, ref, marks, ...more]: Row, old: Head[], part?: boolean): Word => ({
+	id: text(id), head: old[head as number], form: text(form), ...(part && source ? { whole: text(source), source: '' } : { source: text(source) }), gloss: text(gloss), note: text(note), ref: text(ref), crossed: !!(+marks & 1), flat: !!(+marks & 2),
 	...readSaid(more)
 });
 

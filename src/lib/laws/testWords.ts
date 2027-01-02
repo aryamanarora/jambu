@@ -58,7 +58,7 @@ export function wordOf(e: Entry, head: Head, lang: Language, { skip = [], only, 
 	const whole = lang.whole(e.word);
 	return {
 		id: e.id, head, form, ...(whole ? { whole } : {}), source: whole || same(e.word, form) ? '' : e.word, gloss: e.gloss, note: e.notes.replace(/\s+/g, ' ').trim().slice(0, 220),
-		ref: e.sources.map((s) => s.name).join(', '), crossed: tagged(e, 'contaminated')
+		ref: e.sources.map((s) => s.name).join(', '), crossed: tagged(e, 'contaminated'), flat: !!e.sources.length && e.sources.every((s) => lang.flat(s.id))
 	};
 }
 
@@ -70,6 +70,7 @@ export function merge(words: Word[]): Word[] {
 		if (!was) first.set(key, w);
 		else {
 			was.ref = [...new Set([...was.ref.split(', '), ...w.ref.split(', ')])].filter(Boolean).join(', ');
+			was.flat &&= w.flat;
 			was.given ??= w.given;
 			was.old ??= w.old;
 		}
